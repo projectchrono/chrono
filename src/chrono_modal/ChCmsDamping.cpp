@@ -14,8 +14,8 @@
 
 #include <iomanip>
 
-#include "chrono_modal/ChModalDamping.h"
-#include "chrono_modal/ChModalAssembly.h"
+#include "chrono_modal/ChCmsDamping.h"
+#include "chrono_modal/ChCmsAssembly.h"
 #include "chrono/solver/ChUnsymGenEigenvalueSolver.h"
 #include "chrono/physics/ChSystem.h"
 #include "chrono/fea/ChNodeFEAxyz.h"
@@ -27,15 +27,15 @@ using namespace fea;
 
 namespace modal {
 
-ChModalDampingReductionR::ChModalDampingReductionR(ChModalAssembly& massembly) {
+ChCmsDampingReductionR::ChCmsDampingReductionR(ChCmsAssembly& massembly) {
     massembly.GetSubassemblyMatrices(nullptr, &full_R, nullptr, nullptr);
 }
 
-void ChModalDampingFactorRmm::ComputeR(ChModalAssembly& assembly,
-                                       const ChMatrixDynamic<>& modal_M,
-                                       const ChMatrixDynamic<>& modal_K,
-                                       const ChMatrixDynamic<>& Psi,
-                                       ChMatrixDynamic<>& modal_R) const {
+void ChCmsDampingFactorRmm::ComputeR(ChCmsAssembly& assembly,
+                                     const ChMatrixDynamic<>& modal_M,
+                                     const ChMatrixDynamic<>& modal_K,
+                                     const ChMatrixDynamic<>& Psi,
+                                     ChMatrixDynamic<>& modal_R) const {
     unsigned int n_mod_coords = assembly.GetNumCoordinatesModal();
     unsigned int n_bou_coords = assembly.GetNumCoordinatesVelBoundary();
 
@@ -60,13 +60,13 @@ void ChModalDampingFactorRmm::ComputeR(ChModalAssembly& assembly,
         (2.0 * omegas.cwiseProduct(zetas)).asDiagonal();
 }
 
-void ChModalDampingFactorRayleigh::ComputeR(ChModalAssembly& assembly,
-                                            const ChMatrixDynamic<>& modal_M,
-                                            const ChMatrixDynamic<>& modal_K,
-                                            const ChMatrixDynamic<>& Psi,
-                                            ChMatrixDynamic<>& modal_R) const {
+void ChCmsDampingFactorRayleigh::ComputeR(ChCmsAssembly& assembly,
+                                          const ChMatrixDynamic<>& modal_M,
+                                          const ChMatrixDynamic<>& modal_K,
+                                          const ChMatrixDynamic<>& Psi,
+                                          ChMatrixDynamic<>& modal_R) const {
     // For the Rmm block: inherit parent function
-    ChModalDampingFactorRmm::ComputeR(assembly, modal_M, modal_K, Psi, modal_R);
+    ChCmsDampingFactorRmm::ComputeR(assembly, modal_M, modal_K, Psi, modal_R);
 
     // For the Rbb block:
     int n_bou_coords = assembly.GetNumCoordinatesVelBoundary();
@@ -75,11 +75,11 @@ void ChModalDampingFactorRayleigh::ComputeR(ChModalAssembly& assembly,
                                                       beta * modal_K.block(0, 0, n_bou_coords, n_bou_coords);
 }
 
-void ChModalDampingFactorAssembly::ComputeR(ChModalAssembly& assembly,
-                                            const ChMatrixDynamic<>& modal_M,
-                                            const ChMatrixDynamic<>& modal_K,
-                                            const ChMatrixDynamic<>& Psi,
-                                            ChMatrixDynamic<>& modal_R) const {
+void ChCmsDampingFactorAssembly::ComputeR(ChCmsAssembly& assembly,
+                                          const ChMatrixDynamic<>& modal_M,
+                                          const ChMatrixDynamic<>& modal_K,
+                                          const ChMatrixDynamic<>& Psi,
+                                          ChMatrixDynamic<>& modal_R) const {
     // assert(false);  // this damping model is not ready and must be validated
 
     int n_mod_coords = assembly.GetNumCoordinatesModal();

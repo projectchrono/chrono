@@ -12,8 +12,8 @@
 // Authors: Alessandro Tasora
 // =============================================================================
 
-#ifndef CHMODALDAMPING_H
-#define CHMODALDAMPING_H
+#ifndef CHCMSDAMPING_H
+#define CHCMSDAMPING_H
 
 #include "chrono_modal/ChApiModal.h"
 #include "chrono/physics/ChAssembly.h"
@@ -26,18 +26,18 @@ namespace modal {
 /// @{
 
 // forward reference
-class ChModalAssembly;
+class ChCmsAssembly;
 
 /// Base class for damping models of modal reduced assemblies.
 /// Children classes provide specialized damping models.
-/// These classes are used as arguments in ChModalAssembly::DoModalReduction(...) to define
+/// These classes are used as arguments in ChCmsAssembly::DoModalReduction(...) to define
 /// which approach is used in order to build the damping matrix for the modal-reduced assembly.
-class ChApiModal ChModalDamping {
+class ChApiModal ChCmsDamping {
   public:
-    virtual ~ChModalDamping(){};
+    virtual ~ChCmsDamping() {};
 
     // child class inherits this. They must compute the reduced R.
-    virtual void ComputeR(ChModalAssembly& assembly,
+    virtual void ComputeR(ChCmsAssembly& assembly,
                           const ChMatrixDynamic<>& modal_M,
                           const ChMatrixDynamic<>& modal_K,
                           const ChMatrixDynamic<>& Psi,
@@ -45,9 +45,9 @@ class ChApiModal ChModalDamping {
 };
 
 /// Class for no damping model
-class ChApiModal ChModalDampingNone : public ChModalDamping {
+class ChApiModal ChCmsDampingNone : public ChCmsDamping {
   public:
-    virtual void ComputeR(ChModalAssembly& assembly,
+    virtual void ComputeR(ChCmsAssembly& assembly,
                           const ChMatrixDynamic<>& modal_M,
                           const ChMatrixDynamic<>& modal_K,
                           const ChMatrixDynamic<>& Psi,
@@ -59,14 +59,14 @@ class ChApiModal ChModalDampingNone : public ChModalDamping {
 /// Class for simple Rayleigh damping model
 ///     R^ = alpha*M^ + beta*K^
 /// where M^ and K^ are the reduced matrices, both for boundary nodes and modal coords.
-class ChApiModal ChModalDampingRayleigh : public ChModalDamping {
+class ChApiModal ChCmsDampingRayleigh : public ChCmsDamping {
   public:
     /// Construct from the two coefficients in  R^ = alpha*M^ + beta*K^
-    ChModalDampingRayleigh(double malpha, double mbeta) : alpha(malpha), beta(mbeta){};
+    ChCmsDampingRayleigh(double malpha, double mbeta) : alpha(malpha), beta(mbeta) {};
     double alpha = 0;
     double beta = 0;
 
-    virtual void ComputeR(ChModalAssembly& assembly,
+    virtual void ComputeR(ChCmsAssembly& assembly,
                           const ChMatrixDynamic<>& modal_M,
                           const ChMatrixDynamic<>& modal_K,
                           const ChMatrixDynamic<>& Psi,
@@ -80,14 +80,14 @@ class ChApiModal ChModalDampingRayleigh : public ChModalDamping {
 ///       [Rmb Rmm ]
 /// with Rmm=diag { 2 z_1 w_1, 2 z_2 w_2, ..., 2 z_i w_i },  Rbb= 0,  Rbm = 0, Rmb = 0.
 /// Note that for boundary nodes, zero damping is used.
-class ChApiModal ChModalDampingFactorRmm : public ChModalDamping {
+class ChApiModal ChCmsDampingFactorRmm : public ChCmsDamping {
   public:
     /// Construct from the z_i in coefficients in  Rmm=diag { 2 z_1 w_1, 2 z_2 w_2, ..., 2 z_i w_i }
-    ChModalDampingFactorRmm(const ChVectorDynamic<>& factors) : damping_factors(factors){};
+    ChCmsDampingFactorRmm(const ChVectorDynamic<>& factors) : damping_factors(factors) {};
 
     ChVectorDynamic<> damping_factors;
 
-    virtual void ComputeR(ChModalAssembly& assembly,
+    virtual void ComputeR(ChCmsAssembly& assembly,
                           const ChMatrixDynamic<>& modal_M,
                           const ChMatrixDynamic<>& modal_K,
                           const ChMatrixDynamic<>& Psi,
@@ -100,14 +100,13 @@ class ChApiModal ChModalDampingFactorRmm : public ChModalDamping {
 ///       [Rmb Rmm ]
 /// with Rmm=diag { 2 z_1 w_1, 2 z_2 w_2, ..., 2 z_i w_i },
 /// Rbb= alpha*Mbb + beta*Kbb,  Rbm = 0, Rmb = 0.
-class ChApiModal ChModalDampingFactorRayleigh : public ChModalDampingFactorRmm {
+class ChApiModal ChCmsDampingFactorRayleigh : public ChCmsDampingFactorRmm {
   public:
     /// Construct from the z_i in coefficients in  Rmm=diag { 2 z_1 w_1, 2 z_2 w_2, ..., 2 z_i w_i }
     /// for modes, and from alpha-beta Rayleigh coefficients for boundary nodes
-    ChModalDampingFactorRayleigh(const ChVectorDynamic<>& factors, double malpha, double mbeta)
-        : ChModalDampingFactorRmm(factors), alpha(malpha), beta(mbeta){};
+    ChCmsDampingFactorRayleigh(const ChVectorDynamic<>& factors, double malpha, double mbeta) : ChCmsDampingFactorRmm(factors), alpha(malpha), beta(mbeta) {};
 
-    virtual void ComputeR(ChModalAssembly& assembly,
+    virtual void ComputeR(ChCmsAssembly& assembly,
                           const ChMatrixDynamic<>& modal_M,
                           const ChMatrixDynamic<>& modal_K,
                           const ChMatrixDynamic<>& Psi,
@@ -122,14 +121,14 @@ class ChApiModal ChModalDampingFactorRayleigh : public ChModalDampingFactorRmm {
 ///  R^ = V'^-1 * Dd * V^-1
 /// with Dd=diag { 2 z_1 w_1, 2 z_2 w_2, ..., 2 z_i w_i },
 /// and V = eigenvectors of (M^, K^). Note there can be more z_i than in the case of
-/// ChModalDampingFactorRmm, ex. if one has 2 dynamic modes and 6 static modes, here you can have 8 z_i.
-class ChApiModal ChModalDampingFactorAssembly : public ChModalDamping {
+/// ChCmsDampingFactorRmm, ex. if one has 2 dynamic modes and 6 static modes, here you can have 8 z_i.
+class ChApiModal ChCmsDampingFactorAssembly : public ChCmsDamping {
   public:
     /// Construct from the z_i in coefficients in  Rmm=diag { 2 z_1 w_1, 2 z_2 w_2, ..., 2 z_i w_i }
     /// for modes, and from alpha-beta Rayleigh coefficients for boundary nodes
-    ChModalDampingFactorAssembly(const ChVectorDynamic<>& factors) : damping_factors(factors) {}
+    ChCmsDampingFactorAssembly(const ChVectorDynamic<>& factors) : damping_factors(factors) {}
 
-    virtual void ComputeR(ChModalAssembly& assembly,
+    virtual void ComputeR(ChCmsAssembly& assembly,
                           const ChMatrixDynamic<>& modal_M,
                           const ChMatrixDynamic<>& modal_K,
                           const ChMatrixDynamic<>& Psi,
@@ -142,17 +141,17 @@ class ChApiModal ChModalDampingFactorAssembly : public ChModalDamping {
 /// i.e. the same eigenvectors used for reducing M and K as M^ = Psi'*M*Psi etc, as:
 ///    R^ = Psi'*R*Psi
 /// where Psi contains static and real-valued eigenmodes of the undamped assembly. Simple but not always good.
-class ChApiModal ChModalDampingReductionR : public ChModalDamping {
+class ChApiModal ChCmsDampingReductionR : public ChCmsDamping {
   public:
     /// Constructor for most cases, where you want to use the R matrix of the (not reduced) assembly.
-    ChModalDampingReductionR(ChModalAssembly& massembly);
+    ChCmsDampingReductionR(ChCmsAssembly& massembly);
 
     /// Constructor for the case where you want to pass an R matrix from an external source: R=Rcustom.
     /// The Rcustom matrix must be of proper size, a square matrix of size (m_num_coords_vel_boundary +
     /// m_num_coords_vel_internal)
-    ChModalDampingReductionR(ChSparseMatrix& Rcustom) { full_R = Rcustom; }
+    ChCmsDampingReductionR(ChSparseMatrix& Rcustom) { full_R = Rcustom; }
 
-    virtual void ComputeR(ChModalAssembly& assembly,
+    virtual void ComputeR(ChCmsAssembly& assembly,
                           const ChMatrixDynamic<>& modal_M,
                           const ChMatrixDynamic<>& modal_K,
                           const ChMatrixDynamic<>& Psi,
@@ -167,14 +166,14 @@ class ChApiModal ChModalDampingReductionR : public ChModalDamping {
 /// tools such as Matlab or FEA. This is the most generic case.
 ///    R^ = Rcustom
 /// where Rcustom is a square matrix of size (m_num_coords_vel_boundary + m_num_modes_coords_vel)
-class ChApiModal ChModalDampingCustom : public ChModalDamping {
+class ChApiModal ChCmsDampingCustom : public ChCmsDamping {
   public:
     /// Constructor where you pass a custom damping matrix Rcustom, related to the coordinates of the already reduced
     /// assembly. The Rcustom matrix must be of proper size, i.e. a square matrix of size (m_num_coords_vel_boundary +
     /// m_num_modes_coords_vel)
-    ChModalDampingCustom(ChSparseMatrix& Rcustom) { reduced_R = Rcustom; }
+    ChCmsDampingCustom(ChSparseMatrix& Rcustom) { reduced_R = Rcustom; }
 
-    virtual void ComputeR(ChModalAssembly& assembly,
+    virtual void ComputeR(ChCmsAssembly& assembly,
                           const ChMatrixDynamic<>& modal_M,
                           const ChMatrixDynamic<>& modal_K,
                           const ChMatrixDynamic<>& Psi,

@@ -31,7 +31,7 @@ class ChCollisionSystem;
 class ChCheckpointWriter;
 class ChCheckpointReader;
 namespace modal {
-class ChModalAssembly;
+class ChCmsAssembly;
 }
 
 /// Base class for physics items that are part of a simulation.
@@ -266,7 +266,7 @@ class ChApi ChPhysicsItem : public ChObj {
     /// Applied loads are loads set or accumulated by the user (e.g., accumulator loads, ChForce objects, node forces).
     /// They exclude gravity, velocity-dependent inertial terms (e.g., gyroscopic torques), and internal forces (e.g.,
     /// elastic forces in FEA elements). This is used by items that account for these other terms separately (e.g.,
-    /// ChModalAssembly for its internal items). By default, an item has no applied loads.
+    /// ChCmsAssembly for its internal items). By default, an item has no applied loads.
     virtual void IntLoadResidual_F_applied(const unsigned int off,  ///< offset in R residual
                                            ChVectorDynamic<>& R,    ///< result: the R residual, R += c*F_applied
                                            const double c           ///< a scaling factor
@@ -452,7 +452,7 @@ class ChApi ChPhysicsItem : public ChObj {
 
     friend class ChSystem;
     friend class ChAssembly;
-    friend class modal::ChModalAssembly;
+    friend class modal::ChCmsAssembly;
 };
 
 CH_CLASS_VERSION(ChPhysicsItem, 0)

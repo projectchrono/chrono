@@ -614,7 +614,7 @@ class ChApi ChBody : public ChPhysicsItem, public ChBodyFrame, public ChContacta
     friend class ChSystemMulticore;
     friend class ChSystemMulticoreNSC;
     friend class ChAssembly;
-    friend class modal::ChModalAssembly;
+    friend class modal::ChCmsAssembly;
     friend class ChConveyor;
 };
 

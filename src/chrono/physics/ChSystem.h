@@ -50,7 +50,7 @@ namespace chrono {
 class ChVisualSystem;
 
 namespace modal {
-class ChModalAssembly;
+class ChCmsAssembly;
 }
 
 /// Chrono simulation system.
@@ -956,7 +956,7 @@ class ChApi ChSystem : public ChIntegrableIIorder {
     friend class ChVisualSystem;
     friend class ChCollisionSystem;
 
-    friend class modal::ChModalAssembly;
+    friend class modal::ChCmsAssembly;
 };
 
 CH_CLASS_VERSION(ChSystem, 0)

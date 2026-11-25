@@ -12,8 +12,8 @@
 // Authors: Alessandro Tasora
 // =============================================================================
 
-#ifndef CHMODALASSEMBLY_H
-#define CHMODALASSEMBLY_H
+#ifndef CHCMSASSEMBLY_H
+#define CHCMSASSEMBLY_H
 
 #include <complex>
 #include <iomanip>
@@ -27,7 +27,7 @@
 #endif
 
 #include "chrono_modal/ChApiModal.h"
-#include "chrono_modal/ChModalDamping.h"
+#include "chrono_modal/ChCmsDamping.h"
 #include "chrono/physics/ChModalAnalysisUndamped.h"
 
 namespace chrono {
@@ -64,17 +64,17 @@ namespace modal {
 /// Sonneville, V., Scapolan, M., Shan, M. et al. Modal reduction procedures for flexible multibody dynamics. Multibody
 /// Syst Dyn 51, 377–418 (2021).
 
-class ChApiModal ChModalAssembly : public ChAssembly {
+class ChApiModal ChCmsAssembly : public ChAssembly {
   public:
-    ChModalAssembly();
-    ChModalAssembly(const ChModalAssembly& other);
-    ~ChModalAssembly();
+    ChCmsAssembly();
+    ChCmsAssembly(const ChCmsAssembly& other);
+    ~ChCmsAssembly();
 
     /// "Virtual" copy constructor (covariant return type).
-    virtual ChModalAssembly* Clone() const override { return new ChModalAssembly(*this); }
+    virtual ChCmsAssembly* Clone() const override { return new ChCmsAssembly(*this); }
 
-    /// Assignment operator for ChModalAssembly.
-    ChModalAssembly& operator=(ChModalAssembly other);
+    /// Assignment operator for ChCmsAssembly.
+    ChCmsAssembly& operator=(ChCmsAssembly other);
 
     /// Modal reduction methods.
     enum class ReductionType {
@@ -101,7 +101,7 @@ class ChApiModal ChModalAssembly : public ChAssembly {
     /// - The "boundary" nodes will be retained.
     /// - The "internal" nodes will be replaced by n_modes modal coordinates.
     template <typename EigensolverType>
-    void DoModalReduction(const ChModalAnalysisUndamped<EigensolverType>& modal_solver, const ChModalDamping& damping_model = ChModalDampingNone());
+    void DoModalReduction(const ChModalAnalysisUndamped<EigensolverType>& modal_solver, const ChCmsDamping& damping_model = ChCmsDampingNone());
 
     /// Perform modal reduction on this modal assembly that contains only the "boundary" nodes, whereas
     /// the "internal" nodes have been modeled only in an external FEA software with the
@@ -110,7 +110,7 @@ class ChApiModal ChModalAssembly : public ChAssembly {
     /// - with an external FEA software, the M mass matrix and the K stiffness matrix are saved to disk.
     /// - in Chrono, M and K and the Cq constraint Jacobian (if any) are loaded from disk and stored in ChSparseMatrix
     /// objects.
-    /// - in Chrono, only boundary nodes are added to a ChModalAssembly.
+    /// - in Chrono, only boundary nodes are added to a ChCmsAssembly.
     /// - in Chrono, call this function passing such M, K, and Cq matrices: a modal analysis will be done on K and M.
     /// Note that the size of M (and K) must be larger than the number of boundary coordinates at the velocity level.
     template <typename EigensolverType>
@@ -118,7 +118,7 @@ class ChApiModal ChModalAssembly : public ChAssembly {
                           ChSparseMatrix& full_K,                                        ///< stiffness matrix of the full assembly (boundary+internal)
                           ChSparseMatrix& full_Cq,                                       ///< constraint Jacobian matrix of the full assembly (boundary+internal)
                           const ChModalAnalysisUndamped<EigensolverType>& modal_solver,  ///< settings for the modal analysis, such as the number of modes to extract
-                          const ChModalDamping& damping_model = ChModalDampingNone()     ///< damping model
+                          const ChCmsDamping& damping_model = ChCmsDampingNone()         ///< damping model
     );
 
     /// Set a new linear solver to use for the K_IIc^{-1} computation.
@@ -529,10 +529,10 @@ class ChApiModal ChModalAssembly : public ChAssembly {
 
     // SWAP FUNCTION
 
-    /// Swap the contents of the two provided ChModalAssembly objects.
-    /// Implemented as a friend (as opposed to a member function) so classes with a ChModalAssembly member can use ADL
+    /// Swap the contents of the two provided ChCmsAssembly objects.
+    /// Implemented as a friend (as opposed to a member function) so classes with a ChCmsAssembly member can use ADL
     /// when implementing their own swap.
-    friend void swap(ChModalAssembly& first, ChModalAssembly& second);
+    friend void swap(ChCmsAssembly& first, ChCmsAssembly& second);
 
   private:
     /// Set the model as reduced. Cannot go back (from reduced to full state) for now.
@@ -576,7 +576,7 @@ class ChApiModal ChModalAssembly : public ChAssembly {
 
     /// [INTERNAL USE ONLY]
     /// Both Herting and Craig-Bampton reductions are implemented in this function.
-    void ApplyModeAccelerationTransformation(const ChModalDamping& damping_model = ChModalDampingNone());
+    void ApplyModeAccelerationTransformation(const ChCmsDamping& damping_model = ChCmsDampingNone());
 
     /// Compute the increment of the modal assembly (the increment of the current configuration with respect
     /// to the initial "undeformed" configuration), and also get the current speed.
@@ -778,10 +778,10 @@ class ChApiModal ChModalAssembly : public ChAssembly {
 };
 
 template <typename EigensolverType>
-bool ChModalAssembly::ComputeModesExternalData(const ChSparseMatrix& full_M,
-                                               const ChSparseMatrix& full_K,
-                                               const ChSparseMatrix& full_Cq,
-                                               const ChModalAnalysisUndamped<EigensolverType>& modal_solver) {
+bool ChCmsAssembly::ComputeModesExternalData(const ChSparseMatrix& full_M,
+                                             const ChSparseMatrix& full_K,
+                                             const ChSparseMatrix& full_Cq,
+                                             const ChModalAnalysisUndamped<EigensolverType>& modal_solver) {
     // SOLVE EIGENVALUE
     // for undamped system
     // - Must work with large dimension and sparse matrices only
@@ -795,7 +795,7 @@ bool ChModalAssembly::ComputeModesExternalData(const ChSparseMatrix& full_M,
 }
 
 template <typename EigensolverType>
-void ChModalAssembly::DoModalReduction(const ChModalAnalysisUndamped<EigensolverType>& modal_solver, const ChModalDamping& damping_model) {
+void ChCmsAssembly::DoModalReduction(const ChModalAnalysisUndamped<EigensolverType>& modal_solver, const ChCmsDamping& damping_model) {
     if (m_is_model_reduced)
         return;
 
@@ -808,11 +808,11 @@ void ChModalAssembly::DoModalReduction(const ChModalAnalysisUndamped<Eigensolver
 }
 
 template <typename EigensolverType>
-void ChModalAssembly::DoModalReduction(ChSparseMatrix& full_M,
-                                       ChSparseMatrix& full_K,
-                                       ChSparseMatrix& full_Cq,
-                                       const ChModalAnalysisUndamped<EigensolverType>& modal_solver,
-                                       const ChModalDamping& damping_model) {
+void ChCmsAssembly::DoModalReduction(ChSparseMatrix& full_M,
+                                     ChSparseMatrix& full_K,
+                                     ChSparseMatrix& full_Cq,
+                                     const ChModalAnalysisUndamped<EigensolverType>& modal_solver,
+                                     const ChCmsDamping& damping_model) {
     if (m_is_model_reduced)
         return;
 
@@ -916,7 +916,7 @@ void ChModalAssembly::DoModalReduction(ChSparseMatrix& full_M,
 
 }  // end namespace modal
 
-CH_CLASS_VERSION(modal::ChModalAssembly, 0)
+CH_CLASS_VERSION(modal::ChCmsAssembly, 0)
 
 }  // end namespace chrono
 

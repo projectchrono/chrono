@@ -16,14 +16,14 @@ message(STATUS "\n==== Chrono Modal module ====\n")
 #-----------------------------------------------------------------------------
 
 set(Chrono_MODAL_SOURCES 
-    ChModalAssembly.cpp
-    ChModalDamping.cpp
+    ChCmsAssembly.cpp
+    ChCmsDamping.cpp
 )
 
 set(Chrono_MODAL_HEADERS
     ChApiModal.h
-    ChModalAssembly.h
-    ChModalDamping.h
+    ChCmsAssembly.h
+    ChCmsDamping.h
 )
 
 if(CH_ENABLE_MODULE_IRRLICHT)

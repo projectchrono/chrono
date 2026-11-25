@@ -31,7 +31,7 @@
 #include "chrono/fea/ChMesh.h"
 #include "chrono/solver/ChDirectSolverLS.h"
 
-#include "chrono_modal/ChModalAssembly.h"
+#include "chrono_modal/ChCmsAssembly.h"
 #include "chrono/physics/ChModalAnalysisUndamped.h"
 #include "chrono/solver/ChUnsymGenEigenvalueSolver.h"
 
@@ -67,8 +67,8 @@ ChVector3d RunModel(LoadMode mode) {
     sys.SetGravitationalAcceleration(VNULL);
     sys.SetSolver(chrono_types::make_shared<ChSolverSparseQR>());
 
-    auto modal_assembly = chrono_types::make_shared<ChModalAssembly>();
-    modal_assembly->SetReductionType(ChModalAssembly::ReductionType::HERTING);
+    auto modal_assembly = chrono_types::make_shared<ChCmsAssembly>();
+    modal_assembly->SetReductionType(ChCmsAssembly::ReductionType::HERTING);
     modal_assembly->SetInternalNodesUpdate(true);
     modal_assembly->SetUseStaticCorrection(false);
     sys.Add(modal_assembly);
@@ -177,7 +177,7 @@ ChVector3d RunModel(LoadMode mode) {
 
     auto eigen_solver = chrono_types::make_shared<ChUnsymGenEigenvalueSolverKrylovSchur>();
     ChModalAnalysisUndamped<ChUnsymGenEigenvalueSolverKrylovSchur> modal_solver(num_modes, 1e-5, true, false, eigen_solver);
-    ChModalDampingRayleigh modal_damping(0.001, 0.1);
+    ChCmsDampingRayleigh modal_damping(0.001, 0.1);
     modal_assembly->DoModalReduction(modal_solver, modal_damping);
 
     // Accumulated loads are kept constant (the accumulators are not emptied during the simulation)
@@ -187,7 +187,7 @@ ChVector3d RunModel(LoadMode mode) {
     return node_B->GetPos();
 }
 
-TEST(ChModalAssembly, node_accumulators) {
+TEST(ChCmsAssembly, node_accumulators) {
     auto pos_node = RunModel(LoadMode::NODE);
     auto pos_acc = RunModel(LoadMode::ACCUMULATOR);
     auto pos_mixed = RunModel(LoadMode::MIXED);
@@ -204,7 +204,7 @@ TEST(ChModalAssembly, node_accumulators) {
     ASSERT_NEAR((pos_mixed - pos_node).Length(), 0.0, 1e-10);
 }
 
-TEST(ChModalAssembly, fixed_internal_node) {
+TEST(ChCmsAssembly, fixed_internal_node) {
     auto pos_node = RunModel(LoadMode::NODE);
     auto pos_fixed = RunModel(LoadMode::FIXED_NODE);
 
@@ -215,7 +215,7 @@ TEST(ChModalAssembly, fixed_internal_node) {
     ASSERT_NEAR((pos_fixed - pos_node).Length(), 0.0, 1e-10);
 }
 
-TEST(ChModalAssembly, body_forces) {
+TEST(ChCmsAssembly, body_forces) {
     auto pos_acc = RunModel(LoadMode::BODY_ACCUMULATOR);
     auto pos_force = RunModel(LoadMode::BODY_FORCE);
 

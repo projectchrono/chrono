@@ -14,7 +14,7 @@
 
 #include <cmath>
 
-#include "chrono_modal/ChModalAssembly.h"
+#include "chrono_modal/ChCmsAssembly.h"
 #include "chrono/solver/ChGeneralizedEigenvalueSolver.h"
 #include "chrono/physics/ChSystem.h"
 #include "chrono/core/ChSparsityPatternLearner.h"
@@ -33,14 +33,14 @@ using namespace fea;
 namespace modal {
 
 // Register into the object factory, to enable run-time dynamic creation and persistence
-CH_FACTORY_REGISTER(ChModalAssembly)
+CH_FACTORY_REGISTER(ChCmsAssembly)
 
-ChModalAssembly::ChModalAssembly() : modal_variables(nullptr) {
+ChCmsAssembly::ChCmsAssembly() : modal_variables(nullptr) {
     m_solver_invKIIc = chrono_types::make_shared<ChSolverSparseQR>();
     m_solver_invKIIc->LockSparsityPattern(false);
 }
 
-ChModalAssembly::ChModalAssembly(const ChModalAssembly& other) : ChAssembly(other) {
+ChCmsAssembly::ChCmsAssembly(const ChCmsAssembly& other) : ChAssembly(other) {
     m_modal_reduction_type = other.m_modal_reduction_type;
     m_num_coords_modal = other.m_num_coords_modal;
     m_num_coords_static_correction = other.m_num_coords_static_correction;
@@ -59,7 +59,7 @@ ChModalAssembly::ChModalAssembly(const ChModalAssembly& other) : ChAssembly(othe
     //// (internal_bodylist, internal_linklist, internal_meshlist, internal_otherphysicslist)
 }
 
-ChModalAssembly::~ChModalAssembly() {
+ChCmsAssembly::~ChCmsAssembly() {
     RemoveAllInternalBodies();
     RemoveAllInternalLinks();
     RemoveAllInternalMeshes();
@@ -68,49 +68,49 @@ ChModalAssembly::~ChModalAssembly() {
         delete modal_variables;
 }
 
-ChModalAssembly& ChModalAssembly::operator=(ChModalAssembly other) {
-    ChModalAssembly tmp(other);
+ChCmsAssembly& ChCmsAssembly::operator=(ChCmsAssembly other) {
+    ChCmsAssembly tmp(other);
     swap(*this, other);
     return *this;
 }
 
-void ChModalAssembly::FlagModelAsReduced() {
+void ChCmsAssembly::FlagModelAsReduced() {
     m_is_model_reduced = true;
     Setup();
 }
 
-void ChModalAssembly::SetModalSolver(std::shared_ptr<ChDirectSolverLS> newsolver) {
+void ChCmsAssembly::SetModalSolver(std::shared_ptr<ChDirectSolverLS> newsolver) {
     m_solver_invKIIc = newsolver;
     m_solver_invKIIc->LockSparsityPattern(false);
 }
 
-std::shared_ptr<ChDirectSolverLS> ChModalAssembly::GetModalSolver() const {
+std::shared_ptr<ChDirectSolverLS> ChCmsAssembly::GetModalSolver() const {
     return m_solver_invKIIc;
 }
 
-void ChModalAssembly::SetUseStaticCorrection(bool flag) {
+void ChCmsAssembly::SetUseStaticCorrection(bool flag) {
     if (m_internal_nodes_update)
         m_num_coords_static_correction = flag ? 1 : 0;
     else  // if internal nodes are not required to update
         m_num_coords_static_correction = 0;
 }
 
-void ChModalAssembly::SetInternalNodesUpdate(bool flag) {
+void ChCmsAssembly::SetInternalNodesUpdate(bool flag) {
     m_internal_nodes_update = flag;
     if (!m_internal_nodes_update)
         m_num_coords_static_correction = 0;  // disable the static correction mode
 }
 
-// Note: implement this as a friend function (instead of a member function swap(ChModalAssembly& other)) so that other
-// classes that have a ChModalAssembly member (currently only ChSystem) could use it, the same way we use std::swap
+// Note: implement this as a friend function (instead of a member function swap(ChCmsAssembly& other)) so that other
+// classes that have a ChCmsAssembly member (currently only ChSystem) could use it, the same way we use std::swap
 // here.
-void swap(ChModalAssembly& first, ChModalAssembly& second) {
+void swap(ChCmsAssembly& first, ChCmsAssembly& second) {
     using std::swap;
     // swap(first.nbodies, second.nbodies);
     // TODO
 }
 
-void ChModalAssembly::Clear() {
+void ChCmsAssembly::Clear() {
     ChAssembly::Clear();  // parent
 
     RemoveAllInternalBodies();
@@ -184,7 +184,7 @@ void util_convert_to_colmajor(Eigen::SparseMatrix<double, Eigen::ColMajor, int>&
 
 //---------------------------------------------------------------------------------------
 
-void ChModalAssembly::ComputeMassCenterFrame() {
+void ChCmsAssembly::ComputeMassCenterFrame() {
 #ifdef CHRONO_FEA
     // Build a temporary mesh to collect all nodes and elements in the modal assembly because it happens
     // that the boundary nodes are added in the boundary 'meshlist' whereas their associated elements might
@@ -263,7 +263,7 @@ void ChModalAssembly::ComputeMassCenterFrame() {
     }
 }
 
-void ChModalAssembly::UpdateFloatingFrameOfReference() {
+void ChCmsAssembly::UpdateFloatingFrameOfReference() {
     // If it is in full state, do nothing.
     if (!m_is_model_reduced)
         return;
@@ -357,7 +357,7 @@ void ChModalAssembly::UpdateFloatingFrameOfReference() {
     // floating_frame_F_old = floating_frame_F;
 }
 
-void ChModalAssembly::UpdateTransformationMatrix() {
+void ChCmsAssembly::UpdateTransformationMatrix() {
     // transformation matrix for the floating frame F
     P_F.setIdentity(6, 6);
     P_F.topLeftCorner(3, 3) = floating_frame_F.GetRotMat();
@@ -428,7 +428,7 @@ void ChModalAssembly::UpdateTransformationMatrix() {
     }
 }
 
-void ChModalAssembly::ComputeProjectionMatrix() {
+void ChCmsAssembly::ComputeProjectionMatrix() {
     unsigned int num_coords_vel_bou_mod = m_num_coords_vel_boundary + m_num_coords_modal;
 
     // Rigid-body modes U_locred in the deformed configuration are used to update the floating frame F
@@ -462,7 +462,7 @@ void ChModalAssembly::ComputeProjectionMatrix() {
     }
 }
 
-void ChModalAssembly::ComputeLocalFullKMCqMatrices(ChSparseMatrix& full_M, ChSparseMatrix& full_K, ChSparseMatrix& full_Cq) {
+void ChCmsAssembly::ComputeLocalFullKMCqMatrices(ChSparseMatrix& full_M, ChSparseMatrix& full_K, ChSparseMatrix& full_Cq) {
     ChSparseMatrix L_BI;
 
     unsigned int n_v = full_M.rows();
@@ -497,7 +497,7 @@ void ChModalAssembly::ComputeLocalFullKMCqMatrices(ChSparseMatrix& full_M, ChSpa
     full_R_loc.makeCompressed();
 }
 
-void ChModalAssembly::PartitionLocalSystemMatrices() {
+void ChCmsAssembly::PartitionLocalSystemMatrices() {
     // mass matrix
     M_BB_loc = full_M_loc.block(0, 0, m_num_coords_vel_boundary, m_num_coords_vel_boundary);
     M_BI_loc = full_M_loc.block(0, m_num_coords_vel_boundary, m_num_coords_vel_boundary, m_num_coords_vel_internal);
@@ -557,9 +557,9 @@ void ChModalAssembly::PartitionLocalSystemMatrices() {
     full_M_loc_ext.makeCompressed();
 }
 
-void ChModalAssembly::ApplyModeAccelerationTransformation(const ChModalDamping& damping_model) {
+void ChCmsAssembly::ApplyModeAccelerationTransformation(const ChCmsDamping& damping_model) {
     if (m_modal_reduction_type == ReductionType::HERTING && m_modal_eigvect.cols() < 6) {
-        std::cerr << "ChModalAssembly: at least six rigid-body modes are required for Herting reduction method" << std::endl;
+        std::cerr << "ChCmsAssembly: at least six rigid-body modes are required for Herting reduction method" << std::endl;
         throw std::invalid_argument("Error: at least six rigid-body modes are required for Herting reduction method.");
     }
 
@@ -567,7 +567,7 @@ void ChModalAssembly::ApplyModeAccelerationTransformation(const ChModalDamping& 
         // It is forbidden to call AddLink() to connect internal bodies/nodes, thus Cq_BI should be zero.
         ChSparseMatrix Cq_BI_loc = full_Cq_loc.block(0, m_num_coords_vel_boundary, m_num_constr_boundary, m_num_coords_vel_internal);
         if (Cq_BI_loc.nonZeros())
-            throw std::runtime_error("Error: it is forbidden to use AddLink() to connect internal bodies/nodes in ChModalAssembly().");
+            throw std::runtime_error("Error: it is forbidden to use AddLink() to connect internal bodies/nodes in ChCmsAssembly().");
     }
 
     // avoid computing K_IIc^{-1}, effectively do n times a linear solve:
@@ -829,7 +829,7 @@ void ChModalAssembly::ApplyModeAccelerationTransformation(const ChModalDamping& 
     m_modal_eigvect.resize(0, 0);
 }
 
-void ChModalAssembly::UpdateStaticCorrectionMode() {
+void ChCmsAssembly::UpdateStaticCorrectionMode() {
     if (!m_num_coords_static_correction)
         return;
 
@@ -884,7 +884,7 @@ void ChModalAssembly::UpdateStaticCorrectionMode() {
         Psi.bottomRightCorner(m_num_constr_internal, m_num_coords_static_correction) = Psi_Cor_LambdaI;
 }
 
-ChMatrixDynamic<> ChModalAssembly::GetCorotationalTransformation(const ChMatrixDynamic<>& H) {
+ChMatrixDynamic<> ChCmsAssembly::GetCorotationalTransformation(const ChMatrixDynamic<>& H) {
     ChMatrixDynamic<> H_out = H;
     for (unsigned int r = 0; r < m_num_coords_vel_boundary / 6; ++r)
         for (unsigned int c = 0; c < m_num_coords_vel_boundary / 6; ++c) {
@@ -907,7 +907,7 @@ ChMatrixDynamic<> ChModalAssembly::GetCorotationalTransformation(const ChMatrixD
 }
 
 // L_W in paper
-ChVectorDynamic<> ChModalAssembly::TransformCorotationalToAbs(const ChVectorDynamic<>& v_F) {
+ChVectorDynamic<> ChCmsAssembly::TransformCorotationalToAbs(const ChVectorDynamic<>& v_F) {
     ChVectorDynamic<> v_W = v_F;
     for (unsigned int r = 0; r < m_num_coords_vel_boundary; r += 6) {
         v_W.segment(r, 3) = floating_frame_F.GetRotMat() * v_F.segment(r, 3);
@@ -917,7 +917,7 @@ ChVectorDynamic<> ChModalAssembly::TransformCorotationalToAbs(const ChVectorDyna
 }
 
 // L_W^T in paper
-ChVectorDynamic<> ChModalAssembly::TransformAbsToCorotational(const ChVectorDynamic<>& v_W) {
+ChVectorDynamic<> ChCmsAssembly::TransformAbsToCorotational(const ChVectorDynamic<>& v_W) {
     ChVectorDynamic<> v_F = v_W;
     for (unsigned int r = 0; r < m_num_coords_vel_boundary; r += 6) {
         v_F.segment(r, 3) = floating_frame_F.GetRotMat().transpose() * v_W.segment(r, 3);
@@ -926,7 +926,7 @@ ChVectorDynamic<> ChModalAssembly::TransformAbsToCorotational(const ChVectorDyna
     return v_F;
 }
 
-void ChModalAssembly::ComputeModalKRMmatricesGlobal(double Kfactor, double Rfactor, double Mfactor) {
+void ChCmsAssembly::ComputeModalKRMmatricesGlobal(double Kfactor, double Rfactor, double Mfactor) {
     if (!m_is_model_reduced)
         return;
 
@@ -1143,7 +1143,7 @@ void ChModalAssembly::ComputeModalKRMmatricesGlobal(double Kfactor, double Rfact
     }
 }
 
-void ChModalAssembly::SetupModalData(unsigned int nmodes_reduction) {
+void ChCmsAssembly::SetupModalData(unsigned int nmodes_reduction) {
     // modal coordinates are composed of two parts:
     //  - the elastic modal coordinates, \eta
     //  - the static correction mode, \eta_cor
@@ -1216,7 +1216,7 @@ void ChModalAssembly::SetupModalData(unsigned int nmodes_reduction) {
     }
 }
 
-void ChModalAssembly::UpdateInternalState(UpdateFlags update_flags) {
+void ChCmsAssembly::UpdateInternalState(UpdateFlags update_flags) {
     if (!m_is_model_reduced)
         return;
 
@@ -1334,7 +1334,7 @@ void ChModalAssembly::UpdateInternalState(UpdateFlags update_flags) {
     m_full_state_x = assembly_x_new;
 }
 
-void ChModalAssembly::SetFullStateReset() {
+void ChCmsAssembly::SetFullStateReset() {
     if (m_full_state_x0.rows() != m_num_coords_pos)
         return;
 
@@ -1352,7 +1352,7 @@ void ChModalAssembly::SetFullStateReset() {
 
 // Note: removing items from the assembly incurs linear time cost
 
-void ChModalAssembly::AddInternalBody(std::shared_ptr<ChBody> body) {
+void ChCmsAssembly::AddInternalBody(std::shared_ptr<ChBody> body) {
     assert(std::find(std::begin(internal_bodylist), std::end(internal_bodylist), body) == internal_bodylist.end());
     assert(body->GetSystem() == nullptr);  // should remove from other system before adding here
 
@@ -1364,7 +1364,7 @@ void ChModalAssembly::AddInternalBody(std::shared_ptr<ChBody> body) {
     system->is_updated = false;
 }
 
-void ChModalAssembly::RemoveInternalBody(std::shared_ptr<ChBody> body) {
+void ChCmsAssembly::RemoveInternalBody(std::shared_ptr<ChBody> body) {
     auto itr = std::find(std::begin(internal_bodylist), std::end(internal_bodylist), body);
     assert(itr != internal_bodylist.end());
 
@@ -1374,7 +1374,7 @@ void ChModalAssembly::RemoveInternalBody(std::shared_ptr<ChBody> body) {
     system->is_updated = false;
 }
 
-void ChModalAssembly::AddInternalLink(std::shared_ptr<ChLinkBase> link) {
+void ChCmsAssembly::AddInternalLink(std::shared_ptr<ChLinkBase> link) {
     assert(std::find(std::begin(internal_linklist), std::end(internal_linklist), link) == internal_linklist.end());
 
     link->SetSystem(system);
@@ -1384,7 +1384,7 @@ void ChModalAssembly::AddInternalLink(std::shared_ptr<ChLinkBase> link) {
     system->is_updated = false;
 }
 
-void ChModalAssembly::RemoveInternalLink(std::shared_ptr<ChLinkBase> link) {
+void ChCmsAssembly::RemoveInternalLink(std::shared_ptr<ChLinkBase> link) {
     auto itr = std::find(std::begin(internal_linklist), std::end(internal_linklist), link);
     assert(itr != internal_linklist.end());
 
@@ -1395,7 +1395,7 @@ void ChModalAssembly::RemoveInternalLink(std::shared_ptr<ChLinkBase> link) {
 }
 
 #ifdef CHRONO_FEA
-void ChModalAssembly::AddInternalMesh(std::shared_ptr<fea::ChMesh> mesh) {
+void ChCmsAssembly::AddInternalMesh(std::shared_ptr<fea::ChMesh> mesh) {
     assert(std::find(std::begin(internal_meshlist), std::end(internal_meshlist), mesh) == internal_meshlist.end());
 
     mesh->SetSystem(system);
@@ -1405,7 +1405,7 @@ void ChModalAssembly::AddInternalMesh(std::shared_ptr<fea::ChMesh> mesh) {
     system->is_updated = false;
 }
 
-void ChModalAssembly::RemoveInternalMesh(std::shared_ptr<fea::ChMesh> mesh) {
+void ChCmsAssembly::RemoveInternalMesh(std::shared_ptr<fea::ChMesh> mesh) {
     auto itr = std::find(std::begin(internal_meshlist), std::end(internal_meshlist), mesh);
     assert(itr != internal_meshlist.end());
 
@@ -1416,7 +1416,7 @@ void ChModalAssembly::RemoveInternalMesh(std::shared_ptr<fea::ChMesh> mesh) {
 }
 #endif
 
-void ChModalAssembly::AddInternalOtherPhysicsItem(std::shared_ptr<ChPhysicsItem> item) {
+void ChCmsAssembly::AddInternalOtherPhysicsItem(std::shared_ptr<ChPhysicsItem> item) {
     assert(!std::dynamic_pointer_cast<ChBody>(item));
     assert(!std::dynamic_pointer_cast<ChShaft>(item));
     assert(!std::dynamic_pointer_cast<ChLinkBase>(item));
@@ -1432,7 +1432,7 @@ void ChModalAssembly::AddInternalOtherPhysicsItem(std::shared_ptr<ChPhysicsItem>
     system->is_updated = false;
 }
 
-void ChModalAssembly::RemoveInternalOtherPhysicsItem(std::shared_ptr<ChPhysicsItem> item) {
+void ChCmsAssembly::RemoveInternalOtherPhysicsItem(std::shared_ptr<ChPhysicsItem> item) {
     auto itr = std::find(std::begin(internal_otherphysicslist), std::end(internal_otherphysicslist), item);
     assert(itr != internal_otherphysicslist.end());
 
@@ -1442,7 +1442,7 @@ void ChModalAssembly::RemoveInternalOtherPhysicsItem(std::shared_ptr<ChPhysicsIt
     system->is_updated = false;
 }
 
-void ChModalAssembly::AddInternal(std::shared_ptr<ChPhysicsItem> item) {
+void ChCmsAssembly::AddInternal(std::shared_ptr<ChPhysicsItem> item) {
     if (auto body = std::dynamic_pointer_cast<ChBody>(item)) {
         AddInternalBody(body);
         return;
@@ -1463,7 +1463,7 @@ void ChModalAssembly::AddInternal(std::shared_ptr<ChPhysicsItem> item) {
     AddInternalOtherPhysicsItem(item);
 }
 
-void ChModalAssembly::RemoveInternal(std::shared_ptr<ChPhysicsItem> item) {
+void ChCmsAssembly::RemoveInternal(std::shared_ptr<ChPhysicsItem> item) {
     if (auto body = std::dynamic_pointer_cast<ChBody>(item)) {
         RemoveInternalBody(body);
         return;
@@ -1484,7 +1484,7 @@ void ChModalAssembly::RemoveInternal(std::shared_ptr<ChPhysicsItem> item) {
     RemoveInternalOtherPhysicsItem(item);
 }
 
-void ChModalAssembly::RemoveAllInternalBodies() {
+void ChCmsAssembly::RemoveAllInternalBodies() {
     for (auto& body : internal_bodylist) {
         body->SetSystem(nullptr);
     }
@@ -1494,7 +1494,7 @@ void ChModalAssembly::RemoveAllInternalBodies() {
         system->is_updated = false;
 }
 
-void ChModalAssembly::RemoveAllInternalLinks() {
+void ChCmsAssembly::RemoveAllInternalLinks() {
     for (auto& link : internal_linklist) {
         link->SetSystem(nullptr);
     }
@@ -1504,7 +1504,7 @@ void ChModalAssembly::RemoveAllInternalLinks() {
         system->is_updated = false;
 }
 
-void ChModalAssembly::RemoveAllInternalMeshes() {
+void ChCmsAssembly::RemoveAllInternalMeshes() {
 #ifdef CHRONO_FEA
     for (auto& mesh : internal_meshlist) {
         mesh->SetSystem(nullptr);
@@ -1516,7 +1516,7 @@ void ChModalAssembly::RemoveAllInternalMeshes() {
         system->is_updated = false;
 }
 
-void ChModalAssembly::RemoveAllInternalOtherPhysicsItems() {
+void ChCmsAssembly::RemoveAllInternalOtherPhysicsItems() {
     for (auto& item : internal_otherphysicslist) {
         item->SetSystem(nullptr);
     }
@@ -1526,7 +1526,7 @@ void ChModalAssembly::RemoveAllInternalOtherPhysicsItems() {
         system->is_updated = false;
 }
 
-const std::vector<std::shared_ptr<ChBody>>& ChModalAssembly::GetBodies() const {
+const std::vector<std::shared_ptr<ChBody>>& ChCmsAssembly::GetBodies() const {
     if (!system->is_updated) {
         bodylist_total.resize(bodylist.size() + internal_bodylist.size());
         for (auto boundary_sel = 0; boundary_sel < bodylist.size(); ++boundary_sel)
@@ -1539,7 +1539,7 @@ const std::vector<std::shared_ptr<ChBody>>& ChModalAssembly::GetBodies() const {
     return bodylist_total;
 }
 
-const std::vector<std::shared_ptr<ChLinkBase>>& ChModalAssembly::GetLinks() const {
+const std::vector<std::shared_ptr<ChLinkBase>>& ChCmsAssembly::GetLinks() const {
     if (!system->is_updated) {
         linklist_total.resize(linklist.size() + internal_linklist.size());
         for (auto boundary_sel = 0; boundary_sel < linklist.size(); ++boundary_sel)
@@ -1553,7 +1553,7 @@ const std::vector<std::shared_ptr<ChLinkBase>>& ChModalAssembly::GetLinks() cons
 }
 
 #ifdef CHRONO_FEA
-const std::vector<std::shared_ptr<fea::ChMesh>>& ChModalAssembly::GetMeshes() const {
+const std::vector<std::shared_ptr<fea::ChMesh>>& ChCmsAssembly::GetMeshes() const {
     if (!system->is_updated) {
         meshlist_total.resize(meshlist.size() + internal_meshlist.size());
         for (auto boundary_sel = 0; boundary_sel < meshlist.size(); ++boundary_sel)
@@ -1567,7 +1567,7 @@ const std::vector<std::shared_ptr<fea::ChMesh>>& ChModalAssembly::GetMeshes() co
 }
 #endif
 
-const std::vector<std::shared_ptr<ChPhysicsItem>>& ChModalAssembly::GetOtherPhysicsItems() const {
+const std::vector<std::shared_ptr<ChPhysicsItem>>& ChCmsAssembly::GetOtherPhysicsItems() const {
     if (!system->is_updated) {
         otherphysicslist_total.resize(otherphysicslist.size() + internal_otherphysicslist.size());
         for (auto boundary_sel = 0; boundary_sel < otherphysicslist.size(); ++boundary_sel)
@@ -1582,7 +1582,7 @@ const std::vector<std::shared_ptr<ChPhysicsItem>>& ChModalAssembly::GetOtherPhys
 
 // -----------------------------------------------------------------------------
 
-void ChModalAssembly::GetSubassemblyMatrices(ChSparseMatrix* K, ChSparseMatrix* R, ChSparseMatrix* M, ChSparseMatrix* Cq) {
+void ChCmsAssembly::GetSubassemblyMatrices(ChSparseMatrix* K, ChSparseMatrix* R, ChSparseMatrix* M, ChSparseMatrix* Cq) {
     InitializeItems();
     Setup();
     Update(ChTime, UpdateFlags::UPDATE_ALL_NO_VISUAL);
@@ -1652,7 +1652,7 @@ void ChModalAssembly::GetSubassemblyMatrices(ChSparseMatrix* K, ChSparseMatrix* 
     }
 }
 
-void ChModalAssembly::WriteSubassemblyMatrices(bool save_M, bool save_K, bool save_R, bool save_Cq, const std::string& path, bool one_indexed) {
+void ChCmsAssembly::WriteSubassemblyMatrices(bool save_M, bool save_K, bool save_R, bool save_Cq, const std::string& path, bool one_indexed) {
     ChSparseMatrix K, R, M, Cq;
     GetSubassemblyMatrices(save_K ? &K : nullptr, save_R ? &R : nullptr, save_M ? &M : nullptr, save_Cq ? &Cq : nullptr);
 
@@ -1680,7 +1680,7 @@ void ChModalAssembly::WriteSubassemblyMatrices(bool save_M, bool save_K, bool sa
 
 // -----------------------------------------------------------------------------
 
-void ChModalAssembly::SetSystem(ChSystem* m_system) {
+void ChCmsAssembly::SetSystem(ChSystem* m_system) {
     ChAssembly::SetSystem(m_system);  // parent
 
     for (auto& body : internal_bodylist) {
@@ -1699,7 +1699,7 @@ void ChModalAssembly::SetSystem(ChSystem* m_system) {
     }
 }
 
-void ChModalAssembly::SyncCollisionModels() {
+void ChCmsAssembly::SyncCollisionModels() {
     ChAssembly::SyncCollisionModels();  // parent
 
     for (auto& body : internal_bodylist) {
@@ -1721,7 +1721,7 @@ void ChModalAssembly::SyncCollisionModels() {
 // -----------------------------------------------------------------------------
 // UPDATING ROUTINES
 
-void ChModalAssembly::InitializeChildren(InitPhase phase) {
+void ChCmsAssembly::InitializeChildren(InitPhase phase) {
     ChAssembly::InitializeChildren(phase);  // parent
 
     for (auto& body : internal_bodylist) {
@@ -1740,7 +1740,7 @@ void ChModalAssembly::InitializeChildren(InitPhase phase) {
     }
 }
 
-void ChModalAssembly::ResetInitialization() {
+void ChCmsAssembly::ResetInitialization() {
     ChAssembly::ResetInitialization();  // parent
 
     for (auto& body : internal_bodylist) {
@@ -1759,7 +1759,7 @@ void ChModalAssembly::ResetInitialization() {
     }
 }
 
-void ChModalAssembly::CollectItems(std::vector<ChPhysicsItem*>& items) const {
+void ChCmsAssembly::CollectItems(std::vector<ChPhysicsItem*>& items) const {
     ChAssembly::CollectItems(items);  // parent
 
     for (const auto& body : internal_bodylist)
@@ -1774,18 +1774,18 @@ void ChModalAssembly::CollectItems(std::vector<ChPhysicsItem*>& items) const {
         items.push_back(item.get());
 }
 
-bool ChModalAssembly::SupportsCheckpoint() const {
+bool ChCmsAssembly::SupportsCheckpoint() const {
     return !m_is_model_reduced && ChAssembly::SupportsCheckpoint();
 }
 
-void ChModalAssembly::InitializeItems() {
+void ChCmsAssembly::InitializeItems() {
     InitializePhase(InitPhase::STRUCTURE);
     InitializePhase(InitPhase::STATE);
 }
 
 // Count all bodies, links, meshes, and other physics items.
 // Set counters (DOF, num constraints, etc) and offsets.
-void ChModalAssembly::Setup() {
+void ChCmsAssembly::Setup() {
     ChAssembly::Setup();  // parent
 
     m_num_bodies_boundary = m_num_bodies_active;
@@ -1917,7 +1917,7 @@ void ChModalAssembly::Setup() {
     }
 }
 
-void ChModalAssembly::Initialize() {
+void ChCmsAssembly::Initialize() {
     if (is_initialized)
         return;
 
@@ -1950,7 +1950,7 @@ void ChModalAssembly::Initialize() {
 // Update all physical items (bodies, links, meshes, etc), including their auxiliary variables.
 // Updates all forces (automatic, as children of bodies)
 // Updates all markers (automatic, as children of bodies).
-void ChModalAssembly::Update(double time, UpdateFlags update_flags) {
+void ChCmsAssembly::Update(double time, UpdateFlags update_flags) {
     ChAssembly::Update(time, update_flags);
 
     if (m_is_model_reduced) {
@@ -1981,7 +1981,7 @@ void ChModalAssembly::Update(double time, UpdateFlags update_flags) {
     }
 }
 
-void ChModalAssembly::ForceToRest() {
+void ChCmsAssembly::ForceToRest() {
     ChAssembly::ForceToRest();  // parent
 
     if (m_is_model_reduced) {
@@ -2005,7 +2005,7 @@ void ChModalAssembly::ForceToRest() {
     }
 }
 
-void ChModalAssembly::GetLocalDeformations(ChVectorDynamic<>& u_locred, ChVectorDynamic<>& e_locred, ChVectorDynamic<>& edt_locred) {
+void ChCmsAssembly::GetLocalDeformations(ChVectorDynamic<>& u_locred, ChVectorDynamic<>& e_locred, ChVectorDynamic<>& edt_locred) {
     if (!m_is_model_reduced)
         return;
 
@@ -2085,7 +2085,7 @@ void ChModalAssembly::GetLocalDeformations(ChVectorDynamic<>& u_locred, ChVector
     // edt_locred = P_perp_0 * (P_W.transpose() * v_mod);
 }
 
-void ChModalAssembly::IntStateGather(const unsigned int off_x, ChState& x, const unsigned int off_v, ChStateDelta& v, double& T) {
+void ChCmsAssembly::IntStateGather(const unsigned int off_x, ChState& x, const unsigned int off_v, ChStateDelta& v, double& T) {
     ChAssembly::IntStateGather(off_x, x, off_v, v, T);  // parent
 
     unsigned int displ_x = off_x - offset_x;
@@ -2117,7 +2117,7 @@ void ChModalAssembly::IntStateGather(const unsigned int off_x, ChState& x, const
     }
 }
 
-void ChModalAssembly::IntStateScatter(const unsigned int off_x, const ChState& x, const unsigned int off_v, const ChStateDelta& v, const double T, UpdateFlags update_flags) {
+void ChCmsAssembly::IntStateScatter(const unsigned int off_x, const ChState& x, const unsigned int off_v, const ChStateDelta& v, const double T, UpdateFlags update_flags) {
     ChAssembly::IntStateScatter(off_x, x, off_v, v, T, update_flags);  // parent
 
     unsigned int displ_x = off_x - offset_x;
@@ -2158,7 +2158,7 @@ void ChModalAssembly::IntStateScatter(const unsigned int off_x, const ChState& x
     SetChTime(T);
 }
 
-void ChModalAssembly::IntStateGatherAcceleration(const unsigned int off_a, ChStateDelta& a) {
+void ChCmsAssembly::IntStateGatherAcceleration(const unsigned int off_a, ChStateDelta& a) {
     ChAssembly::IntStateGatherAcceleration(off_a, a);  // parent
 
     unsigned int displ_a = off_a - offset_w;
@@ -2187,7 +2187,7 @@ void ChModalAssembly::IntStateGatherAcceleration(const unsigned int off_a, ChSta
 }
 
 // From state derivative (acceleration) to system, sometimes might be needed
-void ChModalAssembly::IntStateScatterAcceleration(const unsigned int off_a, const ChStateDelta& a) {
+void ChCmsAssembly::IntStateScatterAcceleration(const unsigned int off_a, const ChStateDelta& a) {
     ChAssembly::IntStateScatterAcceleration(off_a, a);  // parent
 
     unsigned int displ_a = off_a - offset_w;
@@ -2219,7 +2219,7 @@ void ChModalAssembly::IntStateScatterAcceleration(const unsigned int off_a, cons
 }
 
 // From system to reaction forces (last computed) - some timestepper might need this
-void ChModalAssembly::IntStateGatherReactions(const unsigned int off_L, ChVectorDynamic<>& L) {
+void ChCmsAssembly::IntStateGatherReactions(const unsigned int off_L, ChVectorDynamic<>& L) {
     ChAssembly::IntStateGatherReactions(off_L, L);  // parent
 
     unsigned int displ_L = off_L - offset_L;
@@ -2248,7 +2248,7 @@ void ChModalAssembly::IntStateGatherReactions(const unsigned int off_L, ChVector
 }
 
 // From reaction forces to system, ex. store last computed reactions in ChLinkBase objects for plotting etc.
-void ChModalAssembly::IntStateScatterReactions(const unsigned int off_L, const ChVectorDynamic<>& L) {
+void ChCmsAssembly::IntStateScatterReactions(const unsigned int off_L, const ChVectorDynamic<>& L) {
     ChAssembly::IntStateScatterReactions(off_L, L);  // parent
 
     if (!m_is_model_reduced) {
@@ -2321,7 +2321,7 @@ void ChModalAssembly::IntStateScatterReactions(const unsigned int off_L, const C
     }
 }
 
-void ChModalAssembly::IntStateIncrement(const unsigned int off_x, ChState& x_new, const ChState& x, const unsigned int off_v, const ChStateDelta& Dv) {
+void ChCmsAssembly::IntStateIncrement(const unsigned int off_x, ChState& x_new, const ChState& x, const unsigned int off_v, const ChStateDelta& Dv) {
     ChAssembly::IntStateIncrement(off_x, x_new, x, off_v, Dv);  // parent
 
     if (!m_is_model_reduced) {
@@ -2354,7 +2354,7 @@ void ChModalAssembly::IntStateIncrement(const unsigned int off_x, ChState& x_new
     }
 }
 
-void ChModalAssembly::IntStateGetIncrement(const unsigned int off_x, const ChState& x_new, const ChState& x, const unsigned int off_v, ChStateDelta& Dv) {
+void ChCmsAssembly::IntStateGetIncrement(const unsigned int off_x, const ChState& x_new, const ChState& x, const unsigned int off_v, ChStateDelta& Dv) {
     ChAssembly::IntStateGetIncrement(off_x, x_new, x, off_v, Dv);  // parent
 
     unsigned int displ_x = off_x - offset_x;
@@ -2387,11 +2387,11 @@ void ChModalAssembly::IntStateGetIncrement(const unsigned int off_x, const ChSta
     }
 }
 
-void ChModalAssembly::IntLoadResidual_F(const unsigned int off,  // offset in R residual
-                                        ChVectorDynamic<>& R,    // result: the R residual, R += c*F
-                                        const double c)          // a scaling factor
-{    // parent, takes care of boundary elements
-    ChAssembly::IntLoadResidual_F(off, R, c);
+void ChCmsAssembly::IntLoadResidual_F(const unsigned int off,  // offset in R residual
+                                      ChVectorDynamic<>& R,    // result: the R residual, R += c*F
+                                      const double c           // a scaling factor
+) {
+    ChAssembly::IntLoadResidual_F(off, R, c);  // parent, takes care of boundary elements
 
     unsigned int displ_v = off - offset_w;
 
@@ -2722,10 +2722,10 @@ void ChModalAssembly::IntLoadResidual_F(const unsigned int off,  // offset in R 
     }
 }
 
-void ChModalAssembly::IntLoadResidual_Mv(const unsigned int off,      // offset in R residual
-                                         ChVectorDynamic<>& R,        // result: the R residual, R += c*M*v
-                                         const ChVectorDynamic<>& w,  // the w vector
-                                         const double c               // a scaling factor
+void ChCmsAssembly::IntLoadResidual_Mv(const unsigned int off,      // offset in R residual
+                                       ChVectorDynamic<>& R,        // result: the R residual, R += c*M*v
+                                       const ChVectorDynamic<>& w,  // the w vector
+                                       const double c               // a scaling factor
 ) {
     if (!m_is_model_reduced) {
         ChAssembly::IntLoadResidual_Mv(off, R, w, c);  // parent
@@ -2754,7 +2754,7 @@ void ChModalAssembly::IntLoadResidual_Mv(const unsigned int off,      // offset 
     }
 }
 
-void ChModalAssembly::IntLoadLumpedMass_Md(const unsigned int off, ChVectorDynamic<>& Md, double& err, const double c) {
+void ChCmsAssembly::IntLoadLumpedMass_Md(const unsigned int off, ChVectorDynamic<>& Md, double& err, const double c) {
     unsigned int displ_v = off - offset_w;
 
     if (!m_is_model_reduced) {
@@ -2784,10 +2784,10 @@ void ChModalAssembly::IntLoadLumpedMass_Md(const unsigned int off, ChVectorDynam
     }
 }
 
-void ChModalAssembly::IntLoadResidual_CqL(const unsigned int off_L,    // offset in L multipliers
-                                          ChVectorDynamic<>& R,        // result: the R residual, R += c*Cq'*L
-                                          const ChVectorDynamic<>& L,  // the L vector
-                                          const double c               // a scaling factor
+void ChCmsAssembly::IntLoadResidual_CqL(const unsigned int off_L,    // offset in L multipliers
+                                        ChVectorDynamic<>& R,        // result: the R residual, R += c*Cq'*L
+                                        const ChVectorDynamic<>& L,  // the L vector
+                                        const double c               // a scaling factor
 ) {
     ChAssembly::IntLoadResidual_CqL(off_L, R, L, c);  // parent
 
@@ -2816,12 +2816,12 @@ void ChModalAssembly::IntLoadResidual_CqL(const unsigned int off_L,    // offset
     }
 }
 
-void ChModalAssembly::IntLoadConstraint_C(const unsigned int off_L,  // offset in Qc residual
-                                          ChVectorDynamic<>& Qc,     // result: the Qc residual, Qc += c*C
-                                          const double c,            // a scaling factor
-                                          const double c_vel,        ///< the scaling factor if the constraint is at speed level
-                                          bool do_clamp,             // apply clamping to c*C?
-                                          double recovery_clamp      // value for min/max clamping of c*C
+void ChCmsAssembly::IntLoadConstraint_C(const unsigned int off_L,  // offset in Qc residual
+                                        ChVectorDynamic<>& Qc,     // result: the Qc residual, Qc += c*C
+                                        const double c,            // a scaling factor
+                                        const double c_vel,        ///< the scaling factor if the constraint is at speed level
+                                        bool do_clamp,             // apply clamping to c*C?
+                                        double recovery_clamp      // value for min/max clamping of c*C
 ) {
     ChAssembly::IntLoadConstraint_C(off_L, Qc, c, c_vel, do_clamp, recovery_clamp);  // parent
 
@@ -2851,10 +2851,10 @@ void ChModalAssembly::IntLoadConstraint_C(const unsigned int off_L,  // offset i
     }
 }
 
-void ChModalAssembly::IntLoadConstraint_Ct(const unsigned int off_L,  // offset in Qc residual
-                                           ChVectorDynamic<>& Qc,     // result: the Qc residual, Qc += c*Ct
-                                           const double c,            // the scaling factor
-                                           const double c_vel         // the scaling factor if the constraint is at speed level
+void ChCmsAssembly::IntLoadConstraint_Ct(const unsigned int off_L,  // offset in Qc residual
+                                         ChVectorDynamic<>& Qc,     // result: the Qc residual, Qc += c*Ct
+                                         const double c,            // the scaling factor
+                                         const double c_vel         // the scaling factor if the constraint is at speed level
 ) {
     ChAssembly::IntLoadConstraint_Ct(off_L, Qc, c, c_vel);  // parent
 
@@ -2884,12 +2884,12 @@ void ChModalAssembly::IntLoadConstraint_Ct(const unsigned int off_L,  // offset 
     }
 }
 
-void ChModalAssembly::IntToDescriptor(const unsigned int off_v,
-                                      const ChStateDelta& v,
-                                      const ChVectorDynamic<>& R,
-                                      const unsigned int off_L,
-                                      const ChVectorDynamic<>& L,
-                                      const ChVectorDynamic<>& Qc) {
+void ChCmsAssembly::IntToDescriptor(const unsigned int off_v,
+                                    const ChStateDelta& v,
+                                    const ChVectorDynamic<>& R,
+                                    const unsigned int off_L,
+                                    const ChVectorDynamic<>& L,
+                                    const ChVectorDynamic<>& Qc) {
     ChAssembly::IntToDescriptor(off_v, v, R, off_L, L, Qc);  // parent
 
     unsigned int displ_L = off_L - offset_L;
@@ -2922,7 +2922,7 @@ void ChModalAssembly::IntToDescriptor(const unsigned int off_v,
     }
 }
 
-void ChModalAssembly::IntFromDescriptor(const unsigned int off_v, ChStateDelta& v, const unsigned int off_L, ChVectorDynamic<>& L) {
+void ChCmsAssembly::IntFromDescriptor(const unsigned int off_v, ChStateDelta& v, const unsigned int off_L, ChVectorDynamic<>& L) {
     ChAssembly::IntFromDescriptor(off_v, v, off_L, L);  // parent
 
     unsigned int displ_L = off_L - offset_L;
@@ -2956,7 +2956,7 @@ void ChModalAssembly::IntFromDescriptor(const unsigned int off_v, ChStateDelta& 
 
 // -----------------------------------------------------------------------------
 
-void ChModalAssembly::InjectVariables(ChSystemDescriptor& descriptor) {
+void ChCmsAssembly::InjectVariables(ChSystemDescriptor& descriptor) {
     ChAssembly::InjectVariables(descriptor);
 
     if (m_is_model_reduced) {
@@ -2979,7 +2979,7 @@ void ChModalAssembly::InjectVariables(ChSystemDescriptor& descriptor) {
     }
 }
 
-void ChModalAssembly::InjectConstraints(ChSystemDescriptor& descriptor) {
+void ChCmsAssembly::InjectConstraints(ChSystemDescriptor& descriptor) {
     ChAssembly::InjectConstraints(descriptor);  // parent
 
     if (!m_is_model_reduced) {
@@ -3002,7 +3002,7 @@ void ChModalAssembly::InjectConstraints(ChSystemDescriptor& descriptor) {
     }
 }
 
-void ChModalAssembly::LoadConstraintJacobians() {
+void ChCmsAssembly::LoadConstraintJacobians() {
     ChAssembly::LoadConstraintJacobians();  // parent
 
     if (!m_is_model_reduced) {
@@ -3025,7 +3025,7 @@ void ChModalAssembly::LoadConstraintJacobians() {
     }
 }
 
-void ChModalAssembly::InjectKRMMatrices(ChSystemDescriptor& descriptor) {
+void ChCmsAssembly::InjectKRMMatrices(ChSystemDescriptor& descriptor) {
     if (m_is_model_reduced) {
         descriptor.InsertKRMBlock(&modal_Hblock);
     } else {
@@ -3048,7 +3048,7 @@ void ChModalAssembly::InjectKRMMatrices(ChSystemDescriptor& descriptor) {
     }
 }
 
-void ChModalAssembly::LoadKRMMatrices(double Kfactor, double Rfactor, double Mfactor) {
+void ChCmsAssembly::LoadKRMMatrices(double Kfactor, double Rfactor, double Mfactor) {
     if (m_is_model_reduced) {
         ComputeModalKRMmatricesGlobal(Kfactor, Rfactor, Mfactor);
         modal_Hblock.GetMatrix() = modal_K * Kfactor + modal_R * Rfactor + modal_M * Mfactor;
@@ -3075,9 +3075,9 @@ void ChModalAssembly::LoadKRMMatrices(double Kfactor, double Rfactor, double Mfa
 // -----------------------------------------------------------------------------
 //  STREAMING - FILE HANDLING
 
-void ChModalAssembly::ArchiveOut(ChArchiveOut& archive_out) {
+void ChCmsAssembly::ArchiveOut(ChArchiveOut& archive_out) {
     // version number
-    archive_out.VersionWrite<ChModalAssembly>();
+    archive_out.VersionWrite<ChCmsAssembly>();
 
     // serialize parent class
     ChAssembly::ArchiveOut(archive_out);
@@ -3100,9 +3100,9 @@ void ChModalAssembly::ArchiveOut(ChArchiveOut& archive_out) {
     archive_out << CHNVP(m_full_forces_internal, "m_full_forces_internal");
 }
 
-void ChModalAssembly::ArchiveIn(ChArchiveIn& archive_in) {
+void ChCmsAssembly::ArchiveIn(ChArchiveIn& archive_in) {
     // version number
-    /*int version =*/archive_in.VersionRead<ChModalAssembly>();
+    /*int version =*/archive_in.VersionRead<ChCmsAssembly>();
 
     // deserialize parent class
     ChAssembly::ArchiveIn(archive_in);
@@ -3146,7 +3146,7 @@ void ChModalAssembly::ArchiveIn(ChArchiveIn& archive_in) {
     Setup();
 }
 
-bool ChModalAssembly::LoadReducedModel(ChArchiveIn& archive_in) {
+bool ChCmsAssembly::LoadReducedModel(ChArchiveIn& archive_in) {
     archive_in >> CHNVP(m_is_model_reduced);
     archive_in >> CHNVP(is_projection_initialized);
 
@@ -3283,7 +3283,7 @@ bool ChModalAssembly::LoadReducedModel(ChArchiveIn& archive_in) {
     return true;
 }
 
-bool ChModalAssembly::SaveReducedModel(ChArchiveOut& archive_out) const {
+bool ChCmsAssembly::SaveReducedModel(ChArchiveOut& archive_out) const {
     archive_out << CHNVP(m_is_model_reduced);
     archive_out << CHNVP(is_projection_initialized);
 

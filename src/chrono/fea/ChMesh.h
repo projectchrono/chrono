@@ -331,7 +331,7 @@ class ChApi ChMesh : public ChIndexedNodes {
 
     friend class chrono::ChSystem;
     friend class chrono::ChAssembly;
-    friend class chrono::modal::ChModalAssembly;
+    friend class chrono::modal::ChCmsAssembly;
 };
 
 /// @} chrono_fea
