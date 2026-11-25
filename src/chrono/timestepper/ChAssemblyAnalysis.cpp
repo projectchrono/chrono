@@ -93,8 +93,7 @@ AssemblyAnalysis::ExitFlag ChAssemblyAnalysis::AssemblyAnalysis(int action, doub
         }
     }
 
-    if ((action & AssemblyAnalysis::Level::VELOCITY) || (action & AssemblyAnalysis::Level::ACCELERATION)) {
-
+    if (action & AssemblyAnalysis::Level::VELOCITY) {
         if (!(action & AssemblyAnalysis::Level::POSITION)) {
             // no risk of not meeting any termination criteria, only position-level assembly can not converge
             exit_flag = AssemblyAnalysis::ExitFlag::SUCCESS;
@@ -223,6 +222,46 @@ AssemblyAnalysis::ExitFlag ChAssemblyAnalysis::AssemblyAnalysis(int action, doub
             integrable->StateScatterAcceleration(A);  // -> system auxiliary data
             integrable->StateScatterReactions(L);     // -> system auxiliary data
         }
+    } else if (action & AssemblyAnalysis::Level::ACCELERATION) {
+        if (!(action & AssemblyAnalysis::Level::POSITION)) {
+            // no risk of not meeting any termination criteria, only position-level assembly can not converge
+            exit_flag = AssemblyAnalysis::ExitFlag::SUCCESS;
+        }
+
+        // Accelerations and reactions at the current state, without a velocity-level step, so that the velocities are
+        // kept. The acceleration-level equations are solved directly:
+        //
+        // [ M    Cq' ] [ a  ] = [ f  ]
+        // [ Cq   0   ] [ -l ] = [ -b ]
+        //
+        // with the bias b from central differences of the velocity residual Cq v + Ct (see LoadConstraint_Bias).
+        // StateSolveCorrection returns l (it flips the sign of the unknown -l), so that M a = f + Cq' l.
+        R.setZero(integrable->GetNumCoordsVelLevel());
+        Qc.setZero(integrable->GetNumConstraints());
+        L.setZero(integrable->GetNumConstraints());
+        A.setZero(integrable->GetNumCoordsVelLevel(), GetIntegrable());
+
+        integrable->StateGather(X, V, T);  // state <- system
+
+        integrable->LoadResidual_F(R, 1.0);
+        integrable->LoadConstraint_Bias(Qc, X, V, T, 1.0, UpdateFlags::UPDATE_ALL_NO_VISUAL);  // ends at (X, V, T)
+
+        bool success = integrable->StateSolveCorrection(A, L, R, Qc,
+                                                        1.0,                                // factor for  M
+                                                        0,                                  // factor for  dF/dv (none: not an integration step)
+                                                        0,                                  // factor for  dF/dx (none)
+                                                        X, V, T,                            // not needed
+                                                        false,                              // do not scatter X, V, T before computing the solution
+                                                        UpdateFlags::UPDATE_ALL_NO_VISUAL,  // no need for full update, since no scatter
+                                                        true,                               // call the solver's Setup function
+                                                        true                                // call the solver's Setup analyze phase
+        );
+
+        if (!success)
+            return AssemblyAnalysis::ExitFlag::NOT_CONVERGED;
+
+        integrable->StateScatterAcceleration(A);  // -> system auxiliary data
+        integrable->StateScatterReactions(L);     // -> system auxiliary data
     }
 
     return exit_flag;

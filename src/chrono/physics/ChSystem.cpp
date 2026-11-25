@@ -1273,6 +1273,18 @@ void ChSystem::LoadConstraint_Ct(ChVectorDynamic<>& Qc, const double c, const do
     contact_container->IntLoadConstraint_Ct(displ_L + contact_container->GetOffset_L(), Qc, c, c_vel);
 }
 
+// Increment a vector Qc with the product of the constraint Jacobian and a vector w:
+//    Qc += c*Cq*w
+void ChSystem::LoadConstraint_Cqv(ChVectorDynamic<>& Qc, const ChVectorDynamic<>& w, const double c) {
+    // The descriptor numbers the active variables and constraints in the order of the state and constraint vectors
+    LoadConstraintJacobians();
+    descriptor->FromVectorToVariables(w);
+    for (const auto& constr : descriptor->GetConstraints()) {
+        if (constr->IsActive())
+            Qc(constr->GetOffset()) += c * constr->ComputeJacobianTimesState();
+    }
+}
+
 // -----------------------------------------------------------------------------
 //   COLLISION OPERATIONS
 // -----------------------------------------------------------------------------
@@ -1731,6 +1743,16 @@ AssemblyAnalysis::ExitFlag ChSystem::DoAssembly(int action, int max_num_iteratio
     // Prepare lists of variables and constraints
     DescriptorPrepareInject();
 
+    // Without the velocity level, the acceleration level is solved as such, where an open unilateral constraint would
+    // act as closed (see ChAssemblyAnalysis). Leave the system state untouched and report it.
+    bool keep_velocities = (action & AssemblyAnalysis::Level::ACCELERATION) && !(action & AssemblyAnalysis::Level::VELOCITY);
+    if (keep_velocities) {
+        for (const auto& constr : descriptor->GetConstraints()) {
+            if (constr->IsActive() && constr->GetMode() != ChConstraint::Mode::LOCK)
+                return AssemblyAnalysis::ExitFlag::UNSUPPORTED_UNILATERAL;
+        }
+    }
+
     ChAssemblyAnalysis assembling(*this);
     assembling.SetMaxAssemblyIters(max_num_iterationsNR);
 
@@ -1745,16 +1767,18 @@ AssemblyAnalysis::ExitFlag ChSystem::DoAssembly(int action, int max_num_iteratio
     assembling.SetAbsToleranceUpdate(abstol_updateNR);
     AssemblyAnalysis::ExitFlag exit_flag = assembling.AssemblyAnalysis(action, step);
 
-    // Check the accuracy of the acceleration-level solve. The accelerations are a velocity increment over the
-    // internal step, so a constraint residual left by the solver results in an acceleration error of about
-    // residual/step. The descriptor still holds the unknowns of that (last) solve.
+    // Check the accuracy of the acceleration-level solve. With the velocity level, the accelerations are a velocity
+    // increment over the internal step, so a constraint residual left by the solver results in an acceleration error
+    // of about residual/step. Without it, the residual of the acceleration-level equations is that error. The
+    // descriptor still holds the unknowns of that (last) solve.
     if ((action & AssemblyAnalysis::Level::ACCELERATION) && exit_flag != AssemblyAnalysis::ExitFlag::NOT_CONVERGED) {
         double max_violation = 0;
         for (const auto& constr : descriptor->GetConstraints()) {
             if (constr->IsActive())
                 max_violation = std::max(max_violation, std::abs(constr->Violation(constr->ComputeResidual())));
         }
-        if (max_violation / step > assembly_acc_tol)
+        double acc_error = keep_velocities ? max_violation : max_violation / step;
+        if (acc_error > assembly_acc_tol)
             exit_flag = AssemblyAnalysis::ExitFlag::ACCELERATION_INACCURATE;
     }
 

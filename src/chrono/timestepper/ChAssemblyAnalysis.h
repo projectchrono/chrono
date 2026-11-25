@@ -31,21 +31,23 @@ enum Level {
 };
 
 enum class ExitFlag {
-    NOT_CONVERGED,    ///< iterations did not converge
-    SUCCESS,          ///< no iterations have been performed, no error during velocity and/or acceleration assembly
-    ABSTOL_RESIDUAL,  ///< iterations stopped because residual norm below threshold
-    RELTOL_UPDATE,    ///< iterations stopped because relative update (Dx/X) norm below threshold
-    ABSTOL_UPDATE,    ///< iterations stopped because update norm below threshold
+    NOT_CONVERGED,            ///< iterations did not converge
+    SUCCESS,                  ///< no iterations have been performed, no error during velocity and/or acceleration assembly
+    ABSTOL_RESIDUAL,          ///< iterations stopped because residual norm below threshold
+    RELTOL_UPDATE,            ///< iterations stopped because relative update (Dx/X) norm below threshold
+    ABSTOL_UPDATE,            ///< iterations stopped because update norm below threshold
     ACCELERATION_INACCURATE,  ///< assembly done, but the acceleration-level solve was not accurate enough (see
                               ///< ChSystem::SetAssemblyAccelerationTolerance)
-    UNSUPPORTED_CONTACTS      ///< assembly not performed: the NSC system has contacts (see ChSystem::DoAssembly)
+    UNSUPPORTED_CONTACTS,     ///< assembly not performed: the NSC system has contacts (see ChSystem::DoAssembly)
+    UNSUPPORTED_UNILATERAL    ///< assembly not performed: acceleration level without velocity level, and the system
+                              ///< has unilateral constraints (see ChSystem::DoAssembly)
 };
 }  // namespace AssemblyAnalysis
 
 /// Class for assembly analysis.
 /// Assembly is performed by satisfying constraints at a position, velocity, and acceleration levels.
 /// Assembly at position level involves solving a non-linear problem. Assembly at velocity level is
-/// performed by taking a small linearized integration step. Consistent accelerations and reactions are
+/// performed by taking a small linearized integration step. With it, consistent accelerations and reactions are
 /// obtained from a second such step whose constraint right-hand side carries the quadratic-velocity
 /// term, so that the acceleration-level constraint equations, including that term, are satisfied while
 /// unilateral constraints and frictional contacts keep their velocity-level (DVI) treatment. The
@@ -63,6 +65,14 @@ enum class ExitFlag {
 /// in regular ones. ChSystem::DoAssembly() checks the residual of the acceleration-level solve and returns
 /// ExitFlag::ACCELERATION_INACCURATE if it is too large. This dt is distinct from the fixed
 /// 1e-6 differencing step of the quadratic-velocity term.
+/// When the acceleration level is requested without the velocity level, the velocities are kept: accelerations and
+/// reactions are computed at the current state (after the position-level assembly, if requested) from the
+/// acceleration-level equations M a = f + Cq' l and Cq a + b = 0. The bias b comes from central differences of the
+/// velocity residual Cq v + Ct (see ChIntegrableIIorder::LoadConstraint_Bias), with a roundoff error of about 1e-10
+/// times the magnitude of Cq v and Ct. The accelerations come directly from this solve, so the residual of an
+/// iterative solver is not amplified by 1/dt. An open unilateral constraint would act as closed at acceleration level,
+/// so ChSystem::DoAssembly() does not perform this analysis on a system with unilateral constraints and returns
+/// ExitFlag::UNSUPPORTED_UNILATERAL instead.
 /// NSC contacts are not supported. The active set and the friction are decided at velocity level, where the
 /// -C/dt stabilization with the tiny step dt admits an approach velocity of gap/dt, and the contact rows also
 /// enter the position-level iterations. As a result, contacts present at the time of the analysis corrupt all
@@ -80,8 +90,9 @@ class ChApi ChAssemblyAnalysis {
     /// Assembly is performed by satisfying constraints at position, velocity, and acceleration levels.
     /// Assembly at position level involves solving a non-linear problem.
     /// Assembly at velocity level is performed by taking a small integration step.
-    /// Consistent accelerations and reactions are obtained from a second linearized step that includes the
-    /// quadratic-velocity term, so that Cq a = Qc holds (see the class description for the accuracy floor).
+    /// With the velocity level, consistent accelerations and reactions are obtained from a second linearized step that
+    /// includes the quadratic-velocity term, so that Cq a = Qc holds (see the class description for the accuracy floor).
+    /// Without it, they are computed at the current state, and the velocities are kept.
     AssemblyAnalysis::ExitFlag AssemblyAnalysis(int action, double dt = 1e-7);
 
     /// Set the max number of Newton-Raphson iterations for the position assembly procedure.

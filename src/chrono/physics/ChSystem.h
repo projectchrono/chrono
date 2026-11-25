@@ -247,7 +247,10 @@ class ChApi ChSystem : public ChIntegrableIIorder {
     /// The assembling is performed by satisfying constraints at position, velocity, and acceleration levels.
     /// Position-level assembling requires Newton-Raphson iterations.
     /// Velocity-level assembling is performed by taking a small integration step.
-    /// Acceleration-level assembling is performed by a second such step (see ChAssemblyAnalysis).
+    /// Acceleration-level assembling is performed by a second such step (see ChAssemblyAnalysis). Requested without
+    /// the velocity level, it keeps the velocities and computes the accelerations and reactions at the current state;
+    /// it then does not support unilateral constraints (e.g., joint limits): if the system has any, no assembly is
+    /// performed, the system state is left unchanged, and the function returns UNSUPPORTED_UNILATERAL.
     /// Argument 'action' can be one of AssemblyLevel enum values (POSITION, VELOCITY, ACCELERATION, or FULL).
     /// These values can also be combined using bit operations.
     /// Returns NOT_CONVERGED if the assembly failed (impossible assembly?) and ACCELERATION_INACCURATE if the
@@ -266,9 +269,10 @@ class ChApi ChSystem : public ChIntegrableIIorder {
     AssemblyAnalysis::ExitFlag DoAssembly(int action, int max_num_iterationsNR = 6, double abstol_residualNR = 1e-10, double reltol_updateNR = 1e-6, double abstol_updateNR = 1e-6);
 
     /// Set the tolerance for the accuracy check of the acceleration-level assembly (default: 1e-2).
-    /// The accelerations are a velocity increment over a 1e-6 internal step, so the largest constraint residual
-    /// left by the solver, divided by that step, estimates their error (in the units of the constraint, e.g.,
-    /// m/s^2 or rad/s^2). If this estimate exceeds the tolerance, DoAssembly() returns ACCELERATION_INACCURATE.
+    /// With the velocity level, the accelerations are a velocity increment over a 1e-6 internal step, so the largest
+    /// constraint residual left by the solver, divided by that step, estimates their error (in the units of the
+    /// constraint per time squared). Without it, the largest residual of the acceleration-level constraint equations
+    /// is that estimate. If this estimate exceeds the tolerance, DoAssembly() returns ACCELERATION_INACCURATE.
     /// The check covers the constraint equations only, so it cannot detect an inaccurate solution of the
     /// equations of motion themselves, as may be returned by BICGSTAB.
     void SetAssemblyAccelerationTolerance(double tol) { assembly_acc_tol = tol; }
@@ -832,6 +836,15 @@ class ChApi ChSystem : public ChIntegrableIIorder {
                                    const double c,         ///< a scaling factor
                                    const double c_vel      ///< scaling factor for constraints at speed level
                                    ) override;
+
+    /// Increment a vector Qc with the product of the constraint Jacobian and a vector w:
+    ///    Qc += c*Cq*w
+    /// The Jacobians are evaluated at the current state. The system descriptor must be prepared (see
+    /// DescriptorPrepareInject).
+    virtual void LoadConstraint_Cqv(ChVectorDynamic<>& Qc,       ///< result: the Qc residual, Qc += c*Cq*w
+                                    const ChVectorDynamic<>& w,  ///< the w vector
+                                    const double c               ///< a scaling factor
+                                    ) override;
 
     /// Collect all variables and constraints for physical components into the underlying system descriptor.
     void DescriptorPrepareInject();
