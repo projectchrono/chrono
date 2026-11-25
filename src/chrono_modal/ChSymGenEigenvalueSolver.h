@@ -62,29 +62,6 @@ class ChApiModal ChSymGenEigenvalueSolver : public ChGeneralizedEigenvalueSolver
     static ScalarType GetOptimalShift(double freq) { return -std::pow(freq * CH_2PI, 2); }
 };
 
-/// Generalized iterative eigenvalue solver implementing Krylov-Schur shift-and-invert method for real symmetric
-/// matrices. Features:
-/// - generalized eigenvalue problem
-/// - symmetric real sparse matrices
-/// - shift-and-invert with real shift
-class ChApiModal ChSymGenEigenvalueSolverKrylovSchur : public ChSymGenEigenvalueSolver {
-  public:
-    ChSymGenEigenvalueSolverKrylovSchur() {}
-    virtual ~ChSymGenEigenvalueSolverKrylovSchur(){};
-
-    /// Solve the generalized eigenvalue problem A*eigvects = B*eigvects*diag(eigvals)
-    /// A and B are expected to be symmetric and real
-    /// 'eigvects' will be resized to [A.rows() x num_modes]
-    /// 'eigvals' will be resized to [num_modes]
-    /// the number of converged eigenvalues is returned.
-    virtual int Solve(const ChSparseMatrix& A,
-                      const ChSparseMatrix& B,
-                      ChMatrixDynamic<ScalarType>& eigvects,
-                      ChVectorDynamic<ScalarType>& eigvals,
-                      int num_modes,
-                      ScalarType shift) const override;
-};
-
 /// Generalized iterative eigenvalue solver implementing Lanczos shift-and-invert method for real symmetric matrices.
 /// Features:
 /// - generalized eigenvalue problem

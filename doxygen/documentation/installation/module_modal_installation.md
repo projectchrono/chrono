@@ -10,32 +10,16 @@ An extended description of the module can be found in the [Chrono::Modal](@ref m
 
 ## Requirements
 
-- To **build** applications based on this module:
-	- the [Spectra](https://spectralib.org/) library is needed
-
-- To **run** applications based on this module there are no requirements
+Chrono::Modal has no dependencies beyond those of the core Chrono module. Its symmetric eigenvalue solver uses the header-only [Spectra](https://spectralib.org/) library, a copy of which is included in the Chrono sources (`src/chrono_thirdparty/spectra`).
 
 
 ## Building instructions
 
-1. Download the [Spectra](https://spectralib.org/) library from its GitHub page. You can either download the source code as a zip file, or else clone the git repository.
-   **NOTE** we need the development version of the Spectra library, as the only one that includes the Krylov-Schur solver. Therefore, use this link: [https://github.com/yixuan/spectra/tree/develop](https://github.com/yixuan/spectra/tree/develop)
-   
-2. Repeat the instructions for the [full installation](@ref tutorial_install_chrono).
-  
-3. Set `CH_ENABLE_MODULE_MODAL` to 'ON'.
+1. Repeat the instructions for the [full installation](@ref tutorial_install_chrono).
 
-4. Set the `SpectraINCLUDE_DIR` to the path to the include directory in the Spectra install.  For example, it could be `C:/Packages/spectra/include`.
- 
-5. Press 'Configure' again, then 'Generate', and proceed as usual in the installation instructions.
+2. Set `CH_ENABLE_MODULE_MODAL` to 'ON'.
 
-<div class="ce-info">
-The `develop` branch of Spectra is under development. You might get some warnings during the build process. 
-</div>
-
-<div class="ce-info">
-While we wait that future versions of Spectra will enable complex eigenvalues in the Krylov-Schur solver, a more conventional solver is used for the case of damped complex modal analysis. The more conventional solver is not sparse, so expect more CPU time and memory usage. The usual modal analysis, instead, already uses Krylov-Schur so it can support large problems.
-</div>
+3. Press 'Configure' again, then 'Generate', and proceed as usual in the installation instructions.
 
 ## How to use it
 

@@ -27,15 +27,6 @@
 #include <Eigen/SparseCore>
 #include <Eigen/Eigenvalues>
 
-#include <Spectra/KrylovSchurGEigsSolver.h>
-#include <Spectra/SymGEigsSolver.h>
-#include <Spectra/SymGEigsShiftSolver.h>
-#include <Spectra/MatOp/SparseSymMatProd.h>
-#include <Spectra/MatOp/SparseGenMatProd.h>
-#include <Spectra/MatOp/SparseRegularInverse.h>
-#include <Spectra/GenEigsBase.h>
-
-using namespace Spectra;
 using namespace Eigen;
 
 namespace chrono {

@@ -291,7 +291,6 @@ void ExecuteEigenSolverCallKMCq(ChSymGenEigenvalueSolver& eigen_solver, std::str
 
     eigen_solver.SortRitzPairs(eigvals_MATLAB, eigvects_MATLAB);
 
-    // ChSymGenEigenvalueSolverKrylovSchur eigen_solver;
     const bool scaleCq = true;
 
     ChSparseMatrix A, B;
@@ -357,7 +356,6 @@ void ExecuteEigenSolverCallUnsymKMCq(std::string refname) {
 
     eigen_solver.SortRitzPairs(eigvals_MATLAB, eigvects_MATLAB);
 
-    // ChSymGenEigenvalueSolverKrylovSchur eigen_solver;
     const bool scaleCq = true;
 
     ChSparseMatrix A, B;
@@ -478,39 +476,18 @@ TEST(CountNonZerosForEachRow, Count) {
     ASSERT_EQ(Q_nnz_cols_CHRONO, Q_nnz_cols_MATLAB);
 }
 
-TEST(ChSymGenEigenvalueSolverKrylovSchur, SymAB) {
-    ExecuteEigenSolverCallAB<ChSymGenEigenvalueSolverKrylovSchur, double>(ChSymGenEigenvalueSolverKrylovSchur(),
-                                                                          "SymAB");
-}
-
 TEST(ChSymGenEigenvalueSolverLanczos, SymAB) {
     ExecuteEigenSolverCallAB<ChSymGenEigenvalueSolverLanczos, double>(ChSymGenEigenvalueSolverLanczos(), "SymAB");
 }
 
-TEST(ChSymGenEigenvalueSolverKrylovSchur, SymKMCq) {
-    ChSymGenEigenvalueSolverKrylovSchur eigen_solver;
+TEST(ChSymGenEigenvalueSolverLanczos, SymKMCq) {
+    ChSymGenEigenvalueSolverLanczos eigen_solver;
     ExecuteEigenSolverCallKMCq(eigen_solver, "SymKMCq");
-}
-
-// TEST(ChSymGenEigenvalueSolverLanczos, SymKMCq) {
-//     // WARNING: this test is not passing; eigvalues are matching, but eigenvectors are not
-//     ChSymGenEigenvalueSolverLanczos eigen_solver;
-//     ExecuteEigenSolverCallKMCq(eigen_solver, "SymKMCq");
-// }
-
-TEST(ChSymGenEigenvalueSolverKrylovSchur, SymKMCqChrono_AB) {
-    ExecuteEigenSolverCallAB<ChSymGenEigenvalueSolverKrylovSchur, double>(ChSymGenEigenvalueSolverKrylovSchur(),
-                                                                          "SymKMCqChrono");
 }
 
 TEST(ChSymGenEigenvalueSolverLanczos, SymKMCqChrono_AB) {
     ExecuteEigenSolverCallAB<ChSymGenEigenvalueSolverLanczos, double>(ChSymGenEigenvalueSolverLanczos(),
                                                                       "SymKMCqChrono");
-}
-
-TEST(ChSymGenEigenvalueSolverKrylovSchur, SymKMCqChrono) {
-    ChSymGenEigenvalueSolverKrylovSchur eigen_solver;
-    ExecuteEigenSolverCallKMCq(eigen_solver, "SymKMCq");
 }
 
 TEST(ChSymGenEigenvalueSolverLanczos, SymKMCqChrono) {
@@ -673,10 +650,6 @@ void ExecuteModalSolverUndamped() {
 TEST(ChModalSolverUndamped, ChUnsymGenEigenvalueSolverKrylovSchur) {
     // WARNING: the test is not actually generating unsymmetric matrices!
     ExecuteModalSolverUndamped<ChUnsymGenEigenvalueSolverKrylovSchur>();
-}
-
-TEST(ChModalSolverUndamped, ChSymGenEigenvalueSolverKrylovSchur) {
-    ExecuteModalSolverUndamped<ChSymGenEigenvalueSolverKrylovSchur>();
 }
 
 TEST(ChModalSolverUndamped, ChSymGenEigenvalueSolverLanczos) {

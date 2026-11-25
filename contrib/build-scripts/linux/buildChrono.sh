@@ -25,7 +25,6 @@ INSTALL_DIR="$HOME/Install/chrono"
 
 EIGEN3_INSTALL_DIR="$HOME/Packages/eigen-3.4.0"
 CASCADE_INSTALL_DIR="$HOME/Packages/opencascade-7.9.2"
-SPECTRA_INCLUDE_DIR="$HOME/Packages/spectra/include"
 
 CRG_INCLUDE_DIR="${HOME}/Packages/OpenCRG/include"
 CRG_LIBRARY="$HOME/Packages/OpenCRG/lib/libOpenCRG.1.1.2.a"
@@ -83,7 +82,6 @@ cmake -G "${BUILDSYSTEM}" -B "${BUILD_DIR}" -S "${SOURCE_DIR}" \
       -DOpenCRG_INCLUDE_DIR:PATH=${CRG_INCLUDE_DIR} \
       -DOpenCRG_LIBRARY:FILEPATH=${CRG_LIBRARY} \
       -DOpenCASCADE_DIR:PATH=${CASCADE_INSTALL_DIR}/${LIB_DIR}/cmake/opencascade \
-      -DSpectra_INCLUDE_DIR:PATH=${SPECTRA_INCLUDE_DIR}/include \
       -Dvsg_DIR:PATH=${VSG_INSTALL_DIR}/${LIB_DIR}/cmake/vsg \
       -DvsgImGui_DIR:PATH=${VSG_INSTALL_DIR}/${LIB_DIR}/cmake/vsgImGui \
       -DvsgXchange_DIR:PATH=${VSG_INSTALL_DIR}/${LIB_DIR}/cmake/vsgXchange \
