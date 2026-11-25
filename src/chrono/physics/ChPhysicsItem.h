@@ -30,9 +30,6 @@ class ChSystem;
 class ChCollisionSystem;
 class ChCheckpointWriter;
 class ChCheckpointReader;
-namespace modal {
-class ChCmsAssembly;
-}
 
 /// Base class for physics items that are part of a simulation.
 /// Such items (e.g., rigid bodies, joints, FEM meshes, etc.) can contain ChVariables or ChConstraints objects.
@@ -452,7 +449,6 @@ class ChApi ChPhysicsItem : public ChObj {
 
     friend class ChSystem;
     friend class ChAssembly;
-    friend class modal::ChCmsAssembly;
 };
 
 CH_CLASS_VERSION(ChPhysicsItem, 0)

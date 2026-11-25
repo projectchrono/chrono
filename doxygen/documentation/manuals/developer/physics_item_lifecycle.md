@@ -78,7 +78,7 @@ void ChSystem::InitializeItems() {
 }
 ~~~
 
-  `m_items_pending` avoids walking the item tree on every step. `ChAssembly::Add*()` (and `FlushBatch()` through them), `ChCmsAssembly::AddInternal*()`, `ChMesh::AddNode()`, `ChMesh::AddElement()` and `ResetInitialization()` set it, the latter two through the protected helper `ChPhysicsItem::SetInitializationPending()`.
+  `m_items_pending` avoids walking the item tree on every step. `ChAssembly::Add*()` (and `FlushBatch()` through them) set it directly. `ChCmsAssembly::AddInternal*()`, `ChMesh::AddNode()`, `ChMesh::AddElement()` and `ResetInitialization()` set it through the protected helper `ChPhysicsItem::SetInitializationPending()`.
 
 - Code that needs initialized items calls a wrapper, never a raw hook:
   - `ChSystem::Setup()` calls `InitializeItems()` first (but not the one-time system work, which is in `Initialize()`).

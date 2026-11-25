@@ -49,10 +49,6 @@ namespace chrono {
 // Forward references
 class ChVisualSystem;
 
-namespace modal {
-class ChCmsAssembly;
-}
-
 /// Chrono simulation system.
 ///
 /// This class is the main simulation object used to collect:
@@ -955,8 +951,6 @@ class ChApi ChSystem : public ChIntegrableIIorder {
 
     friend class ChVisualSystem;
     friend class ChCollisionSystem;
-
-    friend class modal::ChCmsAssembly;
 };
 
 CH_CLASS_VERSION(ChSystem, 0)

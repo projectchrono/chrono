@@ -771,9 +771,6 @@ class ChApiModal ChCmsAssembly : public ChAssembly {
     mutable ChTimer m_timer_modal_solver_call;  ///< timer for modal solver calls
     mutable ChTimer m_timer_setup;              ///< timer for setup
 
-    friend class ChSystem;
-    friend class ChSystemMulticore;
-
     EIGEN_MAKE_ALIGNED_OPERATOR_NEW
 };
 

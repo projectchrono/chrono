@@ -32,6 +32,16 @@ using namespace fea;
 
 namespace modal {
 
+namespace {
+
+// ChBody overrides the state and solver functions of ChPhysicsItem as private members. Call them through the
+// public interface of the base class.
+ChPhysicsItem* AsPhysicsItem(const std::shared_ptr<ChBody>& body) {
+    return body.get();
+}
+
+}  // namespace
+
 // Register into the object factory, to enable run-time dynamic creation and persistence
 CH_FACTORY_REGISTER(ChCmsAssembly)
 
@@ -1183,7 +1193,7 @@ void ChCmsAssembly::SetupModalData(unsigned int nmodes_reduction) {
         // - for BOUNDARY variables: trick to collect all ChVariable references..
         ChSystemDescriptor temporary_descriptor;
         for (auto& body : bodylist)
-            body->InjectVariables(temporary_descriptor);
+            AsPhysicsItem(body)->InjectVariables(temporary_descriptor);
         for (auto& link : linklist)
             link->InjectVariables(temporary_descriptor);
 #ifdef CHRONO_FEA
@@ -1307,7 +1317,7 @@ void ChCmsAssembly::UpdateInternalState(UpdateFlags update_flags) {
     double T = GetChTime();
     for (auto& body : internal_bodylist) {
         if (body->IsActive())
-            body->IntStateScatter(body->GetOffset_x() - offset_x, assembly_x_new, body->GetOffset_w() - offset_w, assembly_v_new, T, update_flags);
+            AsPhysicsItem(body)->IntStateScatter(body->GetOffset_x() - offset_x, assembly_x_new, body->GetOffset_w() - offset_w, assembly_v_new, T, update_flags);
         else
             body->Update(T, update_flags);
     }
@@ -1360,8 +1370,8 @@ void ChCmsAssembly::AddInternalBody(std::shared_ptr<ChBody> body) {
     body->SetSystem(system);
     internal_bodylist.push_back(body);
 
-    system->m_items_pending = true;
-    system->is_updated = false;
+    SetInitializationPending();
+    system->ForceUpdate();
 }
 
 void ChCmsAssembly::RemoveInternalBody(std::shared_ptr<ChBody> body) {
@@ -1371,7 +1381,7 @@ void ChCmsAssembly::RemoveInternalBody(std::shared_ptr<ChBody> body) {
     internal_bodylist.erase(itr);
     body->SetSystem(nullptr);
 
-    system->is_updated = false;
+    system->ForceUpdate();
 }
 
 void ChCmsAssembly::AddInternalLink(std::shared_ptr<ChLinkBase> link) {
@@ -1380,8 +1390,8 @@ void ChCmsAssembly::AddInternalLink(std::shared_ptr<ChLinkBase> link) {
     link->SetSystem(system);
     internal_linklist.push_back(link);
 
-    system->m_items_pending = true;
-    system->is_updated = false;
+    SetInitializationPending();
+    system->ForceUpdate();
 }
 
 void ChCmsAssembly::RemoveInternalLink(std::shared_ptr<ChLinkBase> link) {
@@ -1391,7 +1401,7 @@ void ChCmsAssembly::RemoveInternalLink(std::shared_ptr<ChLinkBase> link) {
     internal_linklist.erase(itr);
     link->SetSystem(nullptr);
 
-    system->is_updated = false;
+    system->ForceUpdate();
 }
 
 #ifdef CHRONO_FEA
@@ -1401,8 +1411,8 @@ void ChCmsAssembly::AddInternalMesh(std::shared_ptr<fea::ChMesh> mesh) {
     mesh->SetSystem(system);
     internal_meshlist.push_back(mesh);
 
-    system->m_items_pending = true;
-    system->is_updated = false;
+    SetInitializationPending();
+    system->ForceUpdate();
 }
 
 void ChCmsAssembly::RemoveInternalMesh(std::shared_ptr<fea::ChMesh> mesh) {
@@ -1412,7 +1422,7 @@ void ChCmsAssembly::RemoveInternalMesh(std::shared_ptr<fea::ChMesh> mesh) {
     internal_meshlist.erase(itr);
     mesh->SetSystem(nullptr);
 
-    system->is_updated = false;
+    system->ForceUpdate();
 }
 #endif
 
@@ -1428,8 +1438,8 @@ void ChCmsAssembly::AddInternalOtherPhysicsItem(std::shared_ptr<ChPhysicsItem> i
     item->SetSystem(system);
     internal_otherphysicslist.push_back(item);
 
-    system->m_items_pending = true;
-    system->is_updated = false;
+    SetInitializationPending();
+    system->ForceUpdate();
 }
 
 void ChCmsAssembly::RemoveInternalOtherPhysicsItem(std::shared_ptr<ChPhysicsItem> item) {
@@ -1439,7 +1449,7 @@ void ChCmsAssembly::RemoveInternalOtherPhysicsItem(std::shared_ptr<ChPhysicsItem
     internal_otherphysicslist.erase(itr);
     item->SetSystem(nullptr);
 
-    system->is_updated = false;
+    system->ForceUpdate();
 }
 
 void ChCmsAssembly::AddInternal(std::shared_ptr<ChPhysicsItem> item) {
@@ -1491,7 +1501,7 @@ void ChCmsAssembly::RemoveAllInternalBodies() {
     internal_bodylist.clear();
 
     if (system)
-        system->is_updated = false;
+        system->ForceUpdate();
 }
 
 void ChCmsAssembly::RemoveAllInternalLinks() {
@@ -1501,7 +1511,7 @@ void ChCmsAssembly::RemoveAllInternalLinks() {
     internal_linklist.clear();
 
     if (system)
-        system->is_updated = false;
+        system->ForceUpdate();
 }
 
 void ChCmsAssembly::RemoveAllInternalMeshes() {
@@ -1513,7 +1523,7 @@ void ChCmsAssembly::RemoveAllInternalMeshes() {
 #endif
 
     if (system)
-        system->is_updated = false;
+        system->ForceUpdate();
 }
 
 void ChCmsAssembly::RemoveAllInternalOtherPhysicsItems() {
@@ -1523,11 +1533,11 @@ void ChCmsAssembly::RemoveAllInternalOtherPhysicsItems() {
     internal_otherphysicslist.clear();
 
     if (system)
-        system->is_updated = false;
+        system->ForceUpdate();
 }
 
 const std::vector<std::shared_ptr<ChBody>>& ChCmsAssembly::GetBodies() const {
-    if (!system->is_updated) {
+    if (!system->IsUpdated()) {
         bodylist_total.resize(bodylist.size() + internal_bodylist.size());
         for (auto boundary_sel = 0; boundary_sel < bodylist.size(); ++boundary_sel)
             bodylist_total[boundary_sel] = bodylist[boundary_sel];
@@ -1540,7 +1550,7 @@ const std::vector<std::shared_ptr<ChBody>>& ChCmsAssembly::GetBodies() const {
 }
 
 const std::vector<std::shared_ptr<ChLinkBase>>& ChCmsAssembly::GetLinks() const {
-    if (!system->is_updated) {
+    if (!system->IsUpdated()) {
         linklist_total.resize(linklist.size() + internal_linklist.size());
         for (auto boundary_sel = 0; boundary_sel < linklist.size(); ++boundary_sel)
             linklist_total[boundary_sel] = linklist[boundary_sel];
@@ -1554,7 +1564,7 @@ const std::vector<std::shared_ptr<ChLinkBase>>& ChCmsAssembly::GetLinks() const 
 
 #ifdef CHRONO_FEA
 const std::vector<std::shared_ptr<fea::ChMesh>>& ChCmsAssembly::GetMeshes() const {
-    if (!system->is_updated) {
+    if (!system->IsUpdated()) {
         meshlist_total.resize(meshlist.size() + internal_meshlist.size());
         for (auto boundary_sel = 0; boundary_sel < meshlist.size(); ++boundary_sel)
             meshlist_total[boundary_sel] = meshlist[boundary_sel];
@@ -1568,7 +1578,7 @@ const std::vector<std::shared_ptr<fea::ChMesh>>& ChCmsAssembly::GetMeshes() cons
 #endif
 
 const std::vector<std::shared_ptr<ChPhysicsItem>>& ChCmsAssembly::GetOtherPhysicsItems() const {
-    if (!system->is_updated) {
+    if (!system->IsUpdated()) {
         otherphysicslist_total.resize(otherphysicslist.size() + internal_otherphysicslist.size());
         for (auto boundary_sel = 0; boundary_sel < otherphysicslist.size(); ++boundary_sel)
             otherphysicslist_total[boundary_sel] = otherphysicslist[boundary_sel];
@@ -2094,7 +2104,7 @@ void ChCmsAssembly::IntStateGather(const unsigned int off_x, ChState& x, const u
     if (!m_is_model_reduced) {
         for (auto& body : internal_bodylist) {
             if (body->IsActive())
-                body->IntStateGather(displ_x + body->GetOffset_x(), x, displ_v + body->GetOffset_w(), v, T);
+                AsPhysicsItem(body)->IntStateGather(displ_x + body->GetOffset_x(), x, displ_v + body->GetOffset_w(), v, T);
         }
         for (auto& link : internal_linklist) {
             if (link->IsActive())
@@ -2126,7 +2136,7 @@ void ChCmsAssembly::IntStateScatter(const unsigned int off_x, const ChState& x, 
     if (!m_is_model_reduced) {
         for (auto& body : internal_bodylist) {
             if (body->IsActive())
-                body->IntStateScatter(displ_x + body->GetOffset_x(), x, displ_v + body->GetOffset_w(), v, T, update_flags);
+                AsPhysicsItem(body)->IntStateScatter(displ_x + body->GetOffset_x(), x, displ_v + body->GetOffset_w(), v, T, update_flags);
             else
                 body->Update(T, update_flags);
         }
@@ -2166,7 +2176,7 @@ void ChCmsAssembly::IntStateGatherAcceleration(const unsigned int off_a, ChState
     if (!m_is_model_reduced) {
         for (auto& body : internal_bodylist) {
             if (body->IsActive())
-                body->IntStateGatherAcceleration(displ_a + body->GetOffset_w(), a);
+                AsPhysicsItem(body)->IntStateGatherAcceleration(displ_a + body->GetOffset_w(), a);
         }
         for (auto& link : internal_linklist) {
             if (link->IsActive())
@@ -2195,7 +2205,7 @@ void ChCmsAssembly::IntStateScatterAcceleration(const unsigned int off_a, const 
     if (!m_is_model_reduced) {
         for (auto& body : internal_bodylist) {
             if (body->IsActive())
-                body->IntStateScatterAcceleration(displ_a + body->GetOffset_w(), a);
+                AsPhysicsItem(body)->IntStateScatterAcceleration(displ_a + body->GetOffset_w(), a);
         }
 #ifdef CHRONO_FEA
         for (auto& mesh : internal_meshlist) {
@@ -2330,7 +2340,7 @@ void ChCmsAssembly::IntStateIncrement(const unsigned int off_x, ChState& x_new, 
 
         for (auto& body : internal_bodylist) {
             if (body->IsActive())
-                body->IntStateIncrement(displ_x + body->GetOffset_x(), x_new, x, displ_v + body->GetOffset_w(), Dv);
+                AsPhysicsItem(body)->IntStateIncrement(displ_x + body->GetOffset_x(), x_new, x, displ_v + body->GetOffset_w(), Dv);
         }
 
         for (auto& link : internal_linklist) {
@@ -2363,7 +2373,7 @@ void ChCmsAssembly::IntStateGetIncrement(const unsigned int off_x, const ChState
     if (!m_is_model_reduced) {
         for (auto& body : internal_bodylist) {
             if (body->IsActive())
-                body->IntStateGetIncrement(displ_x + body->GetOffset_x(), x_new, x, displ_v + body->GetOffset_w(), Dv);
+                AsPhysicsItem(body)->IntStateGetIncrement(displ_x + body->GetOffset_x(), x_new, x, displ_v + body->GetOffset_w(), Dv);
         }
 
         for (auto& link : internal_linklist) {
@@ -2399,7 +2409,7 @@ void ChCmsAssembly::IntLoadResidual_F(const unsigned int off,  // offset in R re
         // takes care of internal elements
         for (auto& body : internal_bodylist) {
             if (body->IsActive())
-                body->IntLoadResidual_F(displ_v + body->GetOffset_w(), R, c);
+                AsPhysicsItem(body)->IntLoadResidual_F(displ_v + body->GetOffset_w(), R, c);
         }
         for (auto& link : internal_linklist) {
             if (link->IsActive())
@@ -2552,7 +2562,7 @@ void ChCmsAssembly::IntLoadResidual_F(const unsigned int off,  // offset in R re
             for (auto& body : internal_bodylist) {
                 if (body->IsActive()) {
                     body_to_offset[body.get()] = body->GetOffset_w() - offset_internal;
-                    body->IntLoadResidual_F_applied(body->GetOffset_w() - offset_internal, m_full_forces_internal, 1.0);
+                    AsPhysicsItem(body)->IntLoadResidual_F_applied(body->GetOffset_w() - offset_internal, m_full_forces_internal, 1.0);
                 }
             }
             for (auto& link : internal_linklist) {
@@ -2733,7 +2743,7 @@ void ChCmsAssembly::IntLoadResidual_Mv(const unsigned int off,      // offset in
 
         for (auto& body : internal_bodylist) {
             if (body->IsActive())
-                body->IntLoadResidual_Mv(displ_v + body->GetOffset_w(), R, w, c);
+                AsPhysicsItem(body)->IntLoadResidual_Mv(displ_v + body->GetOffset_w(), R, w, c);
         }
         for (auto& link : internal_linklist) {
             if (link->IsActive())
@@ -2762,7 +2772,7 @@ void ChCmsAssembly::IntLoadLumpedMass_Md(const unsigned int off, ChVectorDynamic
 
         for (auto& body : internal_bodylist) {
             if (body->IsActive())
-                body->IntLoadLumpedMass_Md(displ_v + body->GetOffset_w(), Md, err, c);
+                AsPhysicsItem(body)->IntLoadLumpedMass_Md(displ_v + body->GetOffset_w(), Md, err, c);
         }
         for (auto& link : internal_linklist) {
             if (link->IsActive())
@@ -2898,7 +2908,7 @@ void ChCmsAssembly::IntToDescriptor(const unsigned int off_v,
     if (!m_is_model_reduced) {
         for (auto& body : internal_bodylist) {
             if (body->IsActive())
-                body->IntToDescriptor(displ_v + body->GetOffset_w(), v, R, displ_L + body->GetOffset_L(), L, Qc);
+                AsPhysicsItem(body)->IntToDescriptor(displ_v + body->GetOffset_w(), v, R, displ_L + body->GetOffset_L(), L, Qc);
         }
 
         for (auto& link : internal_linklist) {
@@ -2931,7 +2941,7 @@ void ChCmsAssembly::IntFromDescriptor(const unsigned int off_v, ChStateDelta& v,
     if (!m_is_model_reduced) {
         for (auto& body : internal_bodylist) {
             if (body->IsActive())
-                body->IntFromDescriptor(displ_v + body->GetOffset_w(), v, displ_L + body->GetOffset_L(), L);
+                AsPhysicsItem(body)->IntFromDescriptor(displ_v + body->GetOffset_w(), v, displ_L + body->GetOffset_L(), L);
         }
 
         for (auto& link : internal_linklist) {
@@ -2963,7 +2973,7 @@ void ChCmsAssembly::InjectVariables(ChSystemDescriptor& descriptor) {
         descriptor.InsertVariables(modal_variables);
     } else {
         for (auto& body : internal_bodylist) {
-            body->InjectVariables(descriptor);
+            AsPhysicsItem(body)->InjectVariables(descriptor);
         }
         for (auto& link : internal_linklist) {
             link->InjectVariables(descriptor);
@@ -3252,7 +3262,7 @@ bool ChCmsAssembly::LoadReducedModel(ChArchiveIn& archive_in) {
     std::vector<ChVariables*> mvars;
     ChSystemDescriptor temporary_descriptor;
     for (auto& body : bodylist)
-        body->InjectVariables(temporary_descriptor);
+        AsPhysicsItem(body)->InjectVariables(temporary_descriptor);
     for (auto& link : linklist)
         link->InjectVariables(temporary_descriptor);
 #ifdef CHRONO_FEA
