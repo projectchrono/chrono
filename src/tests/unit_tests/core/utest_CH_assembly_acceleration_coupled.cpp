@@ -46,9 +46,11 @@
 //
 // The exact generalized accelerations are mapped to body accelerations and compared
 // with GetPosDt2(). Accuracy is asserted for the direct sparse solver and the
-// Barzilai-Borwein solver, with the tolerance of utest_CH_assembly_acceleration (1e-3
-// for unit lengths, set by the central-difference floor of the quadratic-velocity
-// term), and neither may report ACCELERATION_INACCURATE. The default PSOR result is
+// Barzilai-Borwein solver, with the tolerance TOL (for unit lengths), and neither may
+// report ACCELERATION_INACCURATE. The exact accelerations are evaluated at the initial
+// velocities, which the velocity-level step of the assembly changes by about dt * a
+// (dt = 1e-6); TOL covers the resulting change of the quadratic-velocity terms (below
+// 2e-4 in these systems). The default PSOR result is
 // printed for the record, with the exit flag returned by DoAssembly and the iteration
 // count and error of the iterative solver's last solve. PSOR is also run with ten
 // times its default iteration limit. In the near-degenerate configurations (the light
@@ -297,6 +299,8 @@ const char* FlagName(AssemblyAnalysis::ExitFlag flag) {
             return "ACCELERATION_INACCURATE";
         case AssemblyAnalysis::ExitFlag::UNSUPPORTED_CONTACTS:
             return "UNSUPPORTED_CONTACTS";
+        case AssemblyAnalysis::ExitFlag::UNSUPPORTED_UNILATERAL:
+            return "UNSUPPORTED_UNILATERAL";
     }
     return "?";
 }

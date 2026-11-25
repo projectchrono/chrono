@@ -67,28 +67,12 @@ bool ChIntegrableIIorder::StateSolveA(ChStateDelta& Dvdt,        // result: comp
 
     if (!lumping) {
         ChVectorDynamic<> Qc(GetNumConstraints());
-        const double Delta = 1e-6;
 
         R.setZero();
         Qc.setZero();
 
         LoadResidual_F(R, 1.0);
-        LoadConstraint_C(Qc, -2.0 / (Delta * Delta), -1.0 / Delta);
-
-        // numerical differentiation to get the Qc term in constraints
-        ChStateDelta dx(v);
-        dx *= Delta;
-        ChState xdx(x.size(), this);
-
-        StateIncrement(xdx, x, dx);
-        StateScatter(xdx, v, T + Delta, update_flags);
-        LoadConstraint_C(Qc, 1.0 / (Delta * Delta), 1.0 / Delta);
-
-        StateIncrement(xdx, x, -dx);
-        StateScatter(xdx, v, T - Delta, update_flags);
-        LoadConstraint_C(Qc, 1.0 / (Delta * Delta), 0.0);
-
-        StateScatter(x, v, T, update_flags);  // back to original state
+        LoadConstraint_Bias(Qc, x, v, T, 1.0, update_flags);  // numerical differentiation; ends at the original state
 
         bool success = StateSolveCorrection(Dvdt, L, R, Qc, 1.0, 0, 0, x, v, T, false, UpdateFlags::UPDATE_ALL_NO_VISUAL, true, true);
 

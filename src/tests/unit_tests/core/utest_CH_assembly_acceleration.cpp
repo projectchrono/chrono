@@ -23,16 +23,15 @@
 // velocity. The |v|^2 / L term is what a velocity-increment "acceleration" omits
 // (issue #846), so the tests run at several angular speeds; omega = 0 is the case
 // that always passed. The quadratic-velocity term is obtained by central
-// differencing of the constraint with step Delta = 1e-6, so roundoff in C (of
-// order eps * L for a distance constraint) is amplified by 1/Delta^2: the floor on
-// the reported accelerations and reactions scales with L and is about 1e-4 * L in
-// SI units. The tolerance below follows that scaling and is checked at L = 1 and
-// L = 100, with the Barzilai-Borwein iterative solver and with a direct sparse solver.
+// differences of the velocity residual Cq v + Ct with step 1e-6; its roundoff is
+// about 1e-10 |v|. With the VELOCITY level, the reported acceleration is a velocity
+// increment over the internal step dt = 1e-6, so the residual of the linear solver
+// is amplified by 1/dt. The tests run at L = 1 and L = 100, with the
+// Barzilai-Borwein iterative solver and with a direct sparse solver.
 //
 // Requested without the VELOCITY level, the ACCELERATION level keeps the positions and
-// velocities and solves the acceleration-level equations at the current state, with
-// the bias from central differences of the velocity residual Cq v + Ct. Its roundoff
-// is about 1e-10 |v|, so those tests use a fixed tolerance.
+// velocities and solves the acceleration-level equations at the current state, where
+// the residual of the linear solver is not amplified.
 //
 // =============================================================================
 
@@ -89,9 +88,13 @@ struct Pendulum {
         sys.AddLink(link);
     }
 
-    double Lambda() const { return Vdot(ChVector3d(0, -G, 0), phat) + (omega * L) * (omega * L) / L; }
-    ChVector3d ExactAcc() const { return ChVector3d(0, -G, 0) - phat * Lambda(); }
-    ChVector3d ExactForceOnBob() const { return phat * (-M * Lambda()); }
+    // Closed form at the bob velocity v, of which only the part normal to the rod (the tangential velocity) enters.
+    double Lambda(const ChVector3d& v) const {
+        ChVector3d vt = v - phat * Vdot(v, phat);
+        return Vdot(ChVector3d(0, -G, 0), phat) + vt.Length2() / L;
+    }
+    ChVector3d ExactAcc(const ChVector3d& v) const { return ChVector3d(0, -G, 0) - phat * Lambda(v); }
+    ChVector3d ExactForceOnBob(const ChVector3d& v) const { return phat * (-M * Lambda(v)); }
 
     // Reaction on the bob (body 2 of the link) in the absolute frame.
     ChVector3d ReactionOnBobAbs() const { return link->GetFrame2Abs().TransformDirectionLocalToParent(link->GetReaction2().force); }
@@ -113,13 +116,16 @@ PendulumResult RunPendulum(double omega, double L, ChSolver::Type solver, int ac
     EXPECT_NE(flag, AssemblyAnalysis::ExitFlag::NOT_CONVERGED);
     EXPECT_NE(flag, AssemblyAnalysis::ExitFlag::ACCELERATION_INACCURATE);
 
-    ChVector3d d = p.bob->GetPosDt2() - p.ExactAcc();
+    // Compare with the closed form at the published velocity. With the velocity level, the velocity-level step changes
+    // a consistent velocity by about dt * a (dt = 1e-6), which changes the quadratic-velocity term by about 1e-5 omega.
+    ChVector3d v_after = p.bob->GetPosDt();
+    ChVector3d d = p.bob->GetPosDt2() - p.ExactAcc(v_after);
     PendulumResult r;
     r.acc_err = d.Length();
     r.acc_err_radial = Vdot(d, p.phat);
-    r.react_err = (p.ReactionOnBobAbs() - p.ExactForceOnBob()).Length();
+    r.react_err = (p.ReactionOnBobAbs() - p.ExactForceOnBob(v_after)).Length();
     r.angacc = p.bob->GetAngAccParent().Length();
-    r.vel_drift = (p.bob->GetPosDt() - v_before).Length();
+    r.vel_drift = (v_after - v_before).Length();
     return r;
 }
 
@@ -217,7 +223,7 @@ TEST(AssemblyAnalysis, acceleration_level_includes_quadratic_velocity_term) {
     // The old velocity-increment path was off by omega^2 L along the rod (up to 9 m/s^2 at L = 1).
     for (double L : {1.0, 100.0}) {
         for (ChSolver::Type solver : {ChSolver::Type::BARZILAIBORWEIN, ChSolver::Type::SPARSE_QR}) {
-            const double tol = 1e-3 * L;  // central-difference floor scales with L (see file header)
+            const double tol = 1e-6;  // the solver residual is amplified by 1/dt (see file header)
             for (double omega : {0.0, 1.0, 2.0, 3.0}) {
                 PendulumResult r = RunPendulum(omega, L, solver, AssemblyAnalysis::Level::FULL);
                 std::cout << "L = " << L << "  solver = " << (solver == ChSolver::Type::SPARSE_QR ? "SPARSE_QR" : "BB       ") << "  omega = " << omega << "  |a err| = " << r.acc_err
@@ -232,7 +238,7 @@ TEST(AssemblyAnalysis, acceleration_level_includes_quadratic_velocity_term) {
 
 TEST(AssemblyAnalysis, acceleration_only_action_keeps_velocity) {
     // Level::ACCELERATION alone computes the acceleration and reaction at the current state and keeps the velocity.
-    const double tol = 1e-6;  // no floor scaling with L (see file header)
+    const double tol = 1e-6;  // the solver residual is not amplified (see file header)
     for (double L : {1.0, 100.0}) {
         for (ChSolver::Type solver : {ChSolver::Type::BARZILAIBORWEIN, ChSolver::Type::SPARSE_QR}) {
             for (double omega : {0.0, 1.0, 2.0, 3.0}) {
@@ -291,37 +297,51 @@ TEST(AssemblyAnalysis, acceleration_only_action_refuses_unilateral_constraints) 
     }
 }
 
-TEST(AssemblyAnalysis, acceleration_only_action_follows_speed_motor_command) {
+TEST(AssemblyAnalysis, acceleration_follows_speed_motor_command) {
     // A rotor driven by a ChLinkMotorRotationSpeed with speed w(t) = w0 + k t, spinning at w(t0) at time t0. The command
     // enters the constraint only through Ct, so the angular acceleration k comes from the time derivative of the
-    // velocity residual. The motor torque is then Izz k.
+    // velocity residual, with and without the velocity level. The motor torque is then Izz k. With the velocity level,
+    // the angle-drift avoidance of the motor is off: the velocity-level step advances the integrated angle (kept in the
+    // velocity of the motor's internal variable) but not the rotor, and the resulting violation of the angle
+    // constraint, about w dt, would become an angular acceleration of about w/dt.
     const double w0 = 2.0;
     const double k = 0.5;
     const double t0 = 0.3;
     const double Izz = 3.0;
-    ChSystemNSC sys;
-    sys.SetGravitationalAcceleration(ChVector3d(0, 0, 0));
-    sys.SetSolverType(ChSolver::Type::SPARSE_QR);
-    auto ground = chrono_types::make_shared<ChBody>();
-    ground->SetFixed(true);
-    sys.Add(ground);
-    auto rotor = chrono_types::make_shared<ChBody>();
-    rotor->SetMass(2.0);
-    rotor->SetInertiaXX(ChVector3d(1.0, 2.0, Izz));
-    sys.Add(rotor);
-    auto motor = chrono_types::make_shared<ChLinkMotorRotationSpeed>();
-    motor->Initialize(rotor, ground, ChFrame<>(ChVector3d(0, 0, 0), QUNIT));
-    motor->SetSpeedFunction(chrono_types::make_shared<ChFunctionRamp>(w0, k));
-    sys.AddLink(motor);
-    sys.SetChTime(t0);
-    rotor->SetAngVelParent(ChVector3d(0, 0, w0 + k * t0));
+    const double tol = 1e-6;
+    struct Case {
+        int action;
+        bool avoid_drift;
+    };
+    for (Case c : {Case{AssemblyAnalysis::Level::ACCELERATION, true}, Case{AssemblyAnalysis::Level::FULL, false}}) {
+        const int action = c.action;
+        ChSystemNSC sys;
+        sys.SetGravitationalAcceleration(ChVector3d(0, 0, 0));
+        sys.SetSolverType(ChSolver::Type::SPARSE_QR);
+        auto ground = chrono_types::make_shared<ChBody>();
+        ground->SetFixed(true);
+        sys.Add(ground);
+        auto rotor = chrono_types::make_shared<ChBody>();
+        rotor->SetMass(2.0);
+        rotor->SetInertiaXX(ChVector3d(1.0, 2.0, Izz));
+        sys.Add(rotor);
+        auto motor = chrono_types::make_shared<ChLinkMotorRotationSpeed>();
+        motor->Initialize(rotor, ground, ChFrame<>(ChVector3d(0, 0, 0), QUNIT));
+        motor->SetSpeedFunction(chrono_types::make_shared<ChFunctionRamp>(w0, k));
+        motor->AvoidAngleDrift(c.avoid_drift);
+        sys.AddLink(motor);
+        sys.SetChTime(t0);
+        rotor->SetAngVelParent(ChVector3d(0, 0, w0 + k * t0));
 
-    auto flag = sys.DoAssembly(AssemblyAnalysis::Level::ACCELERATION);
-    std::cout << "speed motor: alpha = " << rotor->GetAngAccParent() << "  torque = " << motor->GetMotorTorque() << std::endl;
-    EXPECT_EQ(flag, AssemblyAnalysis::ExitFlag::SUCCESS);
-    EXPECT_LT((rotor->GetAngAccParent() - ChVector3d(0, 0, k)).Length(), 1e-6);
-    EXPECT_LT(rotor->GetPosDt2().Length(), 1e-9);
-    EXPECT_NEAR(motor->GetMotorTorque(), Izz * k, 1e-6);
+        auto flag = sys.DoAssembly(action);
+        std::cout << "speed motor, avoid drift = " << c.avoid_drift << ", action = " << action << ": alpha = " << rotor->GetAngAccParent()
+                  << "  torque = " << motor->GetMotorTorque() << std::endl;
+        EXPECT_NE(flag, AssemblyAnalysis::ExitFlag::NOT_CONVERGED) << "action = " << action;
+        EXPECT_NE(flag, AssemblyAnalysis::ExitFlag::ACCELERATION_INACCURATE) << "action = " << action;
+        EXPECT_LT((rotor->GetAngAccParent() - ChVector3d(0, 0, k)).Length(), tol) << "action = " << action;
+        EXPECT_LT(rotor->GetPosDt2().Length(), 1e-9) << "action = " << action;
+        EXPECT_NEAR(motor->GetMotorTorque(), Izz * k, tol) << "action = " << action;
+    }
 }
 
 TEST(AssemblyAnalysis, free_body_gets_gravity_and_no_reactions) {
@@ -350,7 +370,7 @@ TEST(AssemblyAnalysis, frame_kinematics_keeps_the_requested_step_and_consistent_
     EXPECT_NE(flag, AssemblyAnalysis::ExitFlag::ACCELERATION_INACCURATE);
     EXPECT_DOUBLE_EQ(p.sys.GetStep(), 0.001);
     EXPECT_NEAR(p.sys.GetChTime(), 0.002, 1e-9);
-    EXPECT_LT((p.bob->GetPosDt2() - p.ExactAcc()).Length(), 1e-3);
+    EXPECT_LT((p.bob->GetPosDt2() - p.ExactAcc(p.bob->GetPosDt())).Length(), 1e-3);
 }
 
 TEST(AssemblyAnalysis, frame_kinematics_ends_assembled_at_frame_time) {

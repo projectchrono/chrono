@@ -51,10 +51,9 @@ enum class ExitFlag {
 /// obtained from a second such step whose constraint right-hand side carries the quadratic-velocity
 /// term, so that the acceleration-level constraint equations, including that term, are satisfied while
 /// unilateral constraints and frictional contacts keep their velocity-level (DVI) treatment. The
-/// quadratic-velocity term is obtained by central differencing of the constraints (step 1e-6), which puts
-/// a roundoff floor on the reported accelerations, also at rest, of about 1e-4 times the length scale of
-/// the constraint (SI units: about 1e-4 for a 1 m distance constraint, 1e-2 for 100 m); the corresponding
-/// floor on the reactions is that acceleration floor times the mass the constraint acts on.
+/// quadratic-velocity term, the bias b of the acceleration-level constraint equations Cq a + b = 0, is obtained
+/// by central differences of the velocity residual Cq v + Ct (step 1e-6, see
+/// ChIntegrableIIorder::LoadConstraint_Bias), with a roundoff error of about 1e-10 times the magnitude of Cq v and Ct.
 /// Like the implicit integrators, the analysis scatters perturbed states to the system and expects the
 /// update of every item to be a function of (position, velocity, time) only. Accelerations and reactions
 /// are formed from a velocity increment over the step dt passed to AssemblyAnalysis() (1e-6 when called
@@ -67,10 +66,8 @@ enum class ExitFlag {
 /// 1e-6 differencing step of the quadratic-velocity term.
 /// When the acceleration level is requested without the velocity level, the velocities are kept: accelerations and
 /// reactions are computed at the current state (after the position-level assembly, if requested) from the
-/// acceleration-level equations M a = f + Cq' l and Cq a + b = 0. The bias b comes from central differences of the
-/// velocity residual Cq v + Ct (see ChIntegrableIIorder::LoadConstraint_Bias), with a roundoff error of about 1e-10
-/// times the magnitude of Cq v and Ct. The accelerations come directly from this solve, so the residual of an
-/// iterative solver is not amplified by 1/dt. An open unilateral constraint would act as closed at acceleration level,
+/// acceleration-level equations M a = f + Cq' l and Cq a + b = 0, with the same bias b. The accelerations come
+/// directly from this solve, so the residual of an iterative solver is not amplified by 1/dt. An open unilateral constraint would act as closed at acceleration level,
 /// so ChSystem::DoAssembly() does not perform this analysis on a system with unilateral constraints and returns
 /// ExitFlag::UNSUPPORTED_UNILATERAL instead.
 /// NSC contacts are not supported. The active set and the friction are decided at velocity level, where the
@@ -91,7 +88,7 @@ class ChApi ChAssemblyAnalysis {
     /// Assembly at position level involves solving a non-linear problem.
     /// Assembly at velocity level is performed by taking a small integration step.
     /// With the velocity level, consistent accelerations and reactions are obtained from a second linearized step that
-    /// includes the quadratic-velocity term, so that Cq a = Qc holds (see the class description for the accuracy floor).
+    /// includes the quadratic-velocity term b, so that Cq a + b = 0 holds (see the class description).
     /// Without it, they are computed at the current state, and the velocities are kept.
     AssemblyAnalysis::ExitFlag AssemblyAnalysis(int action, double dt = 1e-7);
 

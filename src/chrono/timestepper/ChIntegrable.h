@@ -292,8 +292,8 @@ class ChApi ChIntegrableIIorder : public ChIntegrable {
     /// This function must return true if successful and false otherwise.
     ///
     /// This default implementation uses the same functions already used for implicit integration.
-    /// WARNING: this implementation avoids the computation of the analytical expression for Qc, but
-    /// at the cost of three StateScatter updates (always complete updates).
+    /// It takes the bias of the acceleration-level constraint equations from LoadConstraint_Bias, which avoids an
+    /// analytical expression at the cost of three StateScatter updates (with the given update flags).
     virtual bool StateSolveA(ChStateDelta& Dvdt,        ///< result: computed a for a=dv/dt
                              ChVectorDynamic<>& L,      ///< result: computed Lagrange multipliers
                              const ChState& x,          ///< current state, x

@@ -159,33 +159,16 @@ AssemblyAnalysis::ExitFlag ChAssemblyAnalysis::AssemblyAnalysis(int action, doub
             // form matters for unilateral constraints and frictional contacts: their active set and
             // friction direction are decided from the velocity v2 (a separating contact stays inactive,
             // sliding friction opposes the sliding velocity), as in a dynamics step, which a smooth
-            // acceleration-level complementarity cannot do. The quadratic-velocity term Qc = d^2C/dt^2
-            // along V is obtained by central differencing of C with step Delta, as in
-            // ChIntegrableIIorder::StateSolveA; this costs three additional full (non-visual) state
-            // updates and puts a roundoff floor of about eps*scale(C)/Delta^2 on the reported
-            // accelerations and reactions, also at rest (about 1e-4 * L for a distance constraint of
-            // length L, with Delta = 1e-6). As in the velocity step, a = (v2 - V)/dt amplifies the
+            // acceleration-level complementarity cannot do. The quadratic-velocity term Qc, the bias of
+            // the acceleration-level constraint equations Cq a + Qc = 0, comes from central differences
+            // of the velocity residual Cq v + Ct along V (see ChIntegrableIIorder::LoadConstraint_Bias);
+            // this costs three additional full (non-visual) state updates, with a roundoff error of about
+            // eps*|Cq v|/Delta (Delta = 1e-6). As in the velocity step, a = (v2 - V)/dt amplifies the
             // solver's residual in v2 by 1/dt; an iterative solver that is not converged tightly gives
             // poor accelerations here (a direct solver does not).
-            const double Delta = 1e-6;
-
             ChVectorDynamic<> Qcq;
             Qcq.setZero(integrable->GetNumConstraints());
-            integrable->LoadConstraint_C(Qcq, -2.0 / (Delta * Delta), -1.0 / Delta);
-
-            ChStateDelta dx(V);
-            dx *= Delta;
-            ChState xdx(X.size(), GetIntegrable());
-
-            integrable->StateIncrement(xdx, X, dx);
-            integrable->StateScatter(xdx, V, T + Delta, UpdateFlags::UPDATE_ALL_NO_VISUAL);
-            integrable->LoadConstraint_C(Qcq, 1.0 / (Delta * Delta), 1.0 / Delta);
-
-            integrable->StateIncrement(xdx, X, -dx);
-            integrable->StateScatter(xdx, V, T - Delta, UpdateFlags::UPDATE_ALL_NO_VISUAL);
-            integrable->LoadConstraint_C(Qcq, 1.0 / (Delta * Delta), 0.0);
-
-            integrable->StateScatter(X, V, T, UpdateFlags::UPDATE_ALL_NO_VISUAL);  // back to (X, V, T)
+            integrable->LoadConstraint_Bias(Qcq, X, V, T, 1.0, UpdateFlags::UPDATE_ALL_NO_VISUAL);  // ends at (X, V, T)
 
             R.setZero(integrable->GetNumCoordsVelLevel());
             Qc.setZero(integrable->GetNumConstraints());
