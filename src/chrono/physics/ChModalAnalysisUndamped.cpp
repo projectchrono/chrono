@@ -12,22 +12,7 @@
 // Authors: Alessandro Tasora
 // =============================================================================
 
-#include <numeric>
-#include <iomanip>
-
 #include "chrono/physics/ChModalAnalysisUndamped.h"
-#include "chrono/solver/ChKrylovSchurEig.h"
-#include "chrono/solver/ChDirectSolverLS.h"
-#include "chrono/solver/ChDirectSolverLScomplex.h"
-#include "chrono/utils/ChConstants.h"
-#include "chrono/core/ChMatrix.h"
-#include "chrono/core/ChSparsityPatternLearner.h"
-
-#include <Eigen/Core>
-#include <Eigen/SparseCore>
-#include <Eigen/Eigenvalues>
-
-using namespace Eigen;
 
 namespace chrono {
 

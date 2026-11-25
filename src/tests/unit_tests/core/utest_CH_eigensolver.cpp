@@ -447,6 +447,13 @@ void ExecuteEigenSolverCallKRMCq(std::string refname) {
     ASSERT_NEAR(max_residual_CHRONO, 0, tolerance) << "Residuals exceeding threshold" << std::endl;
 }
 
+// Access to the protected nonzero counters of the eigensolver base class
+class NonZeroCounters : public ChGeneralizedEigenvalueSolver<double> {
+  public:
+    using ChGeneralizedEigenvalueSolver<double>::CountNonZerosForEachRow;
+    using ChGeneralizedEigenvalueSolver<double>::CountNonZerosForEachRowTransposed;
+};
+
 TEST(CountNonZerosForEachRow, Count) {
     std::string refname = "CountNonZeros";
 
@@ -468,8 +475,8 @@ TEST(CountNonZerosForEachRow, Count) {
     Eigen::VectorXi Q_nnz_cols_CHRONO(Q.cols());
     Q_nnz_cols_CHRONO.setZero();
 
-    CountNonZerosForEachRow(Q, Q_nnz_rows_CHRONO, 0);
-    CountNonZerosForEachRowTransposed(Q, Q_nnz_cols_CHRONO, 0);
+    NonZeroCounters::CountNonZerosForEachRow(Q, Q_nnz_rows_CHRONO, 0);
+    NonZeroCounters::CountNonZerosForEachRowTransposed(Q, Q_nnz_cols_CHRONO, 0);
 
     ASSERT_EQ(Q_nnz_rows_CHRONO, Q_nnz_rows_MATLAB);
     ASSERT_EQ(Q_nnz_cols_CHRONO, Q_nnz_cols_MATLAB);
@@ -577,7 +584,7 @@ TEST(ChUnsymGenEigenvalueSolverKrylovSchur, UnsymKRMCq) {
 //    ChSparseMatrix A, B;
 //    double scaling = eigen_solver.BuildDampedSystem(M, R, K, Cq, A, B, scaleCq);
 //
-//    chrono::Solve<>(eigen_solver, A, B, eigvects_CHRONO, eigvals_CHRONO, eig_requests, true, 0);
+//    SolveEigenProblem(eigen_solver, A, B, eigvects_CHRONO, eigvals_CHRONO, eig_requests, true, 0);
 //
 //    ASSERT_EQ(eigvals_CHRONO.size(), eigvals_MATLAB.size()) << "Different number of eigenvalues found.\n"
 //                                                 << "MATLAB:\n"

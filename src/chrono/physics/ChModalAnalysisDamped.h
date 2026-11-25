@@ -26,9 +26,6 @@
 
 namespace chrono {
 
-// Forward references
-class ChUnsymGenEigenvalueSolver;
-
 /// @addtogroup chrono_physics
 /// @{
 

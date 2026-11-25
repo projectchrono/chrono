@@ -1138,7 +1138,6 @@ set(Chrono_solver_SOURCES
     solver/ChSolverADMM.cpp
     solver/ChKRMBlock.cpp
     solver/ChNlsolver.cpp
-    solver/ChGeneralizedEigenvalueSolver.cpp
     solver/ChSymGenEigenvalueSolver.cpp
     solver/ChUnsymGenEigenvalueSolver.cpp
     solver/ChKrylovSchurEig.cpp

@@ -20,6 +20,7 @@
 
 #include "chrono/physics/ChAssembly.h"
 #include "chrono/solver/ChVariablesGeneric.h"
+#include "chrono/solver/ChDirectSolverLS.h"
 
 #ifdef CHRONO_FEA
     #include "chrono/fea/ChMesh.h"
@@ -28,7 +29,6 @@
 #include "chrono_modal/ChApiModal.h"
 #include "chrono_modal/ChModalDamping.h"
 #include "chrono/physics/ChModalAnalysisUndamped.h"
-#include "chrono/physics/ChModalAnalysisDamped.h"
 
 namespace chrono {
 namespace modal {

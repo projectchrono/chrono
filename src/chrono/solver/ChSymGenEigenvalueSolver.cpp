@@ -33,6 +33,18 @@ using namespace Eigen;
 
 namespace chrono {
 
+namespace {
+
+// View a row-major sparse matrix as a column-major one, without copying. The view is the transpose of the matrix, which
+// is the matrix itself for the symmetric A and B of this solver.
+Eigen::Map<Eigen::SparseMatrix<double, Eigen::ColMajor, int>> getColMajorSparseMatrix(const ChSparseMatrix& mat) {
+    return Eigen::Map<Eigen::SparseMatrix<double, Eigen::ColMajor, int>>(const_cast<ChSparseMatrix&>(mat).rows(), const_cast<ChSparseMatrix&>(mat).cols(),
+                                                                         const_cast<ChSparseMatrix&>(mat).nonZeros(), const_cast<ChSparseMatrix&>(mat).outerIndexPtr(),
+                                                                         const_cast<ChSparseMatrix&>(mat).innerIndexPtr(), const_cast<ChSparseMatrix&>(mat).valuePtr());
+}
+
+}  // namespace
+
 void ChSymGenEigenvalueSolver::GetNaturalFrequencies(const ChVectorDynamic<ScalarType>& eigvals,
                                                      ChVectorDynamic<double>& freq) {
     freq.resize(eigvals.size());

@@ -18,9 +18,8 @@
 #include "chrono/core/ChApiCE.h"
 #include "chrono/core/ChMatrix.h"
 #include "chrono/core/ChTimer.h"
-#include "chrono/physics/ChAssembly.h"
 
-#include <complex>
+#include <vector>
 
 namespace chrono {
 

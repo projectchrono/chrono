@@ -20,15 +20,11 @@
 #include "chrono/solver/ChGeneralizedEigenvalueSolver.h"
 #include "chrono/core/ChMatrix.h"
 #include "chrono/core/ChTimer.h"
-#include "chrono/physics/ChAssembly.h"
+#include "chrono/utils/ChConstants.h"
 
 #include <complex>
 
 namespace chrono {
-
-// Forward references
-class ChDirectSolverLScomplex;
-class ChDirectSolverLS;
 
 /// @addtogroup chrono_solver
 /// @{

@@ -20,7 +20,7 @@
 #include "chrono/solver/ChDirectSolverLScomplex.h"
 #include "chrono/utils/ChConstants.h"
 #include "chrono/core/ChMatrix.h"
-#include "chrono/physics/ChSystem.h"
+#include "chrono/solver/ChSystemDescriptor.h"
 #include "chrono/core/ChSparsityPatternLearner.h"
 
 #include <Eigen/Core>
@@ -29,6 +29,8 @@
 using namespace Eigen;
 
 namespace chrono {
+
+namespace {
 
 /// Partially build the damped eigenvalue problem matrices A and B from a given ChAssembly.
 /// WARNING: Cq and Cq' signs are not flipped here: the user is expected to flip it during scaling (if any)
@@ -74,16 +76,19 @@ void BuildDampedEigenProblemMatrices(ChAssembly& assembly,
     }
 }
 
+}  // namespace
+
 int ChModalAnalysisDamped::Solve(const ChAssembly& assembly,
                                  ChMatrixDynamic<std::complex<double>>& eigvects,
                                  ChVectorDynamic<std::complex<double>>& eigvals,
                                  ChVectorDynamic<double>& freq,
                                  ChVectorDynamic<double>& damp_ratios) const {
+    // Building the matrices loads the KRM blocks and constraint Jacobians of the assembly's items, and the separate
+    // descriptor sets the offsets of their variables and constraints. The system recomputes all of these at its next
+    // solve; nothing else in the assembly changes.
     ChAssembly* assembly_nonconst = const_cast<ChAssembly*>(&assembly);
 
-    std::shared_ptr<ChSystemDescriptor> descriptor_bkp;
-    if (assembly_nonconst->GetSystem()->GetSystemDescriptor())
-        descriptor_bkp = assembly_nonconst->GetSystem()->GetSystemDescriptor();
+    m_timer_matrix_assembly.start();
 
     // Extract matrices from the system descriptor
     ChSystemDescriptor temp_descriptor;
@@ -154,7 +159,7 @@ int ChModalAnalysisDamped::Solve(const ChAssembly& assembly,
     m_timer_matrix_assembly.stop();
 
     m_timer_eigen_solver.start();
-    int found_eigs = chrono::Solve<>(*m_solver, A, B, eigvects, eigvals, eig_requests, true, m_clip_position_coords ? n_vars : 0);
+    int found_eigs = SolveEigenProblem(*m_solver, A, B, eigvects, eigvals, eig_requests, true, m_clip_position_coords ? n_vars : 0);
 
     // the scaling does not affect the eigenvalues
     // but affects the constraint part of the eigenvectors
@@ -168,11 +173,6 @@ int ChModalAnalysisDamped::Solve(const ChAssembly& assembly,
     m_solver->GetNaturalFrequencies(eigvals, freq);
     m_solver->GetDampingRatios(eigvals, damp_ratios);
     m_timer_solution_postprocessing.stop();
-
-    if (descriptor_bkp) {
-        assembly_nonconst->GetSystem()->SetSystemDescriptor(descriptor_bkp);
-        assembly_nonconst->Setup();
-    }
 
     return found_eigs;
 }
@@ -203,7 +203,7 @@ int ChModalAnalysisDamped::Solve(const ChSparseMatrix& K,
     m_timer_matrix_assembly.stop();
 
     m_timer_eigen_solver.start();
-    int found_eigs = chrono::Solve<>(*m_solver, A, B, eigvects, eigvals, eig_requests, true, m_clip_position_coords ? n_vars : 0);
+    int found_eigs = SolveEigenProblem(*m_solver, A, B, eigvects, eigvals, eig_requests, true, m_clip_position_coords ? n_vars : 0);
     m_timer_eigen_solver.stop();
 
     // the scaling does not affect the eigenvalues

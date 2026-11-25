@@ -17,7 +17,6 @@
 
 #include "chrono/core/ChApiCE.h"
 #include "chrono/core/ChMatrix.h"
-#include "chrono/solver/ChDirectSolverLS.h"
 #include "chrono/solver/ChDirectSolverLScomplex.h"
 #include <complex>
 
@@ -41,32 +40,6 @@ class ChApi callback_Ax {
 //
 // Ready-to-use callbacks for the most relevant cases: sparse matrices, generalized, shift and invert:
 //
-
-/// The callback to be used for "A*x"  where for shift and invert is: A = (As - sigma Bs)/Bs ,
-/// so A*x = (As - sigma Bs)/(Bs*x), just like a linear system with coefficient matrix (As - sigma Bs) and known rhs
-/// Bs*x
-///
-class ChApi callback_Ax_sparse_shiftinvert : public callback_Ax {
-  public:
-    callback_Ax_sparse_shiftinvert(
-        const chrono::ChSparseMatrix& As,     ///< unshifted matrix A
-        const chrono::ChSparseMatrix& Bs,     ///< unshifted matrix B
-        double shift,                         ///< shift (sigma in the equation)
-        ChDirectSolverLS* mlinear_solver = 0  ///< optional direct solver/factorization. Default is ChSolverSparseQR
-    );
-
-    ~callback_Ax_sparse_shiftinvert();
-
-    void compute(chrono::ChVectorDynamic<std::complex<double>>& A_x,     ///< output: result of A*x
-                 const chrono::ChVectorDynamic<std::complex<double>>& x  ///< input:  x in A*x
-                 ) override;
-
-    ChDirectSolverLS* linear_solver;
-    chrono::ChSparseMatrix Bd;
-    float default_solver;
-
-    double sigma;
-};
 
 /// The callback to be used for "A*x"  where for shift&invert is: A = (As - sigma Bs)/Bs , with COMPLEX sigma shift,
 /// so A*x = (As - sigma Bs)/(Bs*x), just like a linear system with coefficient matrix (As - sigma Bs) and known rhs

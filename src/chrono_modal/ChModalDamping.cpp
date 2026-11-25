@@ -16,7 +16,7 @@
 
 #include "chrono_modal/ChModalDamping.h"
 #include "chrono_modal/ChModalAssembly.h"
-#include "chrono/solver/ChGeneralizedEigenvalueSolver.h"
+#include "chrono/solver/ChUnsymGenEigenvalueSolver.h"
 #include "chrono/physics/ChSystem.h"
 #include "chrono/fea/ChNodeFEAxyz.h"
 #include "chrono/fea/ChNodeFEAxyzrot.h"

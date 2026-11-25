@@ -18,15 +18,12 @@
 #include "chrono/core/ChApiCE.h"
 #include "chrono/solver/ChGeneralizedEigenvalueSolver.h"
 #include "chrono/core/ChMatrix.h"
+#include "chrono/utils/ChConstants.h"
 #include <Eigen/SparseCore>
 
 #include <complex>
 
 namespace chrono {
-
-// Forward references
-class ChDirectSolverLScomplex;
-class ChDirectSolverLS;
 
 /// @addtogroup chrono_solver
 /// @{

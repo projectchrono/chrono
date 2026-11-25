@@ -42,6 +42,7 @@
 #include "chrono/fea/ChElementBeamTaperedTimoshenkoFPM.h"
 #include "chrono/fea/ChMesh.h"
 #include "chrono_modal/ChModalAssembly.h"
+#include "chrono/solver/ChUnsymGenEigenvalueSolver.h"
 
 #include "chrono/solver/ChDirectSolverLS.h"
 #ifdef CHRONO_PARDISO_MKL

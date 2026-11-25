@@ -15,26 +15,19 @@
 #ifndef CHGENERALIZEDEIGENVALUESOLVER_H
 #define CHGENERALIZEDEIGENVALUESOLVER_H
 
-#include "chrono/core/ChApiCE.h"
 #include "chrono/core/ChMatrix.h"
 #include "chrono/core/ChTimer.h"
-#include "chrono/physics/ChAssembly.h"
 
 #include <Eigen/Core>
 
+#include <algorithm>
 #include <complex>
 #include <functional>
+#include <list>
 #include <numeric>
+#include <vector>
 
 namespace chrono {
-
-void ChApi PlaceMatrix(ChSparseMatrix& HCQ, const ChSparseMatrix& H, int row_start, int col_start, double scale = 1.0);
-
-Eigen::Map<Eigen::SparseMatrix<double, Eigen::ColMajor, int>> ChApi getColMajorSparseMatrix(const ChSparseMatrix& mat);
-
-void ChApi CountNonZerosForEachRow(const ChSparseMatrix& Q, Eigen::VectorXi& nonZerosPerRow, int offset);
-
-void ChApi CountNonZerosForEachRowTransposed(const ChSparseMatrix& Q_transp, Eigen::VectorXi& nonZerosPerRow, int offset);
 
 /// @addtogroup chrono_solver
 /// @{
@@ -45,14 +38,14 @@ void ChApi CountNonZerosForEachRowTransposed(const ChSparseMatrix& Q_transp, Eig
 /// The eigrequest argument is a list of pairs, where the first element is the number of modes to be found,
 /// and the second element is the shift to apply for that specific search.
 template <typename EigSolverType>
-int Solve(EigSolverType& eig_solver,
-          ChSparseMatrix& A,
-          ChSparseMatrix& B,
-          ChMatrixDynamic<typename EigSolverType::ScalarType>& eigvects,
-          ChVectorDynamic<typename EigSolverType::ScalarType>& eigvals,
-          const std::list<std::pair<int, typename EigSolverType::ScalarType>>& eig_requests,
-          bool uniquify = true,
-          int eigvects_clipping_length = 0);
+int SolveEigenProblem(EigSolverType& eig_solver,
+                      ChSparseMatrix& A,
+                      ChSparseMatrix& B,
+                      ChMatrixDynamic<typename EigSolverType::ScalarType>& eigvects,
+                      ChVectorDynamic<typename EigSolverType::ScalarType>& eigvals,
+                      const std::list<std::pair<int, typename EigSolverType::ScalarType>>& eig_requests,
+                      bool uniquify = true,
+                      int eigvects_clipping_length = 0);
 
 /// Base interface class for generalized eigenvalue solvers A*x = lambda*B*x.
 /// Currently it is implied that the derived eigensolvers are iterative.
@@ -338,6 +331,28 @@ class ChGeneralizedEigenvalueSolver {
     }
 
   protected:
+    /// Add the number of nonzeros in each row of Q to nonZerosPerRow, starting at index offset.
+    static void CountNonZerosForEachRow(const ChSparseMatrix& Q, Eigen::VectorXi& nonZerosPerRow, int offset) {
+        for (auto row_i = 0; row_i < Q.outerSize(); row_i++) {
+            nonZerosPerRow[row_i + offset] += Q.isCompressed() ? Q.outerIndexPtr()[row_i + 1] - Q.outerIndexPtr()[row_i] : Q.innerNonZeroPtr()[row_i];
+        }
+    }
+
+    /// Add the number of nonzeros in each row of the transpose of Q_transp to nonZerosPerRow, starting at index offset.
+    static void CountNonZerosForEachRowTransposed(const ChSparseMatrix& Q_transp, Eigen::VectorXi& nonZerosPerRow, int offset) {
+        for (auto k = 0; k < Q_transp.outerSize(); ++k)
+            for (ChSparseMatrix::InnerIterator it(Q_transp, k); it; ++it)
+                nonZerosPerRow[it.col() + offset]++;
+    }
+
+    /// Write H, multiplied by scale, into HCQ with its top-left corner at (row_start, col_start).
+    static void PlaceMatrix(ChSparseMatrix& HCQ, const ChSparseMatrix& H, int row_start, int col_start, double scale = 1.0) {
+        for (int k = 0; k < H.outerSize(); ++k)
+            for (ChSparseMatrix::InnerIterator it(H, k); it; ++it) {
+                HCQ.coeffRef(it.row() + row_start, it.col() + col_start) = scale * it.value();
+            }
+    }
+
     /// Returns the permutation matrix to sort the given elements based on the ordering function.
     static Eigen::PermutationMatrix<Eigen::Dynamic, Eigen::Dynamic> GetPermutationMatrix(
         int num_elements,
@@ -358,25 +373,25 @@ class ChGeneralizedEigenvalueSolver {
     const int m_min_subspace_size = 30;
 
     template <typename EigSolverType>
-    friend int Solve(EigSolverType& eig_solver,
-                     ChSparseMatrix& A,
-                     ChSparseMatrix& B,
-                     ChMatrixDynamic<typename EigSolverType::ScalarType>& eigvects,
-                     ChVectorDynamic<typename EigSolverType::ScalarType>& eigvals,
-                     const std::list<std::pair<int, typename EigSolverType::ScalarType>>& eig_requests,
-                     bool uniquify,
-                     int eigvects_clipping_length);
+    friend int SolveEigenProblem(EigSolverType& eig_solver,
+                                 ChSparseMatrix& A,
+                                 ChSparseMatrix& B,
+                                 ChMatrixDynamic<typename EigSolverType::ScalarType>& eigvects,
+                                 ChVectorDynamic<typename EigSolverType::ScalarType>& eigvals,
+                                 const std::list<std::pair<int, typename EigSolverType::ScalarType>>& eig_requests,
+                                 bool uniquify,
+                                 int eigvects_clipping_length);
 };
 
 template <typename EigSolverType>
-int Solve(EigSolverType& eig_solver,
-          ChSparseMatrix& A,
-          ChSparseMatrix& B,
-          ChMatrixDynamic<typename EigSolverType::ScalarType>& eigvects,
-          ChVectorDynamic<typename EigSolverType::ScalarType>& eigvals,
-          const std::list<std::pair<int, typename EigSolverType::ScalarType>>& eig_requests,
-          bool uniquify,
-          int eigvects_clipping_length) {
+int SolveEigenProblem(EigSolverType& eig_solver,
+                      ChSparseMatrix& A,
+                      ChSparseMatrix& B,
+                      ChMatrixDynamic<typename EigSolverType::ScalarType>& eigvects,
+                      ChVectorDynamic<typename EigSolverType::ScalarType>& eigvals,
+                      const std::list<std::pair<int, typename EigSolverType::ScalarType>>& eig_requests,
+                      bool uniquify,
+                      int eigvects_clipping_length) {
     bool eigvects_clipping = eigvects_clipping_length > 0;
 
     int num_modes_total = 0;

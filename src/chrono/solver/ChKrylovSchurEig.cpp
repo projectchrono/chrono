@@ -15,7 +15,6 @@
 #include <cmath>
 
 #include "chrono/solver/ChKrylovSchurEig.h"
-#include "chrono/solver/ChDirectSolverLS.h"
 #include "chrono/solver/ChDirectSolverLScomplex.h"
 
 #include <Eigen/Core>
@@ -29,45 +28,6 @@ using namespace Eigen;
 namespace chrono {
 
 // CALLABACK ready-to-use:
-
-callback_Ax_sparse_shiftinvert::callback_Ax_sparse_shiftinvert(
-    const chrono::ChSparseMatrix& As,
-    const chrono::ChSparseMatrix& Bs,
-    double shift,
-    ChDirectSolverLS* mlinear_solver  ///< optional direct solver/factorization. Default is ChSolverSparseQR
-    )
-    : Bd(Bs), sigma(shift), linear_solver(mlinear_solver) {
-    if (!linear_solver) {
-        linear_solver = new ChSolverSparseQR();  // NOTE! QR, not ChSolverSparseLU, as Eigen Sparse LU does not work
-                                                 // well with RowMajor ordering!
-        default_solver = true;
-    } else {
-        default_solver = false;
-    }
-
-    linear_solver->A() = (As - shift * Bs);
-    linear_solver->SetupCurrent();  // factorize
-}
-
-callback_Ax_sparse_shiftinvert::~callback_Ax_sparse_shiftinvert() {
-    if (default_solver)
-        delete linear_solver;
-}
-
-void callback_Ax_sparse_shiftinvert::compute(
-    chrono::ChVectorDynamic<std::complex<double>>& A_x,     // output: result of A*x
-    const chrono::ChVectorDynamic<std::complex<double>>& x  // input:  x in A*x
-) {
-    std::complex<double> c1(0, 1.0);
-    linear_solver->b() = Bd * x.real();
-    linear_solver->SolveCurrent();
-    A_x = linear_solver->x();
-    linear_solver->b() = Bd * x.imag();
-    linear_solver->SolveCurrent();
-    A_x += c1 * linear_solver->x();
-};
-
-//----------------
 
 callback_Ax_sparse_complexshiftinvert::callback_Ax_sparse_complexshiftinvert(
     const chrono::ChSparseMatrix& As,
@@ -93,6 +53,8 @@ void callback_Ax_sparse_complexshiftinvert::compute(
 //
 // TEST CODE HERE: ADAPT THE MATLAB CODE OF https://github.com/dingxiong/KrylovSchur
 //
+
+namespace {
 
 void ordschur(ChMatrixDynamic<std::complex<double>>& U,
               ChMatrixDynamic<std::complex<double>>& T,
@@ -364,6 +326,8 @@ void KrylovSchur(
         nc = p - 1;
     }
 }
+
+}  // namespace
 
 // calculate (complex) eigenvalues and eigenvectors of matrix A.
 // using the Krylov-Schur algorithm

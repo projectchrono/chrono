@@ -19,7 +19,7 @@
 #include "chrono/core/ChMatrix.h"
 #include "chrono/core/ChTimer.h"
 #include "chrono/physics/ChAssembly.h"
-#include "chrono/physics/ChSystem.h"
+#include "chrono/solver/ChSystemDescriptor.h"
 #include "chrono/core/ChSparsityPatternLearner.h"
 #include "chrono/solver/ChGeneralizedEigenvalueSolver.h"
 #include "chrono/physics/ChModalAnalysis.h"
@@ -97,11 +97,10 @@ int ChModalAnalysisUndamped<EigenvalueSolverType>::Solve(const ChAssembly& assem
                                                          ChMatrixDynamic<ScalarType>& eigvects,
                                                          ChVectorDynamic<ScalarType>& eigvals,
                                                          ChVectorDynamic<double>& freq) const {
+    // Building the matrices loads the KRM blocks and constraint Jacobians of the assembly's items, and the separate
+    // descriptor sets the offsets of their variables and constraints. The system recomputes all of these at its next
+    // solve; nothing else in the assembly changes.
     ChAssembly* assembly_nonconst = const_cast<ChAssembly*>(&assembly);
-
-    std::shared_ptr<ChSystemDescriptor> descriptor_bkp;
-    if (assembly_nonconst->GetSystem()->GetSystemDescriptor())
-        descriptor_bkp = assembly_nonconst->GetSystem()->GetSystemDescriptor();
 
     m_timer_matrix_assembly.start();
 
@@ -185,7 +184,7 @@ int ChModalAnalysisUndamped<EigenvalueSolverType>::Solve(const ChAssembly& assem
     m_timer_matrix_assembly.stop();
 
     m_timer_eigen_solver.start();
-    int found_eigs = chrono::Solve<>(*m_solver, A, B, eigvects, eigvals, eig_requests, true, m_clip_position_coords ? n_vars : 0);
+    int found_eigs = SolveEigenProblem(*m_solver, A, B, eigvects, eigvals, eig_requests, true, m_clip_position_coords ? n_vars : 0);
 
     // the scaling does not affect the eigenvalues
     // but affects the constraint part of the eigenvectors
@@ -198,11 +197,6 @@ int ChModalAnalysisUndamped<EigenvalueSolverType>::Solve(const ChAssembly& assem
     m_timer_solution_postprocessing.start();
     m_solver->GetNaturalFrequencies(eigvals, freq);
     m_timer_solution_postprocessing.stop();
-
-    if (descriptor_bkp) {
-        assembly_nonconst->GetSystem()->SetSystemDescriptor(descriptor_bkp);
-        assembly_nonconst->Setup();
-    }
 
     return found_eigs;
 }
@@ -232,7 +226,7 @@ int ChModalAnalysisUndamped<EigenvalueSolverType>::Solve(const ChSparseMatrix& K
     m_timer_matrix_assembly.stop();
 
     m_timer_eigen_solver.start();
-    int found_eigs = chrono::Solve<>(*m_solver, A, B, eigvects, eigvals, eig_requests, true, m_clip_position_coords ? n_vars : 0);
+    int found_eigs = SolveEigenProblem(*m_solver, A, B, eigvects, eigvals, eig_requests, true, m_clip_position_coords ? n_vars : 0);
 
     // the scaling does not affect the eigenvalues
     // but affects the constraint part of the eigenvectors
