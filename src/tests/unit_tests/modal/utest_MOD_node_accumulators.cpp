@@ -32,8 +32,8 @@
 #include "chrono/solver/ChDirectSolverLS.h"
 
 #include "chrono_modal/ChModalAssembly.h"
-#include "chrono_modal/ChModalSolverUndamped.h"
-#include "chrono_modal/ChUnsymGenEigenvalueSolver.h"
+#include "chrono/physics/ChModalAnalysisUndamped.h"
+#include "chrono/solver/ChUnsymGenEigenvalueSolver.h"
 
 #include "gtest/gtest.h"
 
@@ -176,7 +176,7 @@ ChVector3d RunModel(LoadMode mode) {
     }
 
     auto eigen_solver = chrono_types::make_shared<ChUnsymGenEigenvalueSolverKrylovSchur>();
-    ChModalSolverUndamped<ChUnsymGenEigenvalueSolverKrylovSchur> modal_solver(num_modes, 1e-5, true, false, eigen_solver);
+    ChModalAnalysisUndamped<ChUnsymGenEigenvalueSolverKrylovSchur> modal_solver(num_modes, 1e-5, true, false, eigen_solver);
     ChModalDampingRayleigh modal_damping(0.001, 0.1);
     modal_assembly->DoModalReduction(modal_solver, modal_damping);
 

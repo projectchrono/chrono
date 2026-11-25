@@ -15,7 +15,7 @@
 #ifndef CHGENERALIZEDEIGENVALUESOLVER_H
 #define CHGENERALIZEDEIGENVALUESOLVER_H
 
-#include "chrono_modal/ChApiModal.h"
+#include "chrono/core/ChApiCE.h"
 #include "chrono/core/ChMatrix.h"
 #include "chrono/core/ChTimer.h"
 #include "chrono/physics/ChAssembly.h"
@@ -28,21 +28,15 @@
 
 namespace chrono {
 
-void ChApiModal
-PlaceMatrix(ChSparseMatrix& HCQ, const ChSparseMatrix& H, int row_start, int col_start, double scale = 1.0);
+void ChApi PlaceMatrix(ChSparseMatrix& HCQ, const ChSparseMatrix& H, int row_start, int col_start, double scale = 1.0);
 
-Eigen::Map<Eigen::SparseMatrix<double, Eigen::ColMajor, int>> ChApiModal
-getColMajorSparseMatrix(const ChSparseMatrix& mat);
+Eigen::Map<Eigen::SparseMatrix<double, Eigen::ColMajor, int>> ChApi getColMajorSparseMatrix(const ChSparseMatrix& mat);
 
-void ChApiModal CountNonZerosForEachRow(const ChSparseMatrix& Q, Eigen::VectorXi& nonZerosPerRow, int offset);
+void ChApi CountNonZerosForEachRow(const ChSparseMatrix& Q, Eigen::VectorXi& nonZerosPerRow, int offset);
 
-void ChApiModal CountNonZerosForEachRowTransposed(const ChSparseMatrix& Q_transp,
-                                                  Eigen::VectorXi& nonZerosPerRow,
-                                                  int offset);
+void ChApi CountNonZerosForEachRowTransposed(const ChSparseMatrix& Q_transp, Eigen::VectorXi& nonZerosPerRow, int offset);
 
-namespace modal {
-
-/// @addtogroup modal
+/// @addtogroup chrono_solver
 /// @{
 
 /// Helper function to solve any kind of generalized eigenvalue problem even with multiple requests.
@@ -488,9 +482,8 @@ int Solve(EigSolverType& eig_solver,
     return found_eigs;
 }
 
-/// @} modal
+/// @} chrono_solver
 
-}  // end namespace modal
 }  // end namespace chrono
 
 #endif

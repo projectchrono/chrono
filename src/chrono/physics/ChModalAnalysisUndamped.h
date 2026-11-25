@@ -12,69 +12,62 @@
 // Authors: Alessandro Tasora, Dario Mangoni
 // =============================================================================
 
-#ifndef CHMODALSOLVERUNDAMPED_H
-#define CHMODALSOLVERUNDAMPED_H
+#ifndef CHMODALANALYSISUNDAMPED_H
+#define CHMODALANALYSISUNDAMPED_H
 
-#include "chrono_modal/ChApiModal.h"
+#include "chrono/core/ChApiCE.h"
 #include "chrono/core/ChMatrix.h"
 #include "chrono/core/ChTimer.h"
 #include "chrono/physics/ChAssembly.h"
 #include "chrono/physics/ChSystem.h"
 #include "chrono/core/ChSparsityPatternLearner.h"
-#include "chrono_modal/ChGeneralizedEigenvalueSolver.h"
-#include "chrono_modal/ChModalSolver.h"
+#include "chrono/solver/ChGeneralizedEigenvalueSolver.h"
+#include "chrono/physics/ChModalAnalysis.h"
 
 namespace chrono {
-namespace modal {
 
-/// @addtogroup modal
+/// @addtogroup chrono_physics
 /// @{
 
 /// Utility function to build the A and B matrices for the undamped eigenvalue problem.
-void ChApiModal BuildUndampedEigenProblemMatrices(ChAssembly& assembly,
-                                                  ChSystemDescriptor& temp_descriptor,
-                                                  ChSparseMatrix& A,
-                                                  ChSparseMatrix& B,
-                                                  int n_vars);
+void ChApi BuildUndampedEigenProblemMatrices(ChAssembly& assembly, ChSystemDescriptor& temp_descriptor, ChSparseMatrix& A, ChSparseMatrix& B, int n_vars);
 
-/// Modal solver for undamped systems (-w^2*M+K)*x = 0 s.t. Cq*x = 0
+/// Modal analysis of undamped systems (-w^2*M+K)*x = 0 s.t. Cq*x = 0
 /// Contrary to eigensolvers, these classes deals directly with Chrono data structures, creating the appropriate setup
 /// for running the inner eigensolver.
 /// Multiple requests spanning different frequency ranges can be specified.
 template <typename EigenvalueSolverType>
-class ChModalSolverUndamped : public ChModalSolver {
+class ChModalAnalysisUndamped : public ChModalAnalysis {
   public:
     using ScalarType = typename EigenvalueSolverType::ScalarType;
 
-    /// Creates a modal solver for the undamped case.
+    /// Creates a modal analysis for the undamped case.
     /// \a n_lower_modes number of lowest modes to be found.
     /// \a base_freq frequency around which the modes will be found; higher values can help finding eigenvalues for
     /// ill-conditioned problems.
     /// \a scaleCq if true, the Cq matrix is scaled to improve conditioning.
     /// \a verbose if true, additional information is printed during the solution process.
     /// \a solver the inner eigensolver to be used.
-    ChModalSolverUndamped(
-        int n_lower_modes,
-        double base_freq = 1e-5,
-        bool scaleCq = true,
-        bool verbose = false,
-        std::shared_ptr<EigenvalueSolverType> solver = chrono_types::make_shared<EigenvalueSolverType>())
-        : ChModalSolver(n_lower_modes, base_freq, scaleCq, verbose), m_solver(solver){};
+    ChModalAnalysisUndamped(int n_lower_modes,
+                            double base_freq = 1e-5,
+                            bool scaleCq = true,
+                            bool verbose = false,
+                            std::shared_ptr<EigenvalueSolverType> solver = chrono_types::make_shared<EigenvalueSolverType>())
+        : ChModalAnalysis(n_lower_modes, base_freq, scaleCq, verbose), m_solver(solver) {};
 
-    /// Creates a modal solver for the undamped case.
+    /// Creates a modal analysis for the undamped case.
     /// \a freq_spans pair of number of modes and frequency around which the modes will be found.
     /// ill-conditioned problems.
     /// \a scaleCq if true, the Cq matrix is scaled to improve conditioning.
     /// \a verbose if true, additional information is printed during the solution process.
     /// \a solver the inner eigensolver to be used.
-    ChModalSolverUndamped(
-        std::vector<ChFreqSpan> freq_spans,
-        bool scaleCq = true,
-        bool verbose = false,
-        std::shared_ptr<EigenvalueSolverType> solver = chrono_types::make_shared<EigenvalueSolverType>())
-        : ChModalSolver(freq_spans, scaleCq, verbose), m_solver(solver){};
+    ChModalAnalysisUndamped(std::vector<ChFreqSpan> freq_spans,
+                            bool scaleCq = true,
+                            bool verbose = false,
+                            std::shared_ptr<EigenvalueSolverType> solver = chrono_types::make_shared<EigenvalueSolverType>())
+        : ChModalAnalysis(freq_spans, scaleCq, verbose), m_solver(solver) {};
 
-    virtual ~ChModalSolverUndamped(){};
+    virtual ~ChModalAnalysisUndamped() {};
 
     /// Solve the constrained eigenvalue problem retrieving it from the ChAssembly.
     /// Only the position part of the eigenvectors is returned, unless SetClipPositionCoords(false) is called.
@@ -100,10 +93,10 @@ class ChModalSolverUndamped : public ChModalSolver {
 };
 
 template <typename EigenvalueSolverType>
-int ChModalSolverUndamped<EigenvalueSolverType>::Solve(const ChAssembly& assembly,
-                                                       ChMatrixDynamic<ScalarType>& eigvects,
-                                                       ChVectorDynamic<ScalarType>& eigvals,
-                                                       ChVectorDynamic<double>& freq) const {
+int ChModalAnalysisUndamped<EigenvalueSolverType>::Solve(const ChAssembly& assembly,
+                                                         ChMatrixDynamic<ScalarType>& eigvects,
+                                                         ChVectorDynamic<ScalarType>& eigvals,
+                                                         ChVectorDynamic<double>& freq) const {
     ChAssembly* assembly_nonconst = const_cast<ChAssembly*>(&assembly);
 
     std::shared_ptr<ChSystemDescriptor> descriptor_bkp;
@@ -192,7 +185,7 @@ int ChModalSolverUndamped<EigenvalueSolverType>::Solve(const ChAssembly& assembl
     m_timer_matrix_assembly.stop();
 
     m_timer_eigen_solver.start();
-    int found_eigs = modal::Solve<>(*m_solver, A, B, eigvects, eigvals, eig_requests, true, m_clip_position_coords ? n_vars : 0);
+    int found_eigs = chrono::Solve<>(*m_solver, A, B, eigvects, eigvals, eig_requests, true, m_clip_position_coords ? n_vars : 0);
 
     // the scaling does not affect the eigenvalues
     // but affects the constraint part of the eigenvectors
@@ -215,12 +208,12 @@ int ChModalSolverUndamped<EigenvalueSolverType>::Solve(const ChAssembly& assembl
 }
 
 template <typename EigenvalueSolverType>
-int ChModalSolverUndamped<EigenvalueSolverType>::Solve(const ChSparseMatrix& K,
-                                                       const ChSparseMatrix& M,
-                                                       const ChSparseMatrix& Cq,
-                                                       ChMatrixDynamic<ScalarType>& eigvects,
-                                                       ChVectorDynamic<ScalarType>& eigvals,
-                                                       ChVectorDynamic<double>& freq) const {
+int ChModalAnalysisUndamped<EigenvalueSolverType>::Solve(const ChSparseMatrix& K,
+                                                         const ChSparseMatrix& M,
+                                                         const ChSparseMatrix& Cq,
+                                                         ChMatrixDynamic<ScalarType>& eigvects,
+                                                         ChVectorDynamic<ScalarType>& eigvals,
+                                                         ChVectorDynamic<double>& freq) const {
     m_timer_matrix_assembly.start();
 
     // Generate the A and B in state space
@@ -239,7 +232,7 @@ int ChModalSolverUndamped<EigenvalueSolverType>::Solve(const ChSparseMatrix& K,
     m_timer_matrix_assembly.stop();
 
     m_timer_eigen_solver.start();
-    int found_eigs = modal::Solve<>(*m_solver, A, B, eigvects, eigvals, eig_requests, true, m_clip_position_coords ? n_vars : 0);
+    int found_eigs = chrono::Solve<>(*m_solver, A, B, eigvects, eigvals, eig_requests, true, m_clip_position_coords ? n_vars : 0);
 
     // the scaling does not affect the eigenvalues
     // but affects the constraint part of the eigenvectors
@@ -255,9 +248,8 @@ int ChModalSolverUndamped<EigenvalueSolverType>::Solve(const ChSparseMatrix& K,
     return found_eigs;
 }
 
-/// @} modal
+/// @} chrono_physics
 
-}  // end namespace modal
 }  // end namespace chrono
 
 #endif

@@ -12,10 +12,10 @@
 // Authors: Alessandro Tasora, Dario Mangoni
 // =============================================================================
 
-#ifndef CHMODALSOLVER_H
-#define CHMODALSOLVER_H
+#ifndef CHMODALANALYSIS_H
+#define CHMODALANALYSIS_H
 
-#include "chrono_modal/ChApiModal.h"
+#include "chrono/core/ChApiCE.h"
 #include "chrono/core/ChMatrix.h"
 #include "chrono/core/ChTimer.h"
 #include "chrono/physics/ChAssembly.h"
@@ -23,43 +23,39 @@
 #include <complex>
 
 namespace chrono {
-namespace modal {
 
-/// @addtogroup modal
+/// @addtogroup chrono_physics
 /// @{
 
-/// Base class for modal solvers.
+/// Base class for modal analysis.
 /// Contrary to eigensolvers, these classes deals directly with Chrono data structures, creating the appropriate setup
 /// for running the inner eigensolver.
 /// Multiple requests spanning different frequency ranges can be specified.
-class ChApiModal ChModalSolver {
+class ChApi ChModalAnalysis {
   public:
     struct ChFreqSpan {
         int nmodes;
         double freq;
     };
 
-    /// Creates a modal solver.
+    /// Creates a modal analysis.
     /// \a n_lower_modes number of lowest modes to be found.
     /// \a base_freq frequency around which the modes will be found; higher values can help finding eigenvalues for
     /// ill-conditioned problems.
     /// \a scaleCq if true, the Cq matrix is scaled to improve conditioning.
     /// \a verbose if true, additional information is printed during the solution process.
-    ChModalSolver(int n_lower_modes, double base_freq, bool scaleCq, bool verbose)
-        : m_freq_spans({{n_lower_modes, base_freq}}),
-          m_clip_position_coords(true),
-          m_scaleCq(scaleCq),
-          m_verbose(verbose){};
+    ChModalAnalysis(int n_lower_modes, double base_freq, bool scaleCq, bool verbose)
+        : m_freq_spans({{n_lower_modes, base_freq}}), m_clip_position_coords(true), m_scaleCq(scaleCq), m_verbose(verbose) {};
 
-    /// Creates a modal solver.
+    /// Creates a modal analysis.
     /// \a freq_spans pair of number of modes and frequency around which the modes will be found.
     /// ill-conditioned problems.
     /// \a scaleCq if true, the Cq matrix is scaled to improve conditioning.
     /// \a verbose if true, additional information is printed during the solution process.
-    ChModalSolver(std::vector<ChFreqSpan> freq_spans, bool scaleCq, bool verbose)
-        : m_freq_spans(freq_spans), m_clip_position_coords(true), m_scaleCq(scaleCq), m_verbose(verbose){};
+    ChModalAnalysis(std::vector<ChFreqSpan> freq_spans, bool scaleCq, bool verbose)
+        : m_freq_spans(freq_spans), m_clip_position_coords(true), m_scaleCq(scaleCq), m_verbose(verbose) {};
 
-    virtual ~ChModalSolver(){};
+    virtual ~ChModalAnalysis() {};
 
     /// Get the total number of requested modes.
     int GetNumRequestedModes() const;
@@ -92,9 +88,8 @@ class ChApiModal ChModalSolver {
     bool m_verbose = false;  ///< if true, additional information is printed during the solution process
 };
 
-/// @} modal
+/// @} chrono_physics
 
-}  // end namespace modal
 }  // end namespace chrono
 
 #endif

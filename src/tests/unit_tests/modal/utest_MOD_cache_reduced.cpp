@@ -28,8 +28,8 @@
 #include "chrono/serialization/ChArchiveJSON.h"
 
 #include "chrono_modal/ChModalAssembly.h"
-#include "chrono_modal/ChModalSolverUndamped.h"
-#include "chrono_modal/ChUnsymGenEigenvalueSolver.h"
+#include "chrono/physics/ChModalAnalysisUndamped.h"
+#include "chrono/solver/ChUnsymGenEigenvalueSolver.h"
 
 #include "chrono/solver/ChDirectSolverLS.h"
 #ifdef CHRONO_PARDISO_MKL
@@ -272,8 +272,7 @@ ChVector3d RunModel(bool load_from_file) {
 
     if (!load_from_file) {
         auto eigen_solver = chrono_types::make_shared<ChUnsymGenEigenvalueSolverKrylovSchur>();
-        ChModalSolverUndamped<ChUnsymGenEigenvalueSolverKrylovSchur> modal_solver(num_modes, 1e-5, true, false,
-                                                                                  eigen_solver);
+        ChModalAnalysisUndamped<ChUnsymGenEigenvalueSolverKrylovSchur> modal_solver(num_modes, 1e-5, true, false, eigen_solver);
         ChModalDampingRayleigh modal_damping(damping_alpha, damping_beta);
         modal_assembly->DoModalReduction(modal_solver, modal_damping);
         sys.Setup();

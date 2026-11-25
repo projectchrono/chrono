@@ -15,8 +15,8 @@
 #include <numeric>
 #include <iomanip>
 
-#include "chrono_modal/ChModalSolverUndamped.h"
-#include "chrono_modal/ChKrylovSchurEig.h"
+#include "chrono/physics/ChModalAnalysisUndamped.h"
+#include "chrono/solver/ChKrylovSchurEig.h"
 #include "chrono/solver/ChDirectSolverLS.h"
 #include "chrono/solver/ChDirectSolverLScomplex.h"
 #include "chrono/utils/ChConstants.h"
@@ -31,7 +31,6 @@ using namespace Eigen;
 
 namespace chrono {
 
-namespace modal {
 /// Partially build the undamped eigenvalue problem matrices A and B from a given ChAssembly.
 /// WARNING: Cq and Cq' signs are not flipped here: the user is expected to flip it during scaling (if any).
 /// The finale shape should be:
@@ -63,7 +62,5 @@ void BuildUndampedEigenProblemMatrices(ChAssembly& assembly,
     temp_descriptor.PasteConstraintsJacobianMatrixInto(A, n_vars, 0);
     temp_descriptor.PasteConstraintsJacobianMatrixTransposedInto(A, 0, n_vars);
 }
-
-}  // end namespace modal
 
 }  // end namespace chrono

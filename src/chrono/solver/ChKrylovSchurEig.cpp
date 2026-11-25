@@ -14,7 +14,7 @@
 
 #include <cmath>
 
-#include "chrono_modal/ChKrylovSchurEig.h"
+#include "chrono/solver/ChKrylovSchurEig.h"
 #include "chrono/solver/ChDirectSolverLS.h"
 #include "chrono/solver/ChDirectSolverLScomplex.h"
 
@@ -27,8 +27,6 @@
 using namespace Eigen;
 
 namespace chrono {
-
-namespace modal {
 
 // CALLABACK ready-to-use:
 
@@ -393,7 +391,5 @@ ChKrylovSchurEig::ChKrylovSchurEig(
     eig = es.eigenvalues();
     v = Q.leftCols(k + isC) * es.eigenvectors();
 }
-
-}  // end namespace modal
 
 }  // end namespace chrono

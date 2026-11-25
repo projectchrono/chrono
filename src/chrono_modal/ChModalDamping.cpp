@@ -16,7 +16,7 @@
 
 #include "chrono_modal/ChModalDamping.h"
 #include "chrono_modal/ChModalAssembly.h"
-#include "chrono_modal/ChGeneralizedEigenvalueSolver.h"
+#include "chrono/solver/ChGeneralizedEigenvalueSolver.h"
 #include "chrono/physics/ChSystem.h"
 #include "chrono/fea/ChNodeFEAxyz.h"
 #include "chrono/fea/ChNodeFEAxyzrot.h"
@@ -115,7 +115,7 @@ void ChModalDampingFactorAssembly::ComputeR(ChModalAssembly& assembly,
     be all modes n_bou_mod_coords-Cq_reduced.rows(), not only first ones, but Krylov and Lanczos do not allow it..;
     */
 
-    // ChModalSolverUndamped eigsolver(
+    // ChModalAnalysisUndamped eigsolver(
     //     6,      // n of lower modes (***TODO*** make parametric)
     //     0.01,   // lower freq, for shift and invert. (***TODO*** lower value of sigma working in Debug but not in
     //     Release!?) 500,    // upper limit for the number of iterations, if iterative solver 1e-10,  // tolerance for

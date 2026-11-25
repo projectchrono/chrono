@@ -24,8 +24,6 @@
 
 #include "chrono_irrlicht/ChVisualSystemIrrlicht.h"
 
-#include "chrono_modal/ChModalSolver.h"
-
 namespace chrono {
 namespace modal {
 
@@ -142,8 +140,8 @@ class ChModalVisualSystemIrrlicht : public irrlicht::ChVisualSystemIrrlicht {
 
     /// Attach the assembly to be visualized.
     /// This function must be called before starting the simulation loop.
-    /// The eigenvectors and frequencies must be provided, typically through ChModalSolverUndamped or
-    /// ChModalSolverDamped.
+    /// The eigenvectors and frequencies must be provided, typically through ChModalAnalysisUndamped or
+    /// ChModalAnalysisDamped.
     void AttachAssembly(const ChAssembly& assembly,
                         const ChMatrixDynamic<ScalarType>& eigvects,
                         const ChVectorDynamic<double>& freq);

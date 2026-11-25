@@ -18,26 +18,12 @@ message(STATUS "\n==== Chrono Modal module ====\n")
 set(Chrono_MODAL_SOURCES 
     ChModalAssembly.cpp
     ChModalDamping.cpp
-    ChSymGenEigenvalueSolver.cpp
-    ChModalSolverUndamped.cpp
-    ChGeneralizedEigenvalueSolver.cpp
-    ChUnsymGenEigenvalueSolver.cpp
-    ChModalSolver.cpp
-    ChModalSolverDamped.cpp
-    ChKrylovSchurEig.cpp
 )
 
 set(Chrono_MODAL_HEADERS
-    ChApiModal.h 
+    ChApiModal.h
     ChModalAssembly.h
     ChModalDamping.h
-    ChGeneralizedEigenvalueSolver.h
-    ChSymGenEigenvalueSolver.h
-    ChModalSolverUndamped.h
-    ChUnsymGenEigenvalueSolver.h
-    ChModalSolverDamped.h
-    ChModalSolver.h
-    ChKrylovSchurEig.h
 )
 
 if(CH_ENABLE_MODULE_IRRLICHT)
@@ -84,10 +70,6 @@ endif()
 target_compile_definitions(Chrono_modal PRIVATE $<$<COMPILE_LANGUAGE:CXX>:CH_API_COMPILE_MODAL>)
 
 target_link_libraries(Chrono_modal PRIVATE Chrono_core)
-
-# Bundled Spectra headers, used only in the implementation of the symmetric eigensolver (not installed)
-target_include_directories(Chrono_modal ${CH_SYSTEM_INCLUDE_KEYWORD} BEFORE PRIVATE
-                           "${CMAKE_SOURCE_DIR}/src/chrono_thirdparty/spectra")
 
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     #

@@ -23,11 +23,11 @@
 
 #include "chrono/fea/ChMesh.h"
 
-#include "chrono_modal/ChUnsymGenEigenvalueSolver.h"
-#include "chrono_modal/ChSymGenEigenvalueSolver.h"
-#include "chrono_modal/ChGeneralizedEigenvalueSolver.h"
-#include "chrono_modal/ChModalSolverUndamped.h"
-#include "chrono_modal/ChModalSolverDamped.h"
+#include "chrono/solver/ChUnsymGenEigenvalueSolver.h"
+#include "chrono/solver/ChSymGenEigenvalueSolver.h"
+#include "chrono/solver/ChGeneralizedEigenvalueSolver.h"
+#include "chrono/physics/ChModalAnalysisUndamped.h"
+#include "chrono/physics/ChModalAnalysisDamped.h"
 
 #include "chrono/solver/ChDirectSolverLScomplex.h"
 
@@ -38,12 +38,11 @@
 #include "gtest/gtest.h"
 
 using namespace chrono;
-using namespace chrono::modal;
 using namespace chrono::fea;
 
 static const std::string val_dir = "../RESULTS/";
-static const std::string out_dir = val_dir + "modal/";
-static const std::string ref_dir = "testing/modal/eigensolver/";
+static const std::string out_dir = val_dir + "eigensolver/";
+static const std::string ref_dir = "testing/eigensolver/";
 
 static const double tolerance = 1e-3;
 
@@ -578,7 +577,7 @@ TEST(ChUnsymGenEigenvalueSolverKrylovSchur, UnsymKRMCq) {
 //    ChSparseMatrix A, B;
 //    double scaling = eigen_solver.BuildDampedSystem(M, R, K, Cq, A, B, scaleCq);
 //
-//    modal::Solve<>(eigen_solver, A, B, eigvects_CHRONO, eigvals_CHRONO, eig_requests, true, 0);
+//    chrono::Solve<>(eigen_solver, A, B, eigvects_CHRONO, eigvals_CHRONO, eig_requests, true, 0);
 //
 //    ASSERT_EQ(eigvals_CHRONO.size(), eigvals_MATLAB.size()) << "Different number of eigenvalues found.\n"
 //                                                 << "MATLAB:\n"
@@ -607,7 +606,7 @@ TEST(ChUnsymGenEigenvalueSolverKrylovSchur, UnsymKRMCq) {
 //}
 
 template <typename EigsolverType>
-void ExecuteModalSolverUndamped() {
+void ExecuteModalAnalysisUndamped() {
     ChSystemNSC sys;
     sys.SetGravityY();
 
@@ -619,7 +618,7 @@ void ExecuteModalSolverUndamped() {
     auto eigen_solver = chrono_types::make_shared<EigsolverType>();
     int num_modes = 10;
 
-    ChModalSolverUndamped<EigsolverType> modal_solver(num_modes, 1e-5, true, false, eigen_solver);
+    ChModalAnalysisUndamped<EigsolverType> modal_solver(num_modes, 1e-5, true, false, eigen_solver);
     modal_solver.SetClipPositionCoords(false);
     ChMatrixDynamic<typename EigsolverType::ScalarType> eigvects_assembly;
     ChVectorDynamic<typename EigsolverType::ScalarType> eigvals_assembly;
@@ -647,16 +646,16 @@ void ExecuteModalSolverUndamped() {
         << "Residuals (assembly mode): " << res_CHRONO_assembly << " above threshold: " << tolerance << std::endl;
 }
 
-TEST(ChModalSolverUndamped, ChUnsymGenEigenvalueSolverKrylovSchur) {
+TEST(ChModalAnalysisUndamped, ChUnsymGenEigenvalueSolverKrylovSchur) {
     // WARNING: the test is not actually generating unsymmetric matrices!
-    ExecuteModalSolverUndamped<ChUnsymGenEigenvalueSolverKrylovSchur>();
+    ExecuteModalAnalysisUndamped<ChUnsymGenEigenvalueSolverKrylovSchur>();
 }
 
-TEST(ChModalSolverUndamped, ChSymGenEigenvalueSolverLanczos) {
-    ExecuteModalSolverUndamped<ChSymGenEigenvalueSolverLanczos>();
+TEST(ChModalAnalysisUndamped, ChSymGenEigenvalueSolverLanczos) {
+    ExecuteModalAnalysisUndamped<ChSymGenEigenvalueSolverLanczos>();
 }
 
-TEST(ChModalSolverDamped, ChUnsymGenEigenvalueSolverKrylovSchur) {
+TEST(ChModalAnalysisDamped, ChUnsymGenEigenvalueSolverKrylovSchur) {
     ChSystemNSC sys;
     sys.SetGravityY();
 
@@ -668,7 +667,7 @@ TEST(ChModalSolverDamped, ChUnsymGenEigenvalueSolverKrylovSchur) {
     auto eigen_solver = chrono_types::make_shared<ChUnsymGenEigenvalueSolverKrylovSchur>();
     int num_modes = 10;
 
-    ChModalSolverDamped modal_solver(num_modes, 1e-5, true, false, eigen_solver);
+    ChModalAnalysisDamped modal_solver(num_modes, 1e-5, true, false, eigen_solver);
     modal_solver.SetClipPositionCoords(false);
     ChMatrixDynamic<typename ChUnsymGenEigenvalueSolverKrylovSchur::ScalarType> eigvects_assembly;
     ChVectorDynamic<typename ChUnsymGenEigenvalueSolverKrylovSchur::ScalarType> eigvals_assembly;

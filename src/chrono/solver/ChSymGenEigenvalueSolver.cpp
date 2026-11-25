@@ -15,7 +15,7 @@
 #include <numeric>
 #include <iomanip>
 
-#include "chrono_modal/ChSymGenEigenvalueSolver.h"
+#include "chrono/solver/ChSymGenEigenvalueSolver.h"
 #include "chrono/solver/ChDirectSolverLS.h"
 #include "chrono/solver/ChDirectSolverLScomplex.h"
 #include "chrono/utils/ChConstants.h"
@@ -32,8 +32,6 @@ using namespace Spectra;
 using namespace Eigen;
 
 namespace chrono {
-
-namespace modal {
 
 void ChSymGenEigenvalueSolver::GetNaturalFrequencies(const ChVectorDynamic<ScalarType>& eigvals,
                                                      ChVectorDynamic<double>& freq) {
@@ -151,7 +149,5 @@ int ChSymGenEigenvalueSolverLanczos::Solve(const ChSparseMatrix& A,
 }
 
 //-------------------------------------------------------------------------------------------------------------------
-
-}  // end namespace modal
 
 }  // end namespace chrono

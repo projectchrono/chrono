@@ -28,8 +28,8 @@
 
 // #include "chrono_irrlicht/ChModalVisualSystemIrrlicht.h"
 #include "chrono_modal/ChModalVisualSystemIrrlicht.h"
-#include "chrono_modal/ChModalSolverUndamped.h"
-#include "chrono_modal/ChModalSolverDamped.h"
+#include "chrono/physics/ChModalAnalysisUndamped.h"
+#include "chrono/physics/ChModalAnalysisDamped.h"
 
 #include "chrono/solver/ChDirectSolverLScomplex.h"
 #ifdef CHRONO_PARDISO_MKL
@@ -280,7 +280,7 @@ int main(int argc, char* argv[]) {
 #endif
 
     auto eig_solver = chrono_types::make_shared<ChUnsymGenEigenvalueSolverKrylovSchur>(factorization);
-    ChModalSolverDamped modal_solver(num_modes, 1e-5, true, false, eig_solver);
+    ChModalAnalysisDamped modal_solver(num_modes, 1e-5, true, false, eig_solver);
 
     ChMatrixDynamic<std::complex<double>> eigvects;
     ChVectorDynamic<std::complex<double>> eigvals;

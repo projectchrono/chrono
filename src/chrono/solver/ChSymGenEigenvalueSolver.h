@@ -15,8 +15,8 @@
 #ifndef CHSYMGENEIGENVALUESOLVER_H
 #define CHSYMGENEIGENVALUESOLVER_H
 
-#include "chrono_modal/ChApiModal.h"
-#include "chrono_modal/ChGeneralizedEigenvalueSolver.h"
+#include "chrono/core/ChApiCE.h"
+#include "chrono/solver/ChGeneralizedEigenvalueSolver.h"
 #include "chrono/core/ChMatrix.h"
 #include <Eigen/SparseCore>
 
@@ -28,14 +28,12 @@ namespace chrono {
 class ChDirectSolverLScomplex;
 class ChDirectSolverLS;
 
-namespace modal {
-
-/// @addtogroup modal
+/// @addtogroup chrono_solver
 /// @{
 
 /// Base interface class for iterative eigenvalue solvers for generalized problem with real symmetric matrices.
 /// The interfaces assumes shift-and-invert methods.
-class ChApiModal ChSymGenEigenvalueSolver : public ChGeneralizedEigenvalueSolver<double> {
+class ChApi ChSymGenEigenvalueSolver : public ChGeneralizedEigenvalueSolver<double> {
   public:
     ChSymGenEigenvalueSolver() {}
     virtual ~ChSymGenEigenvalueSolver(){};
@@ -67,7 +65,7 @@ class ChApiModal ChSymGenEigenvalueSolver : public ChGeneralizedEigenvalueSolver
 /// - generalized eigenvalue problem
 /// - symmetric real sparse matrices
 /// - shift-and-invert with real shift
-class ChApiModal ChSymGenEigenvalueSolverLanczos : public ChSymGenEigenvalueSolver {
+class ChApi ChSymGenEigenvalueSolverLanczos : public ChSymGenEigenvalueSolver {
   public:
     ChSymGenEigenvalueSolverLanczos() {}
     virtual ~ChSymGenEigenvalueSolverLanczos(){};
@@ -85,9 +83,8 @@ class ChApiModal ChSymGenEigenvalueSolverLanczos : public ChSymGenEigenvalueSolv
                       ScalarType shift) const override;
 };
 
-/// @} modal
+/// @} chrono_solver
 
-}  // end namespace modal
 }  // end namespace chrono
 
 #endif

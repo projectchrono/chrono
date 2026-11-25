@@ -15,7 +15,7 @@
 #include <numeric>
 #include <iomanip>
 
-#include "chrono_modal/ChModalSolverDamped.h"
+#include "chrono/physics/ChModalAnalysisDamped.h"
 #include "chrono/solver/ChDirectSolverLS.h"
 #include "chrono/solver/ChDirectSolverLScomplex.h"
 #include "chrono/utils/ChConstants.h"
@@ -29,8 +29,6 @@
 using namespace Eigen;
 
 namespace chrono {
-
-namespace modal {
 
 /// Partially build the damped eigenvalue problem matrices A and B from a given ChAssembly.
 /// WARNING: Cq and Cq' signs are not flipped here: the user is expected to flip it during scaling (if any)
@@ -76,11 +74,11 @@ void BuildDampedEigenProblemMatrices(ChAssembly& assembly,
     }
 }
 
-int ChModalSolverDamped::Solve(const ChAssembly& assembly,
-                               ChMatrixDynamic<std::complex<double>>& eigvects,
-                               ChVectorDynamic<std::complex<double>>& eigvals,
-                               ChVectorDynamic<double>& freq,
-                               ChVectorDynamic<double>& damp_ratios) const {
+int ChModalAnalysisDamped::Solve(const ChAssembly& assembly,
+                                 ChMatrixDynamic<std::complex<double>>& eigvects,
+                                 ChVectorDynamic<std::complex<double>>& eigvals,
+                                 ChVectorDynamic<double>& freq,
+                                 ChVectorDynamic<double>& damp_ratios) const {
     ChAssembly* assembly_nonconst = const_cast<ChAssembly*>(&assembly);
 
     std::shared_ptr<ChSystemDescriptor> descriptor_bkp;
@@ -156,7 +154,7 @@ int ChModalSolverDamped::Solve(const ChAssembly& assembly,
     m_timer_matrix_assembly.stop();
 
     m_timer_eigen_solver.start();
-    int found_eigs = modal::Solve<>(*m_solver, A, B, eigvects, eigvals, eig_requests, true, m_clip_position_coords ? n_vars : 0);
+    int found_eigs = chrono::Solve<>(*m_solver, A, B, eigvects, eigvals, eig_requests, true, m_clip_position_coords ? n_vars : 0);
 
     // the scaling does not affect the eigenvalues
     // but affects the constraint part of the eigenvectors
@@ -179,14 +177,14 @@ int ChModalSolverDamped::Solve(const ChAssembly& assembly,
     return found_eigs;
 }
 
-int ChModalSolverDamped::Solve(const ChSparseMatrix& K,
-                               const ChSparseMatrix& R,
-                               const ChSparseMatrix& M,
-                               const ChSparseMatrix& Cq,
-                               ChMatrixDynamic<std::complex<double>>& eigvects,
-                               ChVectorDynamic<std::complex<double>>& eigvals,
-                               ChVectorDynamic<double>& freq,
-                               ChVectorDynamic<double>& damp_ratios) const {
+int ChModalAnalysisDamped::Solve(const ChSparseMatrix& K,
+                                 const ChSparseMatrix& R,
+                                 const ChSparseMatrix& M,
+                                 const ChSparseMatrix& Cq,
+                                 ChMatrixDynamic<std::complex<double>>& eigvects,
+                                 ChVectorDynamic<std::complex<double>>& eigvals,
+                                 ChVectorDynamic<double>& freq,
+                                 ChVectorDynamic<double>& damp_ratios) const {
     m_timer_matrix_assembly.start();
 
     // Generate the A and B in state space
@@ -205,7 +203,7 @@ int ChModalSolverDamped::Solve(const ChSparseMatrix& K,
     m_timer_matrix_assembly.stop();
 
     m_timer_eigen_solver.start();
-    int found_eigs = modal::Solve<>(*m_solver, A, B, eigvects, eigvals, eig_requests, true, m_clip_position_coords ? n_vars : 0);
+    int found_eigs = chrono::Solve<>(*m_solver, A, B, eigvects, eigvals, eig_requests, true, m_clip_position_coords ? n_vars : 0);
     m_timer_eigen_solver.stop();
 
     // the scaling does not affect the eigenvalues
@@ -221,7 +219,5 @@ int ChModalSolverDamped::Solve(const ChSparseMatrix& K,
 
     return found_eigs;
 }
-
-}  // end namespace modal
 
 }  // end namespace chrono

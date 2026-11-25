@@ -15,21 +15,20 @@
 #ifndef CHKRYLOVSCHUREIG_H
 #define CHKRYLOVSCHUREIG_H
 
-#include "chrono_modal/ChApiModal.h"
+#include "chrono/core/ChApiCE.h"
 #include "chrono/core/ChMatrix.h"
 #include "chrono/solver/ChDirectSolverLS.h"
 #include "chrono/solver/ChDirectSolverLScomplex.h"
 #include <complex>
 
 namespace chrono {
-namespace modal {
 
-/// @addtogroup modal
+/// @addtogroup chrono_solver
 /// @{
 
 /// Generic A*x callback.
 /// Inherit from this class to define how to compute A*x
-class ChApiModal callback_Ax {
+class ChApi callback_Ax {
   public:
     // Inherit this. It must compute A*x. How A is stored (full, sparse, factorized, etc. ) is up to you.
     virtual void compute(ChVectorDynamic<std::complex<double>>& A_x,  ///< output: result of A*x. Assume already sized.
@@ -47,7 +46,7 @@ class ChApiModal callback_Ax {
 /// so A*x = (As - sigma Bs)/(Bs*x), just like a linear system with coefficient matrix (As - sigma Bs) and known rhs
 /// Bs*x
 ///
-class ChApiModal callback_Ax_sparse_shiftinvert : public callback_Ax {
+class ChApi callback_Ax_sparse_shiftinvert : public callback_Ax {
   public:
     callback_Ax_sparse_shiftinvert(
         const chrono::ChSparseMatrix& As,     ///< unshifted matrix A
@@ -73,7 +72,7 @@ class ChApiModal callback_Ax_sparse_shiftinvert : public callback_Ax {
 /// so A*x = (As - sigma Bs)/(Bs*x), just like a linear system with coefficient matrix (As - sigma Bs) and known rhs
 /// Bs*x
 ///
-class ChApiModal callback_Ax_sparse_complexshiftinvert : public callback_Ax {
+class ChApi callback_Ax_sparse_complexshiftinvert : public callback_Ax {
   public:
     callback_Ax_sparse_complexshiftinvert(
         const chrono::ChSparseMatrix& As,  ///< unshifted matrix A
@@ -97,9 +96,9 @@ class ChApiModal callback_Ax_sparse_complexshiftinvert : public callback_Ax {
 /// Compute (complex) eigenvalues and eigenvectors
 /// using the Krylov-Schur algorithm.
 /// Adapted from Matlab code at https://github.com/dingxiong/KrylovSchur
-/// Use one of the chrono::modal::callback_Ax provided above depending on the type
+/// Use one of the chrono::callback_Ax provided above depending on the type
 /// of problem that you must solve.
-class ChApiModal ChKrylovSchurEig {
+class ChApi ChKrylovSchurEig {
   public:
     // Construct and compute results, returned in v and eig.
     ChKrylovSchurEig(
@@ -120,9 +119,8 @@ class ChApiModal ChKrylovSchurEig {
     );
 };
 
-/// @} modal
+/// @} chrono_solver
 
-}  // end namespace modal
 }  // end namespace chrono
 
 #endif

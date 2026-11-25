@@ -12,12 +12,11 @@
 // Authors: Alessandro Tasora
 // =============================================================================
 
-#include "ChModalSolver.h"
+#include "chrono/physics/ChModalAnalysis.h"
 
 namespace chrono {
-namespace modal {
 
-int chrono::modal::ChModalSolver::GetNumRequestedModes() const {
+int ChModalAnalysis::GetNumRequestedModes() const {
     int num_modes = 0;
     for (const auto& span : m_freq_spans)
         num_modes += span.nmodes;
@@ -25,5 +24,4 @@ int chrono::modal::ChModalSolver::GetNumRequestedModes() const {
     return num_modes;
 }
 
-}  // namespace modal
 }  // namespace chrono

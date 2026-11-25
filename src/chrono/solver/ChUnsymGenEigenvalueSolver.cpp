@@ -14,8 +14,8 @@
 
 #include <iomanip>
 
-#include "chrono_modal/ChUnsymGenEigenvalueSolver.h"
-#include "chrono_modal/ChKrylovSchurEig.h"
+#include "chrono/solver/ChUnsymGenEigenvalueSolver.h"
+#include "chrono/solver/ChKrylovSchurEig.h"
 #include "chrono/solver/ChDirectSolverLS.h"
 #include "chrono/utils/ChConstants.h"
 #include "chrono/core/ChMatrix.h"
@@ -26,8 +26,6 @@
 using namespace Eigen;
 
 namespace chrono {
-
-namespace modal {
 
 void ChUnsymGenEigenvalueSolver::GetNaturalFrequencies(const ChVectorDynamic<ScalarType>& eigvals,
                                                        ChVectorDynamic<double>& natural_freq) {
@@ -54,24 +52,6 @@ void ChUnsymGenEigenvalueSolver::GetDampingRatios(const ChVectorDynamic<ScalarTy
     for (int i = 0; i < eigvals.size(); ++i) {
         damp_ratios(i) = -eigvals(i).real() / std::abs(eigvals(i));
     }
-}
-
-void CountNonZerosForEachRow(const ChSparseMatrix& Q, Eigen::VectorXi& nonZerosPerRow, int offset) {
-    // void CountNonZerosForEachRowTransposed(const Eigen::SparseMatrix<double, Eigen::ColMajor, int>& Q,
-    // Eigen::VectorXi& nonZerosPerRow, int offset) {
-
-    for (auto row_i = 0; row_i < Q.outerSize(); row_i++) {
-        nonZerosPerRow[row_i + offset] +=
-            Q.isCompressed() ? Q.outerIndexPtr()[row_i + 1] - Q.outerIndexPtr()[row_i] : Q.innerNonZeroPtr()[row_i];
-    }
-}
-
-void CountNonZerosForEachRowTransposed(const ChSparseMatrix& Q_transp, Eigen::VectorXi& nonZerosPerRow, int offset) {
-    // void CountNonZerosForEachRow(const Eigen::SparseMatrix<double, Eigen::ColMajor, int>& Q,
-    // Eigen::VectorXi& nonZerosPerRow, int offset) {
-    for (auto k = 0; k < Q_transp.outerSize(); ++k)
-        for (ChSparseMatrix::InnerIterator it(Q_transp, k); it; ++it)
-            nonZerosPerRow[it.col() + offset]++;
 }
 
 ChUnsymGenEigenvalueSolverKrylovSchur::ChUnsymGenEigenvalueSolverKrylovSchur(
@@ -171,7 +151,5 @@ int ChUnsymGenEigenvalueSolverKrylovSchur::Solve(const ChSparseMatrix& A,  ///< 
 
     return nconv;
 }
-
-}  // end namespace modal
 
 }  // end namespace chrono

@@ -15,9 +15,9 @@
 #ifndef CHUNSYMGENEIGENVALUESOLVER_H
 #define CHUNSYMGENEIGENVALUESOLVER_H
 
-#include "chrono_modal/ChApiModal.h"
+#include "chrono/core/ChApiCE.h"
 #include "chrono/solver/ChDirectSolverLScomplex.h"
-#include "chrono_modal/ChGeneralizedEigenvalueSolver.h"
+#include "chrono/solver/ChGeneralizedEigenvalueSolver.h"
 #include "chrono/core/ChMatrix.h"
 #include "chrono/core/ChTimer.h"
 #include "chrono/physics/ChAssembly.h"
@@ -30,14 +30,12 @@ namespace chrono {
 class ChDirectSolverLScomplex;
 class ChDirectSolverLS;
 
-namespace modal {
-
-/// @addtogroup modal
+/// @addtogroup chrono_solver
 /// @{
 
 /// Base interface class for iterative eigenvalue solvers for generalized problem with real generic matrices.
 /// Assumes shift-and-invert methods.
-class ChApiModal ChUnsymGenEigenvalueSolver : public ChGeneralizedEigenvalueSolver<std::complex<double>> {
+class ChApi ChUnsymGenEigenvalueSolver : public ChGeneralizedEigenvalueSolver<std::complex<double>> {
   public:
     ChUnsymGenEigenvalueSolver() {}
     virtual ~ChUnsymGenEigenvalueSolver(){};
@@ -71,7 +69,7 @@ class ChApiModal ChUnsymGenEigenvalueSolver : public ChGeneralizedEigenvalueSolv
 /// - generalized eigenvalue problem
 /// - generic (i.e. also unsymmetric) sparse matrices
 /// - shift-and-invert with complex shift
-class ChApiModal ChUnsymGenEigenvalueSolverKrylovSchur : public ChUnsymGenEigenvalueSolver {
+class ChApi ChUnsymGenEigenvalueSolverKrylovSchur : public ChUnsymGenEigenvalueSolver {
   public:
     /// Default: uses Eigen::SparseLU as factorization for the shift&invert,
     /// otherwise pass a custom complex sparse solver for faster factorization (ex. ChSolverComplexPardisoMKL)
@@ -96,9 +94,8 @@ class ChApiModal ChUnsymGenEigenvalueSolverKrylovSchur : public ChUnsymGenEigenv
     std::shared_ptr<ChDirectSolverLScomplex> m_linear_solver;
 };
 
-/// @} modal
+/// @} chrono_solver
 
-}  // end namespace modal
 }  // end namespace chrono
 
 #endif

@@ -3,7 +3,7 @@ Chrono::Modal Reference Manual {#manual_modal}
 
 In order to enable this module the user should go through the installation process: [Install and build Chrono::Modal](@ref module_modal_installation)
 
-The **modal module** provides two main functionalities: the *modal analysis* and the *modal reduction*.
+The **modal module** provides the *modal reduction*. It builds on the *modal analysis* of the core Chrono module, described first.
 
 
 ## Modal Analysis
@@ -19,10 +19,10 @@ Two main sets of classes are available to solve the eigenvalue problems:
   - can handle sparse matrices
   - get the lowest eigenvalues (according to the shift)
   Two main kind of solvers are available depending on the matrix type:
-  - @ref chrono::modal::ChSymGenEigenvalueSolver "ChSymGenEigenvalueSolver" for symmetric matrices
-  - @ref chrono::modal::ChUnsymGenEigenvalueSolver "ChUnsymGenEigenvalueSolver" for general matrices
-+ *modal solvers*, meant to deal with Chrono @ref chrono::ChSystem "ChSystem"s or @ref chrono::ChAssembly "ChAssembly"s; they act as interface classes by running an *eigen solver* on a given @ref chrono::ChAssembly "ChAssembly". They can include the damping. *They are the preferred choice for the average user*.
-  Modal solvers are split between:
+  - @ref chrono::ChSymGenEigenvalueSolver "ChSymGenEigenvalueSolver" for symmetric matrices
+  - @ref chrono::ChUnsymGenEigenvalueSolver "ChUnsymGenEigenvalueSolver" for general matrices
++ *modal analysis classes*, meant to deal with Chrono @ref chrono::ChSystem "ChSystem"s or @ref chrono::ChAssembly "ChAssembly"s; they act as interface classes by running an *eigen solver* on a given @ref chrono::ChAssembly "ChAssembly". They can include the damping. *They are the preferred choice for the average user*.
+  Modal analysis classes are split between:
   - *undamped*: if the Chrono system generates symmetric matrices then the undamped problem might be symmetric; depending on the case either a symmetric or an unsymmetric eigenvalue solver is required
   - *damped*: the damping matrix is included; the eigenvalue problem is always unsymmetric, thus requiring an appropriate unsymmetric eigenvalue solver
 
@@ -35,13 +35,13 @@ To run a modal analysis few steps are required:
   ~~~{.cpp}
   auto eig_solver = chrono_types::make_shared<ChUnsymGenEigenvalueSolverKrylovSchur>();
   ~~~
-  It must be compatible with the coming modal solver
-- create a compatible modal solver
+  It must be compatible with the modal analysis that follows
+- create a compatible modal analysis
   ~~~{.cpp}
-  ChModalSolverDamped modal_solver(num_modes, tolerance, true, false, eig_solver);
+  ChModalAnalysisDamped modal_solver(num_modes, tolerance, true, false, eig_solver);
   ~~~
 - instantiate matrix and vectors required to store eigenvalues and eigenvectors
-- call the solve for the modal solver
+- call Solve on the modal analysis
   ~~~{.cpp}
   modal_solver.Solve(sys.GetAssembly(), eigvects, eigvals, freq, damping_ratios);
   ~~~

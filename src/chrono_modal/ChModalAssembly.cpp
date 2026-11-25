@@ -15,7 +15,7 @@
 #include <cmath>
 
 #include "chrono_modal/ChModalAssembly.h"
-#include "chrono_modal/ChGeneralizedEigenvalueSolver.h"
+#include "chrono/solver/ChGeneralizedEigenvalueSolver.h"
 #include "chrono/physics/ChSystem.h"
 #include "chrono/core/ChSparsityPatternLearner.h"
 #include "chrono/fea/ChNodeFEAxyz.h"

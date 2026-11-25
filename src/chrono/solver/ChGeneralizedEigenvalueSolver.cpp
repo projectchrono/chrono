@@ -12,8 +12,7 @@
 // Authors: Alessandro Tasora
 // =============================================================================
 
-#include "chrono_modal/ChGeneralizedEigenvalueSolver.h"
-
+#include "chrono/solver/ChGeneralizedEigenvalueSolver.h"
 
 namespace chrono {
 Eigen::Map<Eigen::SparseMatrix<double, Eigen::ColMajor, int>> getColMajorSparseMatrix(const ChSparseMatrix& mat) {

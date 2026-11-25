@@ -3,14 +3,14 @@ Install the MODAL module {#module_modal_installation}
 
 [TOC]
 
-Chrono::Modal enables **modal analysis** and **modal reduction** on large Chrono systems thanks to iterative shift-and-invert eigenvalue solvers leveraging sparse matrices.
+Chrono::Modal enables **modal reduction** of large Chrono systems. It builds on the modal analysis classes and the iterative shift-and-invert eigenvalue solvers of the core Chrono module.
 
 An extended description of the module can be found in the [Chrono::Modal](@ref manual_modal) user manual.
 
 
 ## Requirements
 
-Chrono::Modal has no dependencies beyond those of the core Chrono module. Its symmetric eigenvalue solver uses the header-only [Spectra](https://spectralib.org/) library, a copy of which is included in the Chrono sources (`src/chrono_thirdparty/spectra`).
+Chrono::Modal has no dependencies beyond those of the core Chrono module.
 
 
 ## Building instructions
