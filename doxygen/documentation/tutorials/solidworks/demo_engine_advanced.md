@@ -46,7 +46,7 @@ for my_item in exported_items:
 ~~~
 
 <div class = "ce-info">
-This tutorial is meant for PyChrono, using the Python language, but all the tricks that are described here can be implemented also in C++. The main difference is that, in C++, you cannot load the exported .py file directly: you need to link the [PYTHON module](@ref module_python_installation) and use the following C++ code, for the same effect of the Python code above:
+This tutorial is meant for PyChrono, using the Python language, but all the tricks that are described here can be implemented also in C++. The main difference is that, in C++, you cannot load the exported .py file directly: you need to use the Python parser of the [Chrono::Parsers module](@ref module_parsers_installation) with the following C++ code, for the same effect of the Python code above:
 ~~~{.c}
 ChPythonEngine my_python;
 my_python.ImportSolidWorksSystem("engine4c", mphysicalSystem);

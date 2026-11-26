@@ -9,25 +9,24 @@ This is an optional module that adds Python support in Chrono.
 
 The **PYTHON module** allows users to use Chrono modeling, simulation, and visualization capabilities using [Python](http://www.python.org).
 
-This module consists of *two* build targets:
+This module builds the Python modules for [PyChrono](@ref pychrono_introduction).
+Python wrappers are generated for the following Chrono modules (if they are enabled during CMake configuration):
 
-- The Python modules for [PyChrono](@ref pychrono_introduction). <br>
-  Python wrappers are generated for the following Chrono modules (if they are enabled during CMake configuration):
-    - *pychrono*, which wraps most Chrono classes, equivalent to the chrono namespace
-    - *pychrono.fea*, which wraps FEA classes, equivalent to the chrono::fea namespace.
-    - *pychrono.fsi*, which wraps FSI classes, equivalent to the chrono::fsi namespace (not available on the Mac Apple Silicon).
-    - *pychrono.vehicle*, which wraps the Chrono::Vehicle classes and ground vehicle models in the chrono::vehicle namespace.
-    - *pychrono.robot*, which wraps the various models in the Chrono robotics models library.
-    - *pychrono.ros*, which wraps the Chrono::ROS classes.
-    - *pychrono.sensor*, which wraps the Chrono::Sensor classes (not available on the Mac Apple Silicon).
-    - *pychrono.postprocess*, which wraps the Chrono::Postprocess module.
-    - *pychrono.irrlicht*, which wraps the Chrono::Irrlicht module for run-time visualization.
-    - *pychrono.vsg3d*, which wraps the Chrono::VSG module for run-time visualization, equivalent to the chrono::vsg3d namespace (not available in conda version yet).
-    - *pychrono.pardisomkl*, which wraps the Chrono::PardisoMKL module (not available on the Mac Apple Silicon).
-    - *pychrono.cascade*, which wraps the Chrono::Cascade module.
-<br><br>
-- A *PYPARSER module*, which is a C++ module for parsing / executing / interpreting 
-  Python instructions from C++ programs.
+- *pychrono*, which wraps most Chrono classes, equivalent to the chrono namespace
+- *pychrono.fea*, which wraps FEA classes, equivalent to the chrono::fea namespace.
+- *pychrono.fsi*, which wraps FSI classes, equivalent to the chrono::fsi namespace (not available on the Mac Apple Silicon).
+- *pychrono.vehicle*, which wraps the Chrono::Vehicle classes and ground vehicle models in the chrono::vehicle namespace.
+- *pychrono.robot*, which wraps the various models in the Chrono robotics models library.
+- *pychrono.ros*, which wraps the Chrono::ROS classes.
+- *pychrono.sensor*, which wraps the Chrono::Sensor classes (not available on the Mac Apple Silicon).
+- *pychrono.postprocess*, which wraps the Chrono::Postprocess module.
+- *pychrono.irrlicht*, which wraps the Chrono::Irrlicht module for run-time visualization.
+- *pychrono.vsg3d*, which wraps the Chrono::VSG module for run-time visualization, equivalent to the chrono::vsg3d namespace (not available in conda version yet).
+- *pychrono.pardisomkl*, which wraps the Chrono::PardisoMKL module (not available on the Mac Apple Silicon).
+- *pychrono.cascade*, which wraps the Chrono::Cascade module.
+
+The Python parser, which runs Python code from C++ programs, is part of the [Chrono::Parsers module](@ref module_parsers_installation).
+Its use is shown in the [Python parser tutorials](@ref tutorial_table_of_content_chrono_python).
 
 <div class="ce-info">
 **NOTE**: If you are only interested in using PyChrono, an alternative to building the Chrono Python module is to install the precompiled [PyChrono conda package](@ref pychrono_installation).
@@ -112,15 +111,10 @@ six        1.16.0</tt><br>
 You can install the missing modules with:<br>
 <tt>pip3 install numpy six</tt><br>
 
-For more details on how to use the resulting modules, look here:
+For more details on how to use [PyChrono](@ref pychrono_introduction), look here:
 
-- C++ functions (as Python parser)
-    - Look at the [API section](group__python__module.html) of this module for documentation about C++ functions.
-    - Look at the C++ source of [demos](@ref tutorial_root) to learn how to use the C++ functions of this module.
-
-- Python functions (as [PyChrono](@ref pychrono_introduction) )
-    - Look at the [reference](@ref pychrono_reference) of PyChrono, about using Chrono from the Python side.
-    - Look at the Python source of [demos](@ref tutorial_table_of_content_pychrono).
+- Look at the [reference](@ref pychrono_reference) of PyChrono, about using Chrono from the Python side.
+- Look at the Python source of [demos](@ref tutorial_table_of_content_pychrono).
 
 ## Notes
 
