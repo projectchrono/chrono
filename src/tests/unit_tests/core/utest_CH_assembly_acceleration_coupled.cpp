@@ -41,7 +41,7 @@
 //                           with M = diag(m_c r^2, m_s), F = (-m_c g r cos th, 0),
 //                           J = (2 r x sin th, 2 x - 2 r cos th) and
 //                           gamma = -(2 xd^2 + 4 r xd thd sin th + 2 r x thd^2 cos th).
-//                           Probed through dead centre (th = 0, pi), where the slider
+//                           Probed through dead center (th = 0, pi), where the slider
 //                           stops contributing to the effective inertia.
 //
 // The exact generalized accelerations are mapped to body accelerations and compared
@@ -54,10 +54,10 @@
 // printed for the record, with the exit flag returned by DoAssembly and the iteration
 // count and error of the iterative solver's last solve. PSOR is also run with ten
 // times its default iteration limit. In the near-degenerate configurations (the light
-// cart at th = 0, and the heavy slider at either dead centre) default PSOR leaves
+// cart at th = 0, and the heavy slider at either dead center) default PSOR leaves
 // acceleration errors of several m/s^2, and DoAssembly must report them as
 // ACCELERATION_INACCURATE. With equal crank and slider masses PSOR stays accurate even
-// at dead centre, so those cases carry no expectation on PSOR. One smaller PSOR error (the heavy
+// at dead center, so those cases carry no expectation on PSOR. One smaller PSOR error (the heavy
 // slider at th = 0.3) falls below the default tolerance of the check; a separate test asserts
 // that the check catches it at a tolerance of 1e-3. Every run prints the check's own estimate.
 //
@@ -141,7 +141,7 @@ struct Mechanism {
         return b;
     }
 
-    // Massless rod between two body centres (a null body means the ground origin).
+    // Massless rod between two body centers (a null body means the ground origin).
     void AddRod(std::shared_ptr<ChBody> a, std::shared_ptr<ChBody> b) {
         auto link = chrono_types::make_shared<ChLinkDistance>();
         ChVector3d pa = a ? a->GetPos() : ChVector3d(0, 0, 0);
@@ -356,11 +356,11 @@ TEST(AssemblyAnalysisCoupled, cart_pole) {
     }
 }
 
-TEST(AssemblyAnalysisCoupled, slider_crank_through_dead_centre) {
+TEST(AssemblyAnalysisCoupled, slider_crank_through_dead_center) {
     for (double ratio : {3.0, 1.5}) {
         for (double mass_ratio : {1.0, 1e2}) {
             for (double th : {0.0, 0.3, 1.0, PI}) {
-                // A heavy slider at either dead centre leaves PSOR far from the solution.
+                // A heavy slider at either dead center leaves PSOR far from the solution.
                 Check(SliderCrank{ratio, mass_ratio, th, 4.0},
                       "slider-crank l/r=" + std::to_string(ratio) + " ms/mc=" + std::to_string(mass_ratio) + " th=" + std::to_string(th),
                       mass_ratio == 1e2 && (th == 0.0 || th == PI));

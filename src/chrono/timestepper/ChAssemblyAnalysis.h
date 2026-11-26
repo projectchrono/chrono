@@ -59,10 +59,10 @@ enum class ExitFlag {
 /// are formed from a velocity increment over the step dt passed to AssemblyAnalysis() (1e-6 when called
 /// through ChSystem::DoAssembly()), so the residual of an iterative solver is amplified by 1/dt in them.
 /// When they matter, use a direct solver (SPARSE_LU, SPARSE_QR), MINRES or GMRES, or, if unilateral
-/// constraints require a VI solver, BARZILAIBORWEIN. The default PSOR solver can leave acceleration errors of
-/// several m/s^2 near singular configurations (e.g., a slider-crank at a dead centre), APGD and PJACOBI even
-/// in regular ones. ChSystem::DoAssembly() checks the residual of the acceleration-level solve and returns
-/// ExitFlag::ACCELERATION_INACCURATE if it is too large. This dt is distinct from the fixed
+/// constraints require a VI solver, BARZILAIBORWEIN. The default PSOR solver can leave large acceleration errors
+/// near singular configurations (several m/s^2 for a slider-crank modeled in SI units, at a dead center), APGD
+/// and PJACOBI even in regular ones. ChSystem::DoAssembly() checks the residual of the acceleration-level solve and
+/// returns ExitFlag::ACCELERATION_INACCURATE if it is too large. This dt is distinct from the fixed
 /// 1e-6 differencing step of the quadratic-velocity term.
 /// When the acceleration level is requested without the velocity level, the velocities are kept: accelerations and
 /// reactions are computed at the current state (after the position-level assembly, if requested) from the
@@ -73,8 +73,8 @@ enum class ExitFlag {
 /// NSC contacts are not supported. The active set and the friction are decided at velocity level, where the
 /// -C/dt stabilization with the tiny step dt admits an approach velocity of gap/dt, and the contact rows also
 /// enter the position-level iterations. As a result, contacts present at the time of the analysis corrupt all
-/// assembly levels (e.g., a resting body gets spurious position and velocity corrections and accelerations of
-/// order 1e3 m/s^2). ChSystem::DoAssembly() therefore does not perform the analysis on an NSC system with
+/// assembly levels (e.g., a resting body gets spurious position and velocity corrections and accelerations orders
+/// of magnitude larger than gravity). ChSystem::DoAssembly() therefore does not perform the analysis on an NSC system with
 /// contacts and returns ExitFlag::UNSUPPORTED_CONTACTS instead. Use an SMC system or a short settling run with
 /// ChSystem::DoStepDynamics() to obtain consistent accelerations and reactions in the presence of contacts.
 class ChApi ChAssemblyAnalysis {
