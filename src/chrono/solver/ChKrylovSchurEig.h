@@ -1,7 +1,7 @@
 // =============================================================================
 // PROJECT CHRONO - http://projectchrono.org
 //
-// Copyright (c) 2014 projectchrono.org
+// Copyright (c) 2022 projectchrono.org
 // All rights reserved.
 //
 // Use of this source code is governed by a BSD-style license that can be found
@@ -9,87 +9,95 @@
 // http://projectchrono.org/license-chrono.txt.
 //
 // =============================================================================
+// Based on the Matlab code at https://github.com/dingxiong/KrylovSchur
+// =============================================================================
 // Authors: Alessandro Tasora
 // =============================================================================
 
-#ifndef CHKRYLOVSCHUREIG_H
-#define CHKRYLOVSCHUREIG_H
+#ifndef CH_KRYLOV_SCHUR_EIG_H
+#define CH_KRYLOV_SCHUR_EIG_H
+
+#include <complex>
+#include <memory>
 
 #include "chrono/core/ChApiCE.h"
 #include "chrono/core/ChMatrix.h"
 #include "chrono/solver/ChDirectSolverLScomplex.h"
-#include <complex>
 
 namespace chrono {
 
 /// @addtogroup chrono_solver
 /// @{
 
-/// Generic A*x callback.
-/// Inherit from this class to define how to compute A*x
-class ChApi callback_Ax {
-  public:
-    // Inherit this. It must compute A*x. How A is stored (full, sparse, factorized, etc. ) is up to you.
-    virtual void compute(ChVectorDynamic<std::complex<double>>& A_x,  ///< output: result of A*x. Assume already sized.
-                         const ChVectorDynamic<std::complex<double>>& x  ///< input:  x in A*x
-    ){};
-
-    virtual ~callback_Ax(){};
-};
-
-//
-// Ready-to-use callbacks for the most relevant cases: sparse matrices, generalized, shift and invert:
-//
-
-/// The callback to be used for "A*x"  where for shift&invert is: A = (As - sigma Bs)/Bs , with COMPLEX sigma shift,
-/// so A*x = (As - sigma Bs)/(Bs*x), just like a linear system with coefficient matrix (As - sigma Bs) and known rhs
-/// Bs*x
-///
-class ChApi callback_Ax_sparse_complexshiftinvert : public callback_Ax {
-  public:
-    callback_Ax_sparse_complexshiftinvert(
-        const chrono::ChSparseMatrix& As,  ///< unshifted matrix A
-        const chrono::ChSparseMatrix& Bs,  ///< unshifted matrix B
-        std::complex<double> shift,        ///< shift (sigma in the equation)
-        std::shared_ptr<ChDirectSolverLScomplex>
-            linear_solver  ///< optional direct solver/factorization. Default is ChSolverSparseComplexQR
-    );
-
-    ~callback_Ax_sparse_complexshiftinvert(){};
-
-    void compute(chrono::ChVectorDynamic<std::complex<double>>& A_x,     ///< output: result of A*x
-                 const chrono::ChVectorDynamic<std::complex<double>>& x  ///< input:  x in A*x
-                 ) override;
-
-    std::shared_ptr<ChDirectSolverLScomplex> m_linear_solver;
-    Eigen::SparseMatrix<std::complex<double>, Eigen::ColMajor> Bd;
-    std::complex<double> m_sigma;
-};
-
-/// Compute (complex) eigenvalues and eigenvectors
-/// using the Krylov-Schur algorithm.
-/// Adapted from Matlab code at https://github.com/dingxiong/KrylovSchur
-/// Use one of the chrono::callback_Ax provided above depending on the type
-/// of problem that you must solve.
+/// Krylov-Schur method for the eigenvalues of largest magnitude of a linear operator.
+/// The operator A is given only through the products A*x (see Operator). The method finds the eigenvalues of A with
+/// the largest magnitude, and their eigenvectors, in complex arithmetic. Applied to the shift-and-invert operator of a
+/// generalized eigenvalue problem (see ShiftInvertOperator), it finds the eigenvalues of that problem closest to the
+/// shift. Adapted from the Matlab code at https://github.com/dingxiong/KrylovSchur.
 class ChApi ChKrylovSchurEig {
   public:
-    // Construct and compute results, returned in v and eig.
-    ChKrylovSchurEig(
-        ChMatrixDynamic<std::complex<double>>& v,  ///< output matrix with eigenvectors as columns, will be resized
-        ChVectorDynamic<std::complex<double>>&
-            eig,     ///< output vector with eigenvalues (real part not zero if some damping), will be resized
-        bool& isC,   ///< 0 = k-th eigenvalue is real, 1= k-th and k-th+1 are complex conjugate pairs
-        bool& flag,  ///< 0 = has converged, 1 = hasn't converged
-        int& nc,     ///< number of converged eigenvalues
-        int& ni,     ///< number of used iterations
-        callback_Ax* Ax_function,  ///< compute the A*x operation, assuming standard eigenvalue problem A*v=lambda*v.
-        ChVectorDynamic<std::complex<double>>& v1,  ///< initial approx of eigenvector, or random
-        const int n,                                ///< size of A
-        const int k,                                ///< number of needed eigenvalues
-        const int m,                                ///< Krylov restart threshold (largest dimension of krylov subspace)
-        const int maxIt,                            ///< max iteration number
-        const double tol                            ///< tolerance
+    /// Interface for the linear operator whose eigenvalues are computed.
+    /// A derived class implements the product y = A*x; how A is stored (dense, sparse, factorized) is up to it.
+    class ChApi Operator {
+      public:
+        virtual ~Operator() {}
+
+        /// Compute the product y = A*x.
+        /// The vector y has the size of x when the function is called.
+        virtual void Apply(const ChVectorDynamic<std::complex<double>>& x, ChVectorDynamic<std::complex<double>>& y) = 0;
+    };
+
+    /// Shift-and-invert operator of a generalized eigenvalue problem with sparse matrices and a complex shift.
+    /// For the problem As*v = lambda*Bs*v and the shift sigma, the operator is A = (As - sigma*Bs)^-1 * Bs, whose
+    /// eigenvalues are 1/(lambda - sigma). Each product A*x solves a linear system with the matrix As - sigma*Bs, which
+    /// the constructor factorizes once.
+    class ChApi ShiftInvertOperator : public Operator {
+      public:
+        /// Construct the operator and factorize As - sigma*Bs with the given direct solver.
+        ShiftInvertOperator(const ChSparseMatrix& As,                               ///< matrix As
+                            const ChSparseMatrix& Bs,                               ///< matrix Bs
+                            std::complex<double> sigma,                             ///< shift
+                            std::shared_ptr<ChDirectSolverLScomplex> linear_solver  ///< direct solver for As - sigma*Bs
+        );
+
+        /// Compute the product y = A*x.
+        virtual void Apply(const ChVectorDynamic<std::complex<double>>& x, ChVectorDynamic<std::complex<double>>& y) override;
+
+      private:
+        Eigen::SparseMatrix<std::complex<double>, Eigen::ColMajor> m_B;  ///< matrix Bs, in complex form
+        std::shared_ptr<ChDirectSolverLScomplex> m_linear_solver;        ///< factorization of As - sigma*Bs
+    };
+
+    ChKrylovSchurEig();
+
+    /// Set the maximum number of iterations (restarts) of the method (default: 500).
+    void SetMaxIterations(int max_iterations) { m_max_iterations = max_iterations; }
+
+    /// Set the convergence tolerance, relative to the magnitude of each eigenvalue (default: 1e-6).
+    void SetTolerance(double tolerance) { m_tolerance = tolerance; }
+
+    /// Compute the eigenvalues of largest magnitude of the operator, and their eigenvectors.
+    /// The size of the problem is the size of v0. Returns true if all requested eigenvalues converged;
+    /// GetNumConverged() returns the number of converged eigenvalues.
+    bool Solve(Operator& op,                                     ///< operator A
+               const ChVectorDynamic<std::complex<double>>& v0,  ///< start vector of the Krylov subspace (e.g., random)
+               int num_eigs,                                     ///< number of requested eigenvalues
+               int subspace_size,                                ///< largest dimension of the Krylov subspace
+               ChMatrixDynamic<std::complex<double>>& eigvects,  ///< eigenvectors, as columns (resized)
+               ChVectorDynamic<std::complex<double>>& eigvals    ///< eigenvalues (resized)
     );
+
+    /// Get the number of converged eigenvalues in the last call to Solve().
+    int GetNumConverged() const { return m_num_converged; }
+
+    /// Get the number of iterations (restarts) used in the last call to Solve().
+    int GetNumIterations() const { return m_num_iterations; }
+
+  private:
+    int m_max_iterations;  ///< maximum number of iterations
+    double m_tolerance;    ///< convergence tolerance
+    int m_num_converged;   ///< number of converged eigenvalues in the last call to Solve()
+    int m_num_iterations;  ///< number of iterations in the last call to Solve()
 };
 
 /// @} chrono_solver

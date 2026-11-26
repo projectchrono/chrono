@@ -191,7 +191,12 @@ The table is sorted by old class name, then by old function name. All eigenvalue
 | -                                   | getColMajorSparseMatrix           | remove                                                                                  |
 | -                                   | PlaceMatrix                       | remove (protected member of ChGeneralizedEigenvalueSolver)                              |
 | -                                   | Solve                             | rename: SolveEigenProblem                                                               |
+| callback_Ax                         |                                   | rename: ChKrylovSchurEig::Operator                                                      |
+|                                     | compute                           | rename: Apply (input x first, output y second)                                          |
+| callback_Ax_sparse_complexshiftinvert |                                 | rename: ChKrylovSchurEig::ShiftInvertOperator                                           |
+|                                     | compute                           | rename: Apply                                                                           |
 | callback_Ax_sparse_shiftinvert      |                                   | remove                                                                                  |
+| ChKrylovSchurEig                    | ChKrylovSchurEig                  | replace with: Solve (see Notes)                                                         |
 | ChModalAssembly                     |                                   | rename: ChCmsAssembly                                                                   |
 |                                     | operator=                         | remove (copy assignment is not supported)                                               |
 | ChModalDamping                      |                                   | rename: ChCmsDamping                                                                    |
@@ -221,6 +226,8 @@ The table is sorted by old class name, then by old function name. All eigenvalue
 + Spectra 1.2.0 is bundled in `src/chrono_thirdparty/spectra` and used privately by the core module. The `spectra_INCLUDE_DIR` CMake variable, `FindSpectra.cmake` and the Spectra build scripts were removed, and `find_package(Chrono COMPONENTS Modal)` no longer looks for Spectra. Chrono::Modal has no dependencies beyond the core module.
 
 + Mode shapes are displayed by the new VSG plugin `ChModalVisualizationVSG` (`chrono_vsg/plugins/ChModalVisualizationVSG.h`, in the Chrono_vsg library) or by the header-only `ChModalVisualSystemIrrlicht` (now in Chrono::Irrlicht). Neither needs Chrono::Modal, and neither does `demo_FEA_modal_analysis`, which shows the modes of five assemblies side by side.
+
++ The constructor of `ChKrylovSchurEig` no longer runs the computation. Construct the solver, set the iteration limit and tolerance with `SetMaxIterations()` and `SetTolerance()`, and call `Solve(op, v0, num_eigs, subspace_size, eigvects, eigvals)`, which returns true if all requested eigenvalues converged; `GetNumConverged()` and `GetNumIterations()` give the rest. The operator is a `ChKrylovSchurEig::Operator`, such as a `ChKrylovSchurEig::ShiftInvertOperator`.
 
 + The modal analysis classes no longer call `Setup()` on the analyzed assembly. The variable and constraint offsets that the analysis changes are recomputed by the system at its next solve.
 

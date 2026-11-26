@@ -77,31 +77,19 @@ int ChUnsymGenEigenvalueSolverKrylovSchur::Solve(const ChSparseMatrix& A,  ///< 
     v1.setRandom(A.cols());  // note: to make deterministic may be preceded by something like  std::srand((unsigned
                              // int)1234567);
 
-    // Setup the callback for matrix * vector
-
-    callback_Ax_sparse_complexshiftinvert Ax_function3(A, B, sigma, m_linear_solver);
+    // Shift-and-invert operator of the generalized eigenvalue problem
+    ChKrylovSchurEig::ShiftInvertOperator op(A, B, sigma, m_linear_solver);
 
     m_timer_eigen_setup.stop();
 
     m_timer_eigen_solver.start();
 
-    bool isC, flag;
-    int nconv, niter;
-    ChKrylovSchurEig eigen_solver(
-        eigvects,        ///< output matrix with eigenvectors as columns, will be resized
-        eigvals,         ///< output vector with eigenvalues (real part not zero if some damping), will be resized
-        isC,             ///< 0 = k-th eigenvalue is real, 1= k-th and k-th+1 are complex conjugate pairs
-        flag,            ///< 0 = has converged, 1 = hasn't converged
-        nconv,           ///< number of converged eigenvalues
-        niter,           ///< number of used iterations
-        &Ax_function3,   ///< callback for A*v
-        v1,              ///< initial approx of eigenvector, or random
-        A.rows(),        ///< size of A
-        num_modes,       ///< number of needed eigenvalues
-        m,               ///< Krylov restart threshold (largest dimension of krylov subspace)
-        max_iterations,  ///< max iteration number
-        tolerance        ///< tolerance
-    );
+    ChKrylovSchurEig eigen_solver;
+    eigen_solver.SetMaxIterations(max_iterations);
+    eigen_solver.SetTolerance(tolerance);
+    bool converged = eigen_solver.Solve(op, v1, num_modes, m, eigvects, eigvals);
+    int nconv = eigen_solver.GetNumConverged();
+    int niter = eigen_solver.GetNumIterations();
 
     m_timer_eigen_solver.stop();
 
@@ -126,7 +114,7 @@ int ChUnsymGenEigenvalueSolverKrylovSchur::Solve(const ChSparseMatrix& A,  ///< 
     m_timer_solution_postprocessing.stop();
 
     if (verbose) {
-        if (flag == 1) {
+        if (!converged) {
             std::cout << "KrylovSchurEig FAILED." << std::endl;
             std::cout << " shift   = (" << sigma.real() << "," << sigma.imag() << ")" << std::endl;
             std::cout << " nconv = " << nconv << std::endl;
@@ -140,8 +128,8 @@ int ChUnsymGenEigenvalueSolverKrylovSchur::Solve(const ChSparseMatrix& A,  ///< 
 
         ChVectorDynamic<ScalarType> resCallback(A.rows());
         for (int i = 0; i < nconv; i++) {
-            ChVectorDynamic<ScalarType> temp;
-            Ax_function3.compute(temp, eigvects.col(i));
+            ChVectorDynamic<ScalarType> temp(A.rows());
+            op.Apply(eigvects.col(i), temp);
             resCallback = temp - eigvects.col(i) / (eigvals(i) - sigma);
             std::cout << "   Eig " << i << "= " << eigvals(i).real() << ", " << eigvals(i).imag() << "i "
                       << "   freq= " << GetNaturalFrequency(eigvals(i)) << " Hz"
