@@ -26,12 +26,6 @@ set(Chrono_MODAL_HEADERS
     ChCmsDamping.h
 )
 
-if(CH_ENABLE_MODULE_IRRLICHT)
-  set(Chrono_MODAL_HEADERS ${Chrono_MODAL_HEADERS}
-      ChModalVisualSystemIrrlicht.h
-  )
-endif()
-
 source_group("" FILES ${Chrono_MODAL_SOURCES} ${Chrono_MODAL_HEADERS})
 
 # ------------------------------------------------------------------------------
@@ -39,9 +33,6 @@ source_group("" FILES ${Chrono_MODAL_SOURCES} ${Chrono_MODAL_HEADERS})
 # ------------------------------------------------------------------------------
 
 set(DEPENDENCIES_MODAL "")
-if(CH_ENABLE_MODULE_IRRLICHT)
-  list (APPEND DEPENDENCIES_MODAL "IRRLICHT")
-endif()
 
 set(DEPENDENCIES_MODAL ${DEPENDENCIES_MODAL} PARENT_SCOPE)
 

@@ -28,7 +28,7 @@ Two main sets of classes are available to solve the eigenvalue problems:
 
 As a general knowledge, the Chrono @ref chrono::ChSystem "ChSystem" holds one top-level @ref chrono::ChAssembly "ChAssembly". This assembly may contain other assemblies, thus allowing to analyze (and reduce) only a subset of all the objects in the system: in this case the objects need to be added to the assembly and then the assembly to the system.
 
-In order to visualize mode shapes the [Irrlicht module](@ref irrlicht_visualization) must be enabled. In this case the CMake structure will automatically enable the modal-specific visualization class @ref chrono::modal::ChModalVisualSystemIrrlicht "ChModalVisualSystemIrrlicht". This class is not included in a shared library since it is header-only.
+Mode shapes are displayed at run time by @ref chrono::vsg3d::ChModalVisualizationVSG "ChModalVisualizationVSG", a plugin of the [VSG visualization system](@ref vsg_visualization) that is part of the Chrono::VSG module (header `chrono_vsg/plugins/ChModalVisualizationVSG.h`). The plugin animates the selected mode of an assembly about its initial configuration, with a GUI panel that selects the mode and sets the amplitude and the speed of the animation. The [Irrlicht module](@ref irrlicht_visualization) provides the same display through @ref chrono::irrlicht::ChModalVisualSystemIrrlicht "ChModalVisualSystemIrrlicht", a header-only Irrlicht visualization system with the same functions (header `chrono_irrlicht/ChModalVisualSystemIrrlicht.h`).
 
 To run a modal analysis few steps are required:
 - create an eigenvalue solver through shared pointer e.g.
@@ -45,13 +45,16 @@ To run a modal analysis few steps are required:
   ~~~{.cpp}
   modal_solver.Solve(sys.GetAssembly(), eigvects, eigvals, freq, damping_ratios);
   ~~~
-- [for visualization] create a visual interface to visualize the modal shapes. The template option should be either `double` or `std::complex<double>` depending on the eigenvalue solver
+- [for visualization] create the plugin that displays the mode shapes and attach it to the VSG visualization system before initializing it
   ~~~{.cpp}
-  ChModalVisualSystemIrrlicht<std::complex<double>> vis;
+  auto modal_vis = chrono_types::make_shared<ChModalVisualizationVSG>();
+  vis.AttachPlugin(modal_vis);
+  vis.Initialize();
   ~~~
-- [for visualization] **only after** the call to Solve, fetch the results from the visual interface
+  With Irrlicht, the visualization system is a `ChModalVisualSystemIrrlicht<double>` or a `ChModalVisualSystemIrrlicht<std::complex<double>>`, depending on the eigenvalue solver, and it takes the calls below directly.
+- [for visualization] **only after** the call to Solve, pass the results to the plugin
   ~~~{.cpp}
-  vis.AttachAssembly(sys.GetAssembly(), eigvects, freq);
+  modal_vis->AttachAssembly(sys.GetAssembly(), eigvects, freq);
   ~~~
 - inside a loop call the usual rendering commands:
   ~~~{.cpp}
@@ -62,7 +65,7 @@ To run a modal analysis few steps are required:
   there is no need to call any other function.
 
 
-[demo_MOD_analysis](https://github.com/projectchrono/chrono/blob/main/src/demos/modal/demo_MOD_analysis.cpp) shows a slightly more complex usage where a Chrono system is changed on-the-fly.
+[demo_FEA_modal_analysis](https://github.com/projectchrono/chrono/blob/main/src/demos/fea/demo_FEA_modal_analysis.cpp) analyzes five assemblies placed side by side in one system and switches at run time between the assemblies whose modes are displayed.
 
 ## Modal Reduction
 

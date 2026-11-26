@@ -12,7 +12,7 @@
 // Authors: Dario Mangoni
 // =============================================================================
 //
-// Irrlicht-based visualization wrapper for modal. This class is a derived
+// Irrlicht-based visualization wrapper for modal analysis. This class is derived
 // from ChVisualSystemIrrlicht and provides functionality to draw mode shapes
 // =============================================================================
 
@@ -25,9 +25,9 @@
 #include "chrono_irrlicht/ChVisualSystemIrrlicht.h"
 
 namespace chrono {
-namespace modal {
+namespace irrlicht {
 
-/// @addtogroup modal_vis
+/// @addtogroup irrlicht_module
 /// @{
 
 template <typename ScalarType>
@@ -95,11 +95,11 @@ class ChModalEventReceiver : public irr::IEventReceiver {
 
 /// Customized Chrono Irrlicht visualization for modal analysis.
 template <typename ScalarType>
-class ChModalVisualSystemIrrlicht : public irrlicht::ChVisualSystemIrrlicht {
+class ChModalVisualSystemIrrlicht : public ChVisualSystemIrrlicht {
   public:
     ChModalVisualSystemIrrlicht() {
         SetWindowSize(1024, 768);
-        SetWindowTitle("Chrono::Modal");
+        SetWindowTitle("Modal analysis");
     }
 
     virtual ~ChModalVisualSystemIrrlicht();
@@ -109,7 +109,7 @@ class ChModalVisualSystemIrrlicht : public irrlicht::ChVisualSystemIrrlicht {
 
     virtual void BeginScene(bool backBuffer, bool zBuffer) override;
 
-    using irrlicht::ChVisualSystemIrrlicht::BeginScene;
+    using ChVisualSystemIrrlicht::BeginScene;
 
     /// Render the Irrlicht scene and additional visual elements.
     virtual void Render() override;
@@ -379,9 +379,9 @@ ChModalVisualSystemIrrlicht<ScalarType>::UpdateModes(const ChMatrixDynamic<Scala
     SetMode(1);  // required to print the damping ratio
 }
 
-// @} modal_vis
+/// @} irrlicht_module
 
-}  // end namespace modal
+}  // end namespace irrlicht
 }  // end namespace chrono
 
 #endif

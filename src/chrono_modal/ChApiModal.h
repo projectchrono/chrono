@@ -40,10 +40,6 @@
     For additional information, see:
     - the [installation guide](@ref module_modal_installation)
     - the [tutorials](@ref tutorial_root)
-
-    @{
-        @defgroup modal_vis Run-time visualization
-    @}
 */
 
 namespace chrono {
