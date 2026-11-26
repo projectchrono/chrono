@@ -23,6 +23,6 @@ Chrono::Modal has no dependencies beyond those of the core Chrono module.
 
 ## How to use it
 
-- Look at the [API section](group__modal__module.html) of this module for documentation about classes and functions.
+- Look at the [API section](group__modal.html) of this module for documentation about classes and functions.
 
 - Look at the C++ source of [demos](https://github.com/projectchrono/chrono/tree/main/src/demos/modal) to learn how to use the functions of this module.
