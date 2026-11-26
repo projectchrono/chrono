@@ -73,8 +73,8 @@ class ChApiModal ChCmsAssembly : public ChAssembly {
     /// "Virtual" copy constructor (covariant return type).
     virtual ChCmsAssembly* Clone() const override { return new ChCmsAssembly(*this); }
 
-    /// Assignment operator for ChCmsAssembly.
-    ChCmsAssembly& operator=(ChCmsAssembly other);
+    /// Copy assignment is not supported.
+    ChCmsAssembly& operator=(const ChCmsAssembly& other) = delete;
 
     /// Modal reduction methods.
     enum class ReductionType {
@@ -88,13 +88,6 @@ class ChApiModal ChCmsAssembly : public ChAssembly {
 
     /// Get the type of modal reduction used.
     ReductionType GetReductionType() const { return m_modal_reduction_type; }
-
-    ///// Compute the damped modes for the entire modal assembly.
-    ///// Expect complex eigenvalues/eigenvectors if damping is used.
-    ///// Later you can fetch results via GetEigenVectors(), GetUndampedFrequencies(),
-    ///// GetDampingRatios() etc. Usually done for the assembly in full state, not available in reduced
-    ///// state.
-    // bool ComputeModesDamped(const ChModalAnalysisUndamped& modal_solver);
 
     /// Perform modal reduction on this modal assembly, from the current "full" ("boundary"+"internal") assembly.
     /// - An undamped modal analysis will be done on the full assembly, followed by a modal reduction transformation.
@@ -155,14 +148,6 @@ class ChApiModal ChCmsAssembly : public ChAssembly {
     ///  - true: default option, the linear assumption is used.
     ///  - false: the rigorous derivation is used (for internal testing only).
     void SetUseLinearInertialTerm(bool flag) { m_use_linear_inertial_term = flag; }
-
-    ///// For displaying modes, you can use the following function. It sets the state of this modal assembly
-    ///// (both boundary and internal items) using the n-th eigenvector multiplied by an "amplitude" factor *
-    /// sin(phase).
-    ///// If you increment the phase during an animation, you will see the n-th mode oscillating on the screen.
-    ///// The modal shapes are animated based on the initial full state of the modal assembly.
-    ///// It works only in full state.
-    // void UpdateFullStateWithModeOverlay(unsigned int n_mode, double phase, double amplitude);
 
     /// Update the state of the internal nodes.
     /// Works only in the modal reduced state. It sets the state of the internal nodes of this modal assembly using the
@@ -527,13 +512,6 @@ class ChApiModal ChCmsAssembly : public ChAssembly {
     /// Save the reduced model to the given archive.
     virtual bool SaveReducedModel(ChArchiveOut& archive_out) const;
 
-    // SWAP FUNCTION
-
-    /// Swap the contents of the two provided ChCmsAssembly objects.
-    /// Implemented as a friend (as opposed to a member function) so classes with a ChCmsAssembly member can use ADL
-    /// when implementing their own swap.
-    friend void swap(ChCmsAssembly& first, ChCmsAssembly& second);
-
   private:
     /// Set the model as reduced. Cannot go back (from reduced to full state) for now.
     void FlagModelAsReduced();
@@ -656,7 +634,6 @@ class ChApiModal ChCmsAssembly : public ChAssembly {
     ChFrameMoving<> cog_frame;          ///< center of mass frame of reference
     ChFrameMoving<> floating_frame_F0;  ///< floating frame of reference F in the initial undeformed configuration
     ChFrameMoving<> floating_frame_F;   ///< floating frame of reference F in the deformed configuration
-    // ChFrameMoving<> floating_frame_F_old;
     ChVectorDynamic<> m_res_CF;  ///< residual of the six constraint equations on the floating frame F
     double m_tol_CF = 0;         ///< tolerance of the Newton-Raphson iteration for the floating frame F (0: set automatically)
 
@@ -706,7 +683,6 @@ class ChApiModal ChCmsAssembly : public ChAssembly {
     ChSparseMatrix K_BI_loc;  ///< boundary-internal block of the local stiffness matrix
     ChSparseMatrix K_IB_loc;  ///< internal-boundary block of the local stiffness matrix
     ChSparseMatrix K_II_loc;  ///< internal-internal block of the local stiffness matrix
-    // ChSparseMatrix R_II_loc;  // for test. todo: remove
     ChSparseMatrix Cq_IB_loc;  ///< block of the local constraint Jacobian (internal constraints, boundary coordinates)
     ChSparseMatrix Cq_II_loc;  ///< block of the local constraint Jacobian (internal constraints, internal coordinates)
     ChSparseMatrix Cq_I_loc;   ///< local constraint Jacobian of the internal constraints (all coordinates)
@@ -881,32 +857,6 @@ void ChCmsAssembly::DoModalReduction(ChSparseMatrix& full_M,
 
     // initialize the modal K R M matrices
     ComputeModalKRMmatricesGlobal();
-
-    // Debug dump data. ***TODO*** remove
-    if (m_verbose) {
-        std::ofstream filePsi("dump_modal_Psi.dat");
-        filePsi << std::setprecision(12) << std::scientific;
-        StreamOut(Psi, filePsi);
-        std::ofstream fileM("dump_modal_M.dat");
-        fileM << std::setprecision(12) << std::scientific;
-        StreamOut(modal_M, fileM);
-        std::ofstream fileK("dump_modal_K.dat");
-        fileK << std::setprecision(12) << std::scientific;
-        StreamOut(modal_K, fileK);
-        std::ofstream fileR("dump_modal_R.dat");
-        fileR << std::setprecision(12) << std::scientific;
-        StreamOut(modal_R, fileR);
-
-        std::ofstream fileM_red("dump_reduced_M.dat");
-        fileM_red << std::setprecision(12) << std::scientific;
-        StreamOut(M_red, fileM_red);
-        std::ofstream fileK_red("dump_reduced_K.dat");
-        fileK_red << std::setprecision(12) << std::scientific;
-        StreamOut(K_red, fileK_red);
-        std::ofstream fileR_red("dump_reduced_R.dat");
-        fileR_red << std::setprecision(12) << std::scientific;
-        StreamOut(R_red, fileR_red);
-    }
 }
 
 /// @} modal

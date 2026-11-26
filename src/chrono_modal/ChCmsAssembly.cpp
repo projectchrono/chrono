@@ -78,12 +78,6 @@ ChCmsAssembly::~ChCmsAssembly() {
         delete modal_variables;
 }
 
-ChCmsAssembly& ChCmsAssembly::operator=(ChCmsAssembly other) {
-    ChCmsAssembly tmp(other);
-    swap(*this, other);
-    return *this;
-}
-
 void ChCmsAssembly::FlagModelAsReduced() {
     m_is_model_reduced = true;
     Setup();
@@ -109,15 +103,6 @@ void ChCmsAssembly::SetInternalNodesUpdate(bool flag) {
     m_internal_nodes_update = flag;
     if (!m_internal_nodes_update)
         m_num_coords_static_correction = 0;  // disable the static correction mode
-}
-
-// Note: implement this as a friend function (instead of a member function swap(ChCmsAssembly& other)) so that other
-// classes that have a ChCmsAssembly member (currently only ChSystem) could use it, the same way we use std::swap
-// here.
-void swap(ChCmsAssembly& first, ChCmsAssembly& second) {
-    using std::swap;
-    // swap(first.nbodies, second.nbodies);
-    // TODO
 }
 
 void ChCmsAssembly::Clear() {
@@ -163,17 +148,8 @@ void util_sparse_assembly_2x2symm(ChSparseMatrix& HCQ,       // resulting square
 
     // NOTE
     // for some reason the HCQ matrix created via .insert() or .elementRef() or triplet insert, is
-    // corrupt in Release mode, not in Debug mode. However, when doing a loop like the one below,
-    // it repairs it.
-    // TODO avoid this bad hack and find the cause of the release/debug difference.
-    /*
-    for (unsigned int k = 0; k < HCQ.rows(); ++k) {
-        for (unsigned int j = 0; j < HCQ.cols(); ++j) {
-            auto foo = HCQ.coeffRef(k, j);
-            //std::cout << HCQ.coeffRef(k,j) << " ";
-        }
-    }
-    */
+    // corrupt in Release mode, not in Debug mode.
+    // TODO find the cause of the release/debug difference.
 }
 
 void util_convert_to_colmajor(Eigen::SparseMatrix<double, Eigen::ColMajor, int>& H_col,  // resulting sparse matrix (column major)
@@ -362,9 +338,6 @@ void ChCmsAssembly::UpdateFloatingFrameOfReference() {
         std::cout << "floating_frame_F: pos: " << pos_F.x() << "  " << pos_F.y() << "  " << pos_F.z() << "  rot[deg]: " << theta_F.x() << "  " << theta_F.y() << "  " << theta_F.z()
                   << std::endl;
     }
-
-    // store the old configuration of the floating frame F
-    // floating_frame_F_old = floating_frame_F;
 }
 
 void ChCmsAssembly::UpdateTransformationMatrix() {
@@ -600,7 +573,6 @@ void ChCmsAssembly::ApplyModeAccelerationTransformation(const ChCmsDamping& damp
     Psi_S.setZero(m_num_coords_vel_internal, m_num_coords_vel_boundary);
     if (m_num_constr_internal)
         Psi_S_LambdaI.setZero(m_num_constr_internal, m_num_coords_vel_boundary);
-    // ChMatrixDynamic<> Psi_S_C(m_num_coords_vel_internal + m_num_constr_internal, m_num_coords_vel_boundary);
 
     for (unsigned int i = 0; i < m_num_coords_vel_boundary; ++i) {
         ChVectorDynamic<> rhs(m_num_coords_vel_internal + m_num_constr_internal);
@@ -614,7 +586,6 @@ void ChCmsAssembly::ApplyModeAccelerationTransformation(const ChCmsDamping& damp
         ChVectorDynamic<>& x = m_solver_invKIIc->x();
 
         Psi_S.col(i) = -x.head(m_num_coords_vel_internal);
-        // Psi_S_C.col(i) = -x;
         if (m_num_constr_internal)
             Psi_S_LambdaI.col(i) = -x.tail(m_num_constr_internal);
     }
@@ -628,8 +599,6 @@ void ChCmsAssembly::ApplyModeAccelerationTransformation(const ChCmsDamping& damp
     Psi_D.setZero(m_num_coords_vel_internal, m_num_coords_modal - m_num_coords_static_correction);
     if (m_num_constr_internal)
         Psi_D_LambdaI.setZero(m_num_constr_internal, m_num_coords_modal - m_num_coords_static_correction);
-    // ChMatrixDynamic<> Psi_D_C(m_num_coords_vel_internal + m_num_constr_internal, m_num_coords_modal -
-    // m_num_coords_static_correction);
 
     if (m_modal_reduction_type == ReductionType::HERTING) {  // for Herting reduction
         // The modal shapes of the first six rigid-body modes solved from the eigensolver might be not accurate,
@@ -660,7 +629,6 @@ void ChCmsAssembly::ApplyModeAccelerationTransformation(const ChCmsDamping& damp
         ChVectorDynamic<>& x = m_solver_invKIIc->x();
 
         Psi_D.col(i) = -x.head(m_num_coords_vel_internal);
-        // Psi_D_C.col(i) = -x;
         if (m_num_constr_internal)
             Psi_D_LambdaI.col(i) = -x.tail(m_num_constr_internal);
     }
@@ -692,7 +660,6 @@ void ChCmsAssembly::ApplyModeAccelerationTransformation(const ChCmsDamping& damp
     Psi_Cor.setZero(m_num_coords_vel_internal, m_num_coords_static_correction);
     if (m_num_constr_internal)
         Psi_Cor_LambdaI.setZero(m_num_constr_internal, m_num_coords_static_correction);
-    // ChMatrixDynamic<> Psi_Cor_C(m_num_coords_vel_internal + m_num_constr_internal, m_num_coords_static_correction);
 
     if (m_num_coords_static_correction) {
         ChVectorDynamic<> f_loc(m_num_coords_vel_internal);
@@ -708,7 +675,6 @@ void ChCmsAssembly::ApplyModeAccelerationTransformation(const ChCmsDamping& damp
         ChVectorDynamic<>& x = m_solver_invKIIc->x();
 
         Psi_Cor = x.head(m_num_coords_vel_internal);
-        // Psi_Cor_C = x;
         if (m_num_constr_internal)
             Psi_Cor_LambdaI = x.tail(m_num_constr_internal);
 
@@ -847,11 +813,8 @@ void ChCmsAssembly::UpdateStaticCorrectionMode() {
     Psi_Cor.setZero(m_num_coords_vel_internal, m_num_coords_static_correction);
     if (m_num_constr_internal)
         Psi_Cor_LambdaI.setZero(m_num_constr_internal, m_num_coords_static_correction);
-    // ChMatrixDynamic<> Psi_Cor_C(m_num_coords_vel_internal + m_num_constr_internal,
-    // m_num_coords_static_correction);
 
     ChVectorDynamic<> f_loc(m_num_coords_vel_internal);
-    // f_loc.setOnes();//initialization
     if (!m_full_forces_internal.isZero()) {
         for (unsigned int i_node = 0; i_node < m_num_coords_vel_internal / 6; ++i_node) {
             f_loc.segment(6 * i_node, 3) = floating_frame_F.GetRot().RotateBack(m_full_forces_internal.segment(6 * i_node, 3)).eigen();
@@ -875,7 +838,6 @@ void ChCmsAssembly::UpdateStaticCorrectionMode() {
     ChVectorDynamic<>& x = m_solver_invKIIc->x();
 
     Psi_Cor = x.head(m_num_coords_vel_internal);
-    // Psi_Cor_C = x;
     if (m_num_constr_internal)
         Psi_Cor_LambdaI = x.tail(m_num_constr_internal);
 
@@ -979,25 +941,6 @@ void ChCmsAssembly::ComputeModalKRMmatricesGlobal(double Kfactor, double Rfactor
 
     // Since we might do not have the information of R_II_loc, we have to neglect the effect of the static correction
     // mode in terms of damping
-    // if (m_num_coords_static_correction) {
-    //    // Update the blocks of reduced damping matrix corresponding to the static correction mode
-    //    R_red.block(m_num_coords_vel_boundary,
-    //                      m_num_coords_vel_boundary + m_num_coords_modal - m_num_coords_static_correction,
-    //                      m_num_coords_modal - m_num_coords_static_correction, m_num_coords_static_correction) =
-    //        Psi_D.transpose() * R_II_loc * Psi_Cor;
-
-    //    R_red.block(m_num_coords_vel_boundary + m_num_coords_modal - m_num_coords_static_correction,
-    //                      m_num_coords_vel_boundary, m_num_coords_static_correction,
-    //                      m_num_coords_modal - m_num_coords_static_correction) =
-    //        R_red
-    //            .block(m_num_coords_vel_boundary,
-    //                   m_num_coords_vel_boundary + m_num_coords_modal - m_num_coords_static_correction,
-    //                   m_num_coords_modal - m_num_coords_static_correction, m_num_coords_static_correction)
-    //            .transpose();  // symmetric block
-
-    //    R_red.bottomRightCorner(m_num_coords_static_correction, m_num_coords_static_correction) =
-    //        Psi_Cor.transpose() * R_II_loc * Psi_Cor;
-    //}
 
     modal_M.setZero();
     modal_K.setZero();
@@ -1095,61 +1038,12 @@ void ChCmsAssembly::ComputeModalKRMmatricesGlobal(double Kfactor, double Rfactor
         ChMatrixDynamic<> VrPFQ = V_rmom * P_F * Q_0;
 
         if (Rfactor) {
-            // modal_R.noalias() += P_W * (-M_red * O_F) * P_W.transpose();
-            // modal_R.noalias() += P_W * (MVPFQ - MVPFQ.transpose()) * P_W.transpose();
-            // modal_R.noalias() += P_W * (VrPFQ.transpose() - VrPFQ) * P_W.transpose();
             modal_R.noalias() += GetCorotationalTransformation(-M_red * O_F + (MVPFQ - MVPFQ.transpose()) + (VrPFQ.transpose() - VrPFQ));
         }
 
-        //{  // Leading to divergence. DO NOT use it.
-        //    ChMatrixDynamic<> O_B;
-        //    O_B.setZero(num_coords_vel_bou_mod, num_coords_vel_bou_mod);
-        //    for (unsigned int i_bou = 0; i_bou < m_num_coords_vel_boundary / 6; i_bou++) {
-        //        O_B.block(6 * i_bou + 3, 6 * i_bou + 3, 3, 3) = ChStarMatrix33<>(v_mod.segment(6 * i_bou + 3, 3));
-        //    }
-        //    ChMatrixDynamic<> O_thetamom;
-        //    O_thetamom.setZero(num_coords_vel_bou_mod, num_coords_vel_bou_mod);
-        //    for (unsigned int i_bou = 0; i_bou < m_num_coords_vel_boundary / 6; i_bou++) {
-        //        O_thetamom.block(6 * i_bou + 3, 6 * i_bou + 3, 3, 3) =
-        //            ChStarMatrix33<>(momen.segment(6 * i_bou + 3, 3));
-        //    }
-        //    modal_R.noalias() += -O_thetamom + O_B * M_red * P_W.transpose();
-
-        //    ///*******************************************///
-        //    // Inertial stiffness matrix. Harmful for numerical integration, DO NOT use it.
-        //    ChVectorDynamic<> f_loc_C = M_red * (P_W.transpose() * a_mod) +
-        //                                ((O_F + O_B) * M_red + MVPFQ - MVPFQ.transpose()) * (P_W.transpose() * v_mod);
-        //    ChMatrixDynamic<> V_iner;
-        //    ChMatrixDynamic<> V_acc;
-        //    V_iner.setZero(num_coords_vel_bou_mod, 6);
-        //    V_acc.setZero(num_coords_vel_bou_mod, 6);
-        //    for (unsigned int i_bou = 0; i_bou < m_num_coords_vel_boundary / 6; i_bou++) {
-        //        V_iner.block(6 * i_bou, 3, 3, 3) = ChStarMatrix33<>(f_loc_C.segment(6 * i_bou, 3));
-        //        V_acc.block(6 * i_bou, 3, 3, 3) =
-        //            ChStarMatrix33<>(floating_frame_F.GetRot().RotateBack(a_mod.segment(6 * i_bou, 3)));
-        //    }
-
-        //    ChVectorDynamic<> h_loc_alpha(6);
-        //    h_loc_alpha = Q_0 * (P_W.transpose() * v_mod);
-        //    ChVector3d VF_alpha = h_loc_alpha.head(3);
-        //    ChMatrixDynamic<> V_alpha;
-        //    V_alpha.setZero(6, 6);
-        //    V_alpha.block(0, 3, 3, 3) = -floating_frame_F.GetRotMat() * ChStarMatrix33<>(VF_alpha);
-
-        //    ChVectorDynamic<> h_loc_beta(6);
-        //    h_loc_beta = V.transpose() * M_red * (P_W.transpose() * v_mod);
-        //    ChVector3d VF_beta = h_loc_beta.head(3);
-        //    ChMatrixDynamic<> V_beta;
-        //    V_beta.setZero(6, 6);
-        //    V_beta.block(0, 3, 3, 3) = ChStarMatrix33<>(floating_frame_F.GetRotMat().transpose() * VF_beta);
-
-        //    ChMatrixDynamic<> PFQPWT = P_F * Q_0 * P_W.transpose();
-        //    modal_K.noalias() += P_W * (M_red * V_acc - V_iner) * PFQPWT +
-        //                     P_W * ((O_F + O_B) * M_red + MVPFQ - MVPFQ.transpose()) * V * PFQPWT -
-        //                     P_W * V_rmom * (V_alpha + P_F * Q_0 * V) * PFQPWT - P_W * M_red * O_F * V * PFQPWT +
-        //                     P_W * Q_0.transpose() * P_F.transpose() * V_rmom.transpose() * V * PFQPWT +
-        //                     P_W * M_red * V * V_alpha * PFQPWT - P_W * Q_0.transpose() * V_beta * PFQPWT;
-        //}
+        // Two more terms are left out on purpose: the damping terms from the angular velocities and momenta of the
+        // boundary nodes (they make the integration diverge) and the inertial stiffness matrix (harmful for the
+        // integration).
     }
 }
 
@@ -1275,8 +1169,6 @@ void ChCmsAssembly::UpdateInternalState(UpdateFlags update_flags) {
         ChQuaternion<> q_delta;
         q_delta.SetFromRotVec(Dx_internal_loc.segment(6 * i_int + 3, 3));
         ChQuaternion<> quat_int0 = m_full_state_x0.segment(offset + 3, 4);
-        ChQuaternion<> q_refrot = floating_frame_F0.GetRot().GetConjugate() * quat_int0;
-        // ChQuaternion<> quat_int = floating_frame_F.GetRot() * q_delta * q_refrot;
         ChQuaternion<> quat_int = floating_frame_F.GetRot() * floating_frame_F0.GetRot().GetConjugate() * quat_int0 * q_delta;
         assembly_x_new.segment(offset + 3, 4) = quat_int.eigen();
     }
@@ -1615,7 +1507,6 @@ void ChCmsAssembly::GetSubassemblyMatrices(ChSparseMatrix* K, ChSparseMatrix* R,
         spl.Apply(*K);
         K->setZeroValues();
         temp_descriptor.PasteMassKRMMatrixInto(*K);
-        // K->makeCompressed();
     }
 
     if (R) {
@@ -1630,7 +1521,6 @@ void ChCmsAssembly::GetSubassemblyMatrices(ChSparseMatrix* K, ChSparseMatrix* R,
         spl.Apply(*R);
         R->setZeroValues();
         temp_descriptor.PasteMassKRMMatrixInto(*R);
-        // R->makeCompressed();
     }
 
     if (M) {
@@ -1645,7 +1535,6 @@ void ChCmsAssembly::GetSubassemblyMatrices(ChSparseMatrix* K, ChSparseMatrix* R,
         spl.Apply(*M);
         M->setZeroValues();
         temp_descriptor.PasteMassKRMMatrixInto(*M);
-        // M->makeCompressed();
     }
 
     if (Cq) {
@@ -1658,7 +1547,6 @@ void ChCmsAssembly::GetSubassemblyMatrices(ChSparseMatrix* K, ChSparseMatrix* R,
         spl.Apply(*Cq);
         Cq->setZeroValues();
         temp_descriptor.PasteConstraintsJacobianMatrixInto(*Cq);
-        // Cq->makeCompressed();
     }
 }
 
@@ -1827,9 +1715,9 @@ void ChCmsAssembly::Setup() {
 
     for (auto& body : internal_bodylist) {
         if (body->IsFixed()) {
-            // throw std::runtime_error("Cannot use a fixed body as internal");
+            // a fixed body has no internal coordinates
         } else if (body->IsSleeping()) {
-            // throw std::runtime_error("Cannot use a sleeping body as internal");
+            // a sleeping body has no internal coordinates
         } else {
             m_num_bodies_internal++;
 
@@ -1897,7 +1785,6 @@ void ChCmsAssembly::Setup() {
         m_num_constr_uni_internal += item->GetNumConstraintsUnilateral();
     }
 
-    // custom_F_full.setZero(m_num_coords_vel_boundary + m_num_coords_vel_internal);
     m_full_forces_internal.setZero(m_num_coords_vel_internal);
 
     // For the modal part:
@@ -1946,8 +1833,6 @@ void ChCmsAssembly::Initialize() {
     ComputeMassCenterFrame();
 
     floating_frame_F = cog_frame;
-
-    // floating_frame_F_old = floating_frame_F;
 
     // store the initial floating frame of reference F0 in the initial configuration
     floating_frame_F0 = floating_frame_F;
@@ -2062,9 +1947,6 @@ void ChCmsAssembly::GetLocalDeformations(ChVectorDynamic<>& u_locred, ChVectorDy
         ChQuaternion<> quat_bou = x_mod.segment(7 * i_bou + 3, 4);
         ChQuaternion<> quat_bou0 = m_full_state_x0.segment(7 * i_bou + 3, 4);
         ChQuaternion<> q_delta = quat_bou0.GetConjugate() * floating_frame_F0.GetRot() * floating_frame_F.GetRot().GetConjugate() * quat_bou;
-        // ChQuaternion<> q_delta = floating_frame_F.GetRot().GetConjugate() * quat_bou *
-        // quat_bou0.GetConjugate() * floating_frame_F0.GetRot();
-        // e_locred.segment(6 * i_bou + 3, 3) = q_delta.SetFromRotVec().eigen();
 
         double delta_rot_angle;
         ChVector3d delta_rot_dir;
@@ -2454,20 +2336,9 @@ void ChCmsAssembly::IntLoadResidual_F(const unsigned int off,  // offset in R re
             v_mod.setZero(num_coords_vel_bou_mod, nullptr);
             IntStateGather(0, x_mod, 0, v_mod, fooT);
 
-            ///// ORIGINAL IMPLEMENTATION START /////
-            // ChMatrixDynamic<> O_F;
-            // O_F.setZero(num_coords_vel_bou_mod, num_coords_vel_bou_mod);
-            // for (unsigned int i_bou = 0; i_bou < (m_num_coords_vel_boundary / 6.); i_bou++)
-            //     O_F.block<3, 3>(6 * i_bou, 6 * i_bou) = ChStarMatrix33<>(floating_frame_F.GetAngVelLocal());
-
-            // ChMatrixDynamic<> mat_OF(O_F.rows(), M_red.cols());
-            // mat_OF.noalias() = GetCorotationalTransformation(O_F * M_red);
-
-            ///// g_quadvel: the quadratic velocity term of the reduced modal superelement
-            // ChVectorDynamic<> g_quadvel(num_coords_vel_bou_mod);
-            // g_quadvel = mat_OF * v_mod;
-            ///// ORIGINAL IMPLEMENTATION END /////
-
+            // Quadratic velocity term of the reduced modal superelement, g_quadvel = T(O_F * M_red) * v_mod, where O_F
+            // holds the skew-symmetric matrix of the angular velocity of F in the translational blocks of the boundary
+            // nodes and T() is the corotational transformation; computed without forming these matrices.
             ChVectorDynamic<> g_quadvel(num_coords_vel_bou_mod);
             g_quadvel = v_mod;
 
@@ -2495,18 +2366,9 @@ void ChCmsAssembly::IntLoadResidual_F(const unsigned int off,  // offset in R re
             g_quadvel.bottomRows(m_num_coords_modal).setZero();
 
             if (!m_use_linear_inertial_term) {
-                // ORIGINAL IMPLEMENTATION
-                // ChMatrixDynamic<> V;
-                // V.setZero(num_coords_vel_bou_mod, 6);
-                // for (unsigned int i_bou = 0; i_bou < (m_num_coords_vel_boundary / 6.); i_bou++) {
-                //     V.block<3, 3>(6 * i_bou, 3) = ChStarMatrix33<>(floating_frame_F.GetRot().RotateBack(v_mod.segment(6 * i_bou, 3)));
-                // }
-                // ChMatrixDynamic<> mat_M = GetCorotationalTransformation(M_red * V * P_F * Q_0);
-                // ChVectorDynamic<> g_nonlinorig = (mat_M - mat_M.transpose()) * v_mod;
-                // g_quadvel += g_nonlinorig;
-
-                // FAST IMPLEMENTATION
-
+                // Nonlinear inertial term, g_nonlin = (mat_M - mat_M^T) * v_mod with mat_M = T(M_red * V * P_F * Q_0),
+                // where V holds the skew-symmetric matrices of the local velocities of the boundary nodes; computed
+                // without forming these matrices.
                 ChVectorDynamic<> g_nonlinA = TransformAbsToCorotational(v_mod);
                 g_nonlinA = Q_0 * g_nonlinA;
                 g_nonlinA = P_F * g_nonlinA;
@@ -2535,15 +2397,8 @@ void ChCmsAssembly::IntLoadResidual_F(const unsigned int off,  // offset in R re
 
                 g_quadvel += g_nonlin;
 
-                //// leading to divergence. DO NOT use it.
-                // ChMatrixDynamic<> O_B;
-                // O_B.setZero(num_coords_vel_bou_mod, num_coords_vel_bou_mod);
-                // for (unsigned int i_bou = 0; i_bou < (m_num_coords_vel_boundary / 6.); i_bou++) {
-                //     O_B.block(6 * i_bou + 3, 6 * i_bou + 3, 3, 3) = ChStarMatrix33<>(v_mod.segment(6 * i_bou + 3,
-                //     3));
-                // }
-                // ChMatrixDynamic<> mat_OB = GetCorotationalTransformation(O_B * M_red);
-                // g_quadvel += mat_OB * v_mod;
+                // The term from the angular velocities of the boundary nodes is left out on purpose: it makes the
+                // integration diverge.
             }
 
             // note: - sign
@@ -3167,8 +3022,6 @@ bool ChCmsAssembly::LoadReducedModel(ChArchiveIn& archive_in) {
         archive_in >> CHNVP(P_perp_0);
     }
 
-    // archive_in >> CHNVP(modal_variables);
-    // archive_in >> CHNVP(modal_Hblock);
     archive_in >> CHNVP(modal_q);
     archive_in >> CHNVP(modal_q_dt);
     archive_in >> CHNVP(modal_q_dtdt);
@@ -3192,14 +3045,9 @@ bool ChCmsAssembly::LoadReducedModel(ChArchiveIn& archive_in) {
     archive_in >> CHNVP(cog_frame);
     archive_in >> CHNVP(floating_frame_F0);
     archive_in >> CHNVP(floating_frame_F);
-    // archive_in >> CHNVP(m_res_CF);
-    // archive_in >> CHNVP(m_tol_CF);
     archive_in >> CHNVP(m_full_state_x0);
     archive_in >> CHNVP(m_full_state_x);
-    // archive_in >> CHNVP(U_locred);
-    // archive_in >> CHNVP(Uloc_B);
     archive_in >> CHNVP(Uloc_I);
-    // archive_in >> CHNVP(P_F);
     archive_in >> CHNVP(m_full_forces_internal);
     archive_in >> CHNVP(full_M_loc);
     archive_in >> CHNVP(full_K_loc);
@@ -3233,25 +3081,6 @@ bool ChCmsAssembly::LoadReducedModel(ChArchiveIn& archive_in) {
     archive_in >> CHNVP(m_scaling_factor_CqI);
     archive_in >> CHNVP(m_num_coords_modal);
     archive_in >> CHNVP(m_num_coords_static_correction);
-
-    // archive_in >> CHNVP(m_num_bodies_internal);
-    // archive_in >> CHNVP(m_num_links_internal);
-    // archive_in >> CHNVP(m_num_meshes_internal);
-    // archive_in >> CHNVP(m_num_otherphysicsitems_internal);
-    // archive_in >> CHNVP(m_num_coords_pos_internal);
-    // archive_in >> CHNVP(m_num_coords_vel_internal);
-    // archive_in >> CHNVP(m_num_constr_internal);
-    // archive_in >> CHNVP(m_num_constr_bil_internal);
-    // archive_in >> CHNVP(m_num_constr_uni_internal);
-    // archive_in >> CHNVP(m_num_bodies_boundary);
-    // archive_in >> CHNVP(m_num_links_boundary);
-    // archive_in >> CHNVP(m_num_meshes_boundary);
-    // archive_in >> CHNVP(m_num_otherphysicsitems_boundary);
-    // archive_in >> CHNVP(m_num_coords_pos_boundary);
-    // archive_in >> CHNVP(m_num_coords_vel_boundary);
-    // archive_in >> CHNVP(m_num_constr_boundary);
-    // archive_in >> CHNVP(m_num_constr_bil_boundary);
-    // archive_in >> CHNVP(m_num_constr_uni_boundary);
 
     // Some bookkeeping methods call modal_variables->State() = ____
     // However, the operator= does not allow the resizing, so we need to set them here
@@ -3304,8 +3133,6 @@ bool ChCmsAssembly::SaveReducedModel(ChArchiveOut& archive_out) const {
         archive_out << CHNVP(P_perp_0);      // required for reduction
     }
 
-    // archive_out << CHNVP(modal_variables);
-    // archive_out << CHNVP(modal_Hblock);
     archive_out << CHNVP(modal_q);
     archive_out << CHNVP(modal_q_dt);
     archive_out << CHNVP(modal_q_dtdt);
@@ -3327,14 +3154,9 @@ bool ChCmsAssembly::SaveReducedModel(ChArchiveOut& archive_out) const {
     archive_out << CHNVP(cog_frame);
     archive_out << CHNVP(floating_frame_F0);
     archive_out << CHNVP(floating_frame_F);
-    // archive_out << CHNVP(m_res_CF);
-    // archive_out << CHNVP(m_tol_CF);
     archive_out << CHNVP(m_full_state_x0);  // required for reduction
     archive_out << CHNVP(m_full_state_x);
-    // archive_out << CHNVP(U_locred);
-    // archive_out << CHNVP(Uloc_B); // updated at each timestep
     archive_out << CHNVP(Uloc_I);
-    // archive_out << CHNVP(P_F);
     archive_out << CHNVP(m_full_forces_internal);
     archive_out << CHNVP(full_M_loc);
     archive_out << CHNVP(full_K_loc);
@@ -3368,25 +3190,6 @@ bool ChCmsAssembly::SaveReducedModel(ChArchiveOut& archive_out) const {
     archive_out << CHNVP(m_scaling_factor_CqI);
     archive_out << CHNVP(m_num_coords_modal);
     archive_out << CHNVP(m_num_coords_static_correction);
-
-    // archive_out << CHNVP(m_num_bodies_internal);
-    // archive_out << CHNVP(m_num_links_internal);
-    // archive_out << CHNVP(m_num_meshes_internal);
-    // archive_out << CHNVP(m_num_otherphysicsitems_internal);
-    // archive_out << CHNVP(m_num_coords_pos_internal);
-    // archive_out << CHNVP(m_num_coords_vel_internal);
-    // archive_out << CHNVP(m_num_constr_internal);
-    // archive_out << CHNVP(m_num_constr_bil_internal);
-    // archive_out << CHNVP(m_num_constr_uni_internal);
-    // archive_out << CHNVP(m_num_bodies_boundary);
-    // archive_out << CHNVP(m_num_links_boundary);
-    // archive_out << CHNVP(m_num_meshes_boundary);
-    // archive_out << CHNVP(m_num_otherphysicsitems_boundary);
-    // archive_out << CHNVP(m_num_coords_pos_boundary);
-    // archive_out << CHNVP(m_num_coords_vel_boundary);
-    // archive_out << CHNVP(m_num_constr_boundary);
-    // archive_out << CHNVP(m_num_constr_bil_boundary);
-    // archive_out << CHNVP(m_num_constr_uni_boundary);
 
     if (!m_is_model_reduced) {
         archive_out << CHNVP(m_modal_eigvect);
