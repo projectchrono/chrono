@@ -29,7 +29,7 @@
 #include "chrono_dem/physics/ChSystemDem.h"
 
 #include "chrono_vsg/ChVisualSystemVSG.h"
-#include "chrono_vsg/utils/ChForceNetworkVSG.h"
+#include "chrono_vsg/plugins/ChForceNetworkVSG.h"
 
 namespace chrono {
 namespace dem {

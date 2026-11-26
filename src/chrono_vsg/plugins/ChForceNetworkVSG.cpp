@@ -19,7 +19,7 @@
 #include "chrono/assets/ChVisualMaterial.h"
 
 #include "chrono_vsg/ChVisualSystemVSG.h"
-#include "chrono_vsg/utils/ChForceNetworkVSG.h"
+#include "chrono_vsg/plugins/ChForceNetworkVSG.h"
 #include "chrono_vsg/utils/ChShaderUtilsVSG.h"
 #include "chrono_vsg/utils/ChShapeBuilderVSG.h"
 
