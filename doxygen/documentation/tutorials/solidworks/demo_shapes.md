@@ -201,7 +201,7 @@ chrono.ChCollisionModel.SetDefaultSuggestedMargin(0.005)
 
 + Modify the section that loads the .py system file as:
 ~~~{.py}
-exported_items = chrono.ImportSolidWorksSystem('./collisions')
+exported_items = chrono.ImportSolidWorksSystem('./collisions.py')
 ~~~
  
 
