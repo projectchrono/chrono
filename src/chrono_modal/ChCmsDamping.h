@@ -116,27 +116,6 @@ class ChApiModal ChCmsDampingFactorRayleigh : public ChCmsDampingFactorRmm {
     double beta;
 };
 
-/// Class for setting the damping via N damping factors z_i for all the modes
-/// of the subassembly, where assembly n.modes = (boundary coords+internal modes)
-///  R^ = V'^-1 * Dd * V^-1
-/// with Dd=diag { 2 z_1 w_1, 2 z_2 w_2, ..., 2 z_i w_i },
-/// and V = eigenvectors of (M^, K^). Note there can be more z_i than in the case of
-/// ChCmsDampingFactorRmm, ex. if one has 2 dynamic modes and 6 static modes, here you can have 8 z_i.
-class ChApiModal ChCmsDampingFactorAssembly : public ChCmsDamping {
-  public:
-    /// Construct from the z_i in coefficients in  Rmm=diag { 2 z_1 w_1, 2 z_2 w_2, ..., 2 z_i w_i }
-    /// for modes, and from alpha-beta Rayleigh coefficients for boundary nodes
-    ChCmsDampingFactorAssembly(const ChVectorDynamic<>& factors) : damping_factors(factors) {}
-
-    virtual void ComputeR(ChCmsAssembly& assembly,
-                          const ChMatrixDynamic<>& modal_M,
-                          const ChMatrixDynamic<>& modal_K,
-                          const ChMatrixDynamic<>& Psi,
-                          ChMatrixDynamic<>& modal_R) const;
-
-    ChVectorDynamic<> damping_factors;
-};
-
 /// Class for damping as reduction of the original damping matrix via the eigenvectors of the undamped assembly,
 /// i.e. the same eigenvectors used for reducing M and K as M^ = Psi'*M*Psi etc, as:
 ///    R^ = Psi'*R*Psi
