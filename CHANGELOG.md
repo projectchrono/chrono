@@ -5,6 +5,8 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Changed\] Refactoring of Chrono::Modal](#changed-refactoring-of-chronomodal)
+  - [\[Changed\] Acceleration-level assembly](#changed-acceleration-level-assembly)
   - [\[Changed\] Renamed ChForce methods](#changed-renamed-chforce-methods)
   - [\[Added\] Prescribed frame acceleration for FSI and preCICE simulations](#added-prescribed-frame-acceleration-for-fsi-and-precice-simulations)
   - [\[Changed\] Newton convergence test of implicit integrators](#changed-newton-convergence-test-of-implicit-integrators)
@@ -155,6 +157,88 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Changed] Refactoring of Chrono::Modal
+
+Chrono::Modal was split along the line between modal analysis and modal reduction. The eigenvalue solvers and the modal analysis classes, which do not depend on any reduction, moved to the core module (namespace `chrono`), and the modal analysis classes were renamed. Chrono::Modal keeps the modal reduction by component mode synthesis (CMS), whose classes now carry a `Cms` prefix, so that "modal" names only classes that compute or show modes. The mode-shape viewers moved next to their visualization systems: a new VSG plugin in Chrono::VSG, and the Irrlicht viewer in Chrono::Irrlicht. Spectra, which the eigenvalue solvers use, is now bundled with Chrono.
+
+The tables below translate the old names to the new ones. There are no aliases or forwarding headers for the old names.
+
+**Header files**
+
+| File                                         | Action                                                  |
+| :------------------------------------------- | :------------------------------------------------------ |
+| chrono_modal/ChGeneralizedEigenvalueSolver.h | rename: chrono/solver/ChGeneralizedEigenvalueSolver.h   |
+| chrono_modal/ChKrylovSchurEig.h              | rename: chrono/solver/ChKrylovSchurEig.h                |
+| chrono_modal/ChModalAssembly.h               | rename: chrono_modal/ChCmsAssembly.h                    |
+| chrono_modal/ChModalDamping.h                | rename: chrono_modal/ChCmsDamping.h                     |
+| chrono_modal/ChModalSolver.h                 | rename: chrono/physics/ChModalAnalysis.h                |
+| chrono_modal/ChModalSolverDamped.h           | rename: chrono/physics/ChModalAnalysisDamped.h          |
+| chrono_modal/ChModalSolverUndamped.h         | rename: chrono/physics/ChModalAnalysisUndamped.h        |
+| chrono_modal/ChModalVisualSystemIrrlicht.h   | rename: chrono_irrlicht/ChModalVisualSystemIrrlicht.h   |
+| chrono_modal/ChSymGenEigenvalueSolver.h      | rename: chrono/solver/ChSymGenEigenvalueSolver.h        |
+| chrono_modal/ChUnsymGenEigenvalueSolver.h    | rename: chrono/solver/ChUnsymGenEigenvalueSolver.h      |
+| chrono_vsg/utils/ChForceNetworkVSG.h         | rename: chrono_vsg/plugins/ChForceNetworkVSG.h          |
+
+**Classes and functions**
+
+The table is sorted by old class name, then by old function name. All eigenvalue solver and modal analysis classes and functions moved from namespace `chrono::modal` to `chrono`, including those whose names did not change.
+
+| Class                               | Function                          | Action                                                                                  |
+| :---------------------------------- | :-------------------------------- | :-------------------------------------------------------------------------------------- |
+| -                                   | CountNonZerosForEachRow           | remove (protected member of ChGeneralizedEigenvalueSolver)                              |
+| -                                   | CountNonZerosForEachRowTransposed | remove (protected member of ChGeneralizedEigenvalueSolver)                              |
+| -                                   | getColMajorSparseMatrix           | remove                                                                                  |
+| -                                   | PlaceMatrix                       | remove (protected member of ChGeneralizedEigenvalueSolver)                              |
+| -                                   | Solve                             | rename: SolveEigenProblem                                                               |
+| callback_Ax_sparse_shiftinvert      |                                   | remove                                                                                  |
+| ChModalAssembly                     |                                   | rename: ChCmsAssembly                                                                   |
+|                                     | operator=                         | remove (copy assignment is not supported)                                               |
+| ChModalDamping                      |                                   | rename: ChCmsDamping                                                                    |
+| ChModalDampingCustom                |                                   | rename: ChCmsDampingCustom                                                              |
+| ChModalDampingFactorAssembly        |                                   | remove (see Notes)                                                                      |
+| ChModalDampingFactorRayleigh        |                                   | rename: ChCmsDampingFactorRayleigh                                                      |
+| ChModalDampingFactorRmm             |                                   | rename: ChCmsDampingFactorRmm                                                           |
+| ChModalDampingNone                  |                                   | rename: ChCmsDampingNone                                                                |
+| ChModalDampingRayleigh              |                                   | rename: ChCmsDampingRayleigh                                                            |
+| ChModalDampingReductionR            |                                   | rename: ChCmsDampingReductionR                                                          |
+| ChModalSolver                       |                                   | rename: ChModalAnalysis                                                                 |
+| ChModalSolverDamped                 |                                   | rename: ChModalAnalysisDamped                                                           |
+| ChModalSolverUndamped               |                                   | rename: ChModalAnalysisUndamped                                                         |
+| ChModalVisualSystemIrrlicht         |                                   | move to namespace chrono::irrlicht                                                      |
+| ChSymGenEigenvalueSolverKrylovSchur |                                   | remove; use ChSymGenEigenvalueSolverLanczos or ChUnsymGenEigenvalueSolverKrylovSchur    |
+
+**Demos, tests and data**
+
+| Old                                          | New                                          |
+| :------------------------------------------- | :------------------------------------------- |
+| demos/modal/demo_MOD_analysis                | demos/fea/demo_FEA_modal_analysis            |
+| tests/unit_tests/modal/utest_MOD_eigensolver | tests/unit_tests/core/utest_CH_eigensolver   |
+| data/testing/modal                           | data/testing/eigensolver                     |
+
+**Notes**
+
++ Spectra 1.2.0 is bundled in `src/chrono_thirdparty/spectra` and used privately by the core module. The `spectra_INCLUDE_DIR` CMake variable, `FindSpectra.cmake` and the Spectra build scripts were removed, and `find_package(Chrono COMPONENTS Modal)` no longer looks for Spectra. Chrono::Modal has no dependencies beyond the core module.
+
++ Mode shapes are displayed by the new VSG plugin `ChModalVisualizationVSG` (`chrono_vsg/plugins/ChModalVisualizationVSG.h`, in the Chrono_vsg library) or by the header-only `ChModalVisualSystemIrrlicht` (now in Chrono::Irrlicht). Neither needs Chrono::Modal, and neither does `demo_FEA_modal_analysis`, which shows the modes of five assemblies side by side.
+
++ The modal analysis classes no longer call `Setup()` on the analyzed assembly. The variable and constraint offsets that the analysis changes are recomputed by the system at its next solve.
+
++ `ChModalDampingFactorAssembly` was removed. It was never validated, and it could not work as written: it combined eigenvectors of the damped state-space problem with the reduced mass matrix, whose dimensions differ.
+
++ The verbose mode of `ChCmsAssembly::DoModalReduction()` no longer writes debug files of the reduced matrices into the working directory. The matrices are available through the getters of `ChCmsAssembly` and through `GetSubassemblyMatrices()` and `WriteSubassemblyMatrices()`.
+
++ Archives written with `ChArchiveOut` that contain a `ChModalAssembly` no longer load, since they record the class name. Files written by `ChCmsAssembly::SaveReducedModel()` are not affected.
+
++ The modal analysis is documented in the core manual; the Chrono::Modal manual covers the modal reduction.
+
+## [Changed] Acceleration-level assembly
+
+`ChSystem::DoAssembly()` with the acceleration level but without the velocity level (`AssemblyAnalysis::Level::ACCELERATION`, alone or with `POSITION`) now keeps the velocities. The accelerations and reaction forces are computed at the current state directly from the acceleration-level equations, so the residual of an iterative solver is not amplified by the tiny internal step. Previously, this level also performed the velocity-level step, which changed the velocities. An open unilateral constraint would act as closed at acceleration level, so this analysis is not performed on a system with unilateral constraints: `DoAssembly()` then leaves the system state unchanged and returns the new flag `AssemblyAnalysis::ExitFlag::UNSUPPORTED_UNILATERAL`.
+
+The quadratic-velocity term of the acceleration-level constraint equations is now obtained from central differences of the velocity residual (Cq v + Ct), in the mode above, in `DoAssembly()` with the velocity level (as in `FULL`), and in `ChIntegrableIIorder::StateSolveA()`, which the explicit integrators use. This removes the error floor of the previous second differences (documented as about 1e-4 times a characteristic length of the model), and the term now includes the rate of change of Ct, which the previous one missed (for example, the angular acceleration of a speed motor that ramps up).
+
+Two virtual functions were added to `ChIntegrableIIorder`: `LoadConstraint_Cqv()` adds c Cq w to a vector, and `LoadConstraint_Bias()` adds the quadratic-velocity term, computed through `LoadConstraint_Cqv()`. `ChSystem` implements `LoadConstraint_Cqv()`. A custom integrable with constraints must implement it to use the acceleration-level assembly or the explicit integrators, since the default implementation throws.
 
 ## [Changed] Renamed ChForce methods
 
