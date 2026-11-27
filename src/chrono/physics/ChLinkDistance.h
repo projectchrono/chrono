@@ -51,8 +51,11 @@ class ChApi ChLinkDistance : public ChLink {
         Mode new_mode = Mode::BILATERAL  ///< set distance constraining mode
     );
 
-    /// Get the number of (bilateral) constraints introduced by this link.
-    virtual unsigned int GetNumConstraintsBilateral() override { return 1; }
+    /// Get the number of bilateral constraints introduced by this link (1 in the bilateral mode, 0 otherwise).
+    virtual unsigned int GetNumConstraintsBilateral() override { return mode == Mode::BILATERAL ? 1 : 0; }
+
+    /// Get the number of unilateral constraints introduced by this link (1 in the unilateral modes, 0 otherwise).
+    virtual unsigned int GetNumConstraintsUnilateral() override { return mode == Mode::BILATERAL ? 0 : 1; }
 
     /// Get the link frame1, relative to body1.
     /// Link frame1 is located on body1 at pos1, with the X axis pointing towards pos2.
