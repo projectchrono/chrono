@@ -15,6 +15,8 @@
 #include <cmath>
 
 #include "chrono/timestepper/ChTimestepperExplicit.h"
+#include "chrono/physics/ChSystem.h"
+#include "chrono/solver/ChIterativeSolverVI.h"
 
 namespace chrono {
 
@@ -409,6 +411,14 @@ CH_UPCASTING(ChTimestepperExplicitProjected, ChTimestepperExplicit)
 void ChTimestepperExplicitProjected::Advance(double dt) {
     integrable->StateSetup(X, V, A);
 
+    auto msys = dynamic_cast<ChSystem*>(integrable);
+    std::shared_ptr<ChIterativeSolverVI> mprojsolver;
+    if (msys) {
+        mprojsolver = std::dynamic_pointer_cast<ChIterativeSolverVI>(msys->GetSolver());
+        if (!mprojsolver)
+            throw std::invalid_argument("ChTimestepperExplicitProjected requires a ChIterativeSolverVI solver, e.g. ChSolverLumpedPSOR, ChSolverPSOR, etc.");
+    }
+
     // L may be needed for warm starting StateSolveCorrection.
     // Call it here before explicit_stepper->Advance(dt) may change L
     L.setZero(integrable->GetNumConstraints());
@@ -417,7 +427,14 @@ void ChTimestepperExplicitProjected::Advance(double dt) {
     // A) advance time step with explicit integrator,
     //    constraints not necessarily satisfied at acc. level,
     //    and not satisfied at all on position or velocity level
+
+    int old_max_iters = mprojsolver->GetMaxIterations();
+    mprojsolver->SetMaxIterations(0);  // disable projection in the solver, so that the explicit stepper does not do any projection
+
+    // perform explicit time step (e.g. Euler, RK, Leapfrog, etc.)
     this->explicit_stepper->Advance(dt);
+    
+    mprojsolver->SetMaxIterations(old_max_iters);  // re-enable projection in the solver, so that the explicit stepper does not do any projection
 
     L_expl.setZero(integrable->GetNumConstraints());  // reactions, if any, computed by the explicit stepper
     integrable->StateGatherReactions(L_expl);
@@ -449,8 +466,8 @@ void ChTimestepperExplicitProjected::Advance(double dt) {
     L *= dt;  // because L reactions = forces, but here we use L = impulses
 
     this->Qc_do_clamp = true;
-    // integrable->LoadResidual_F(R, dt);                        // R  = dt*f  NO! effect of forces F already taken into account by the explicit stepper
-    integrable->LoadResidual_Mv(R, V, 1.0);  // R += M*(v_old)
+    // integrable->LoadResidual_F(R, dt);        // R  = dt*f  NO! effect of forces F already taken into account by the explicit stepper
+    integrable->LoadResidual_Mv(R, V, 1.0);      // R += M*(v_old)
     integrable->LoadConstraint_C(Qc, stab_factor * 1.0 / dt, stab_factor * 1.0, true,
                                  Qc_clamping);   // Qc = C/dt   (true = clamping enabled, super handy for very small dt as often in explicit stepping)
     integrable->LoadConstraint_Ct(Qc, 1.0, dt);  // Qc += Ct    (sign will be flipped later by StateSolveCorrection)

@@ -107,7 +107,7 @@ int main(int argc, char* argv[]) {
     ChSystemNSC sys;
     sys.SetGravityY();
     sys.SetCollisionSystemType(ChCollisionSystem::Type::BULLET);
-    ChCollisionModel::SetDefaultSuggestedEnvelope(0.01);
+    ChCollisionModel::SetDefaultSuggestedEnvelope(0.1);
     ChCollisionModel::SetDefaultSuggestedMargin(0.02);
 
     // Create a contact material that will be shared among all collision shapes
@@ -144,7 +144,7 @@ int main(int argc, char* argv[]) {
     msection->SetShearModulus(0.01e9 * 0.3);
     msection->SetRayleighDamping(0.001);
 
-    for (int iz = 0; iz < 3; ++iz) {
+    for (int iz = 0; iz < 0; ++iz) {
         ChBuilderBeamEuler ebuilder;
         // Create a beam from a point to another
         ebuilder.BuildBeam(mesh,                    // the mesh where to put the created nodes and elements
@@ -285,7 +285,7 @@ int main(int argc, char* argv[]) {
     stepper->SetStabilizationFactor(0.8); // A good value is 0.8. Close to 1 means immediate constr. recovery, but may cause oscillations
     sys.SetTimestepper(stepper);
 
-    sys.SetMinBounceSpeed(0.6);
+    sys.SetMinBounceSpeed(0.1);
 
     // Simulation loop
     while (vis->Run()) {
