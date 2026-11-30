@@ -387,6 +387,18 @@ class ChApi ChIntegrableIIorder : public ChIntegrable {
         throw std::runtime_error("LoadResidual_Mv() not implemented, implicit integrators cannot be used. ");
     }
 
+    /// Increment a vector R with a term that has the damping matrix (-dF/dv, the R part of the KRM matrices)
+    /// multiplied a given vector w:
+    ///    R += c*(-dF/dv)*w
+    /// Used by the linearized implicit Euler integrators, which solve directly for v_new: their right-hand side
+    /// M*v_old + dt*F(x_old, v_old) needs + dt*(-dF/dv)*v_old, otherwise the velocity-dependent part of F is
+    /// counted twice (once in F, once through the -dt*dF/dv term of the system matrix). The default does nothing,
+    /// which is exact when no item provides a damping matrix.
+    virtual void LoadResidual_Rv(ChVectorDynamic<>& R,        ///< result: the R residual, R += c*(-dF/dv)*w
+                                 const ChVectorDynamic<>& w,  ///< the w vector
+                                 const double c               ///< a scaling factor
+    ) {}
+
     /// Adds the lumped mass to a Md vector, representing a mass diagonal matrix. Used by lumped explicit integrators.
     /// If mass lumping is impossible or approximate, adds scalar error to "error" parameter.
     ///    Md += c*diag(M)    or   Md += c*HRZ(M)

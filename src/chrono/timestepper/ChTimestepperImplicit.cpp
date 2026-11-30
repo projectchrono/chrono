@@ -559,11 +559,18 @@ void ChTimestepperEulerImplicitLinearized::OnAdvance(double dt) {
     //
     // becomes the Anitescu/Trinkle timestepper:
     //
-    // [ M - dt*dF/dv - dt^2*dF/dx    Cq' ] [ v_new  ] = [ M*(v_old) + dt*f]
+    // [ M - dt*dF/dv - dt^2*dF/dx    Cq' ] [ v_new  ] = [ M*(v_old) + dt*f - dt*dF/dv*v_old]
     // [ Cq                           0   ] [ -dt*l  ] = [ -C/dt - Ct ]
+    //
+    // The -dt*dF/dv*v_old term makes this the linearization of backward Euler about (x_old, v_old):
+    // M*(v_new - v_old) = dt*[f + dF/dx*dt*v_new + dF/dv*(v_new - v_old)]. Without it, the velocity part of f,
+    // already evaluated at v_old, is counted again by the matrix: a damper c then gives
+    // v_new = (1 - dt*c/m)/(1 + dt*c/m)*v_old (twice the damping, and a sign flip for dt*c > m)
+    // instead of v_new = v_old/(1 + dt*c/m).
 
     integrable->LoadResidual_F(R, dt);       // R  = df*f
     integrable->LoadResidual_Mv(R, V, 1.0);  // R += M*(v_old)
+    integrable->LoadResidual_Rv(R, V, dt);   // R += dt*(-dF/dv)*v_old, see above
     integrable->LoadConstraint_C(Qc, 1.0 / dt, 1.0, Qc_do_clamp,
                                  Qc_clamping);  // Qc = C/dt  (sign will be flipped later in StateSolveCorrection) (for vel constr. Qc = C)
     integrable->LoadConstraint_Ct(Qc, 1.0, dt); // Qc += Ct  (sign will be flipped later in StateSolveCorrection) (for vel constr. Qc += Ct*h)
@@ -646,6 +653,7 @@ void ChTimestepperEulerImplicitProjected::OnAdvance(double dt) {
 
     integrable->LoadResidual_F(R, dt);                           // R  = dt*f
     integrable->LoadResidual_Mv(R, V, 1.0);                      // R += M*(v_old)
+    integrable->LoadResidual_Rv(R, V, dt);                       // R += dt*(-dF/dv)*v_old (see linearized Euler)
     integrable->LoadConstraint_C(Qc, 1.0 / dt, 1.0, Qc_do_clamp, 0);  // Qc = C/dt  ...may be avoided...
     integrable->LoadConstraint_Ct(Qc, 1.0, dt);  // Qc += Ct    (sign will be flipped later by StateSolveCorrection)
 
