@@ -21,31 +21,30 @@ namespace chrono {
 // Register into the object factory, to enable run-time dynamic creation and persistence
 // CH_FACTORY_REGISTER(ChGeometry)  // NO! Abstract class!
 
-class ChGeometry_Type_enum_mapper : public ChGeometry {
-  public:
-    CH_ENUM_MAPPER_BEGIN(Type);
-    CH_ENUM_VAL(Type::NONE);
-    CH_ENUM_VAL(Type::SPHERE);
-    CH_ENUM_VAL(Type::ELLIPSOID);
-    CH_ENUM_VAL(Type::BOX);
-    CH_ENUM_VAL(Type::CYLINDER);
-    CH_ENUM_VAL(Type::TRIANGLE);
-    CH_ENUM_VAL(Type::CAPSULE);
-    CH_ENUM_VAL(Type::CONE);
-    CH_ENUM_VAL(Type::LINE);
-    CH_ENUM_VAL(Type::LINE_ARC);
-    CH_ENUM_VAL(Type::LINE_BEZIER);
-    CH_ENUM_VAL(Type::LINE_CAM);
-    CH_ENUM_VAL(Type::LINE_PATH);
-    CH_ENUM_VAL(Type::LINE_POLY);
-    CH_ENUM_VAL(Type::LINE_SEGMENT);
-    CH_ENUM_VAL(Type::ROUNDED_BOX);
-    CH_ENUM_VAL(Type::ROUNDED_CYLINDER);
-    CH_ENUM_VAL(Type::TRIANGLEMESH);
-    CH_ENUM_VAL(Type::TRIANGLEMESH_CONNECTED);
-    CH_ENUM_VAL(Type::TRIANGLEMESH_SOUP);
-    CH_ENUM_MAPPER_END(Type);
-};
+
+CH_ENUM_MAPPER_BEGIN(ChGeometry_Type_mapper, ChGeometry::Type)
+CH_ENUM_VAL(NONE)
+CH_ENUM_VAL(SPHERE)
+CH_ENUM_VAL(ELLIPSOID)
+CH_ENUM_VAL(BOX)
+CH_ENUM_VAL(CYLINDER)
+CH_ENUM_VAL(TRIANGLE)
+CH_ENUM_VAL(CAPSULE)
+CH_ENUM_VAL(CONE)
+CH_ENUM_VAL(LINE)
+CH_ENUM_VAL(LINE_ARC)
+CH_ENUM_VAL(LINE_BEZIER)
+CH_ENUM_VAL(LINE_CAM)
+CH_ENUM_VAL(LINE_PATH)
+CH_ENUM_VAL(LINE_POLY)
+CH_ENUM_VAL(LINE_SEGMENT)
+CH_ENUM_VAL(ROUNDED_BOX)
+CH_ENUM_VAL(ROUNDED_CYLINDER)
+CH_ENUM_VAL(TRIANGLEMESH)
+CH_ENUM_VAL(TRIANGLEMESH_CONNECTED)
+CH_ENUM_VAL(TRIANGLEMESH_SOUP)
+CH_ENUM_MAPPER_END(ChGeometry_Type_mapper)
+
 
 ChAABB ChGeometry::GetBoundingBox() const {
     return ChAABB();
@@ -65,17 +64,15 @@ double ChGeometry::GetBoundingSphereRadius() const {
 void ChGeometry::ArchiveOut(ChArchiveOut& archive_out) {
     // version number
     archive_out.VersionWrite<ChGeometry>();
-    ChGeometry_Type_enum_mapper::Type_mapper typemapper;
     Type type = GetType();
-    archive_out << CHNVP(typemapper(type), "ChGeometry__Type");
+    archive_out << CHNVP(ChGeometry_Type_mapper(type), "ChGeometry__Type");  // unnecessary-not data, but useful for debugging
 }
 
 void ChGeometry::ArchiveIn(ChArchiveIn& archive_in) {
     // version number
     /*int version =*/archive_in.VersionRead<ChGeometry>();
-    ChGeometry_Type_enum_mapper::Type_mapper typemapper;
     Type type = GetType();
-    archive_in >> CHNVP(typemapper(type), "ChGeometry__Type");
+    archive_in >> CHNVP(ChGeometry_Type_mapper(type), "ChGeometry__Type");  // unnecessary-not data, but useful for debugging
 }
 
 }  // end namespace chrono

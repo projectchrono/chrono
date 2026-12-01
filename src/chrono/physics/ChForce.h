@@ -153,22 +153,6 @@ class ChApi ChForce : public ChObj {
     virtual void ArchiveIn(ChArchiveIn& archive_in) override;
 
   private:
-    CH_ENUM_MAPPER_BEGIN(ForceType);
-    CH_ENUM_VAL(FORCE);
-    CH_ENUM_VAL(TORQUE);
-    CH_ENUM_MAPPER_END(ForceType);
-
-    CH_ENUM_MAPPER_BEGIN(ReferenceFrame);
-    CH_ENUM_VAL(BODY);
-    CH_ENUM_VAL(WORLD);
-    CH_ENUM_MAPPER_END(ReferenceFrame);
-
-    CH_ENUM_MAPPER_BEGIN(AlignmentFrame);
-    CH_ENUM_VAL(BODY_DIR);
-    CH_ENUM_VAL(WORLD_DIR);
-    CH_ENUM_MAPPER_END(AlignmentFrame);
-
-  private:
     ChBody* Body;  ///< object of application
 
     ForceType mode;        ///< force or torque

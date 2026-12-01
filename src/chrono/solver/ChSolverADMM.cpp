@@ -869,15 +869,12 @@ double ChSolverADMM::_SolveFast(ChSystemDescriptor& sysd) {
 //////////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////////
 
-class ChSolverADMM_StepType_enum_mapper : public ChSolverADMM {
-  public:
-    CH_ENUM_MAPPER_BEGIN(AdmmStepType);
-    CH_ENUM_VAL(NONE);
-    CH_ENUM_VAL(BALANCED_UNSCALED);
-    CH_ENUM_VAL(BALANCED_FAST);
-    CH_ENUM_VAL(BALANCED_RANGE);
-    CH_ENUM_MAPPER_END(AdmmStepType);
-};
+CH_ENUM_MAPPER_BEGIN(ChSolverADMM_AdmmStepType_mapper, ChSolverADMM::AdmmStepType)
+CH_ENUM_VAL(NONE)
+CH_ENUM_VAL(BALANCED_UNSCALED)
+CH_ENUM_VAL(BALANCED_FAST)
+CH_ENUM_VAL(BALANCED_RANGE)
+CH_ENUM_MAPPER_END(ChSolverADMM_AdmmStepType_mapper)
 
 void ChSolverADMM::ArchiveOut(ChArchiveOut& archive_out) {
     // version number
@@ -894,8 +891,7 @@ void ChSolverADMM::ArchiveOut(ChArchiveOut& archive_out) {
     archive_out << CHNVP(stepadjust_maxfactor);
     archive_out << CHNVP(tol_prim);
     archive_out << CHNVP(tol_dual);
-    ChSolverADMM_StepType_enum_mapper::AdmmStepType_mapper mmapper;
-    archive_out << CHNVP(mmapper(this->stepadjust_type), "stepadjust_type");
+    archive_out << CHNVP(ChSolverADMM_AdmmStepType_mapper(this->stepadjust_type), "stepadjust_type");
 }
 
 void ChSolverADMM::ArchiveIn(ChArchiveIn& archive_in) {
@@ -913,8 +909,7 @@ void ChSolverADMM::ArchiveIn(ChArchiveIn& archive_in) {
     archive_in >> CHNVP(stepadjust_maxfactor);
     archive_in >> CHNVP(tol_prim);
     archive_in >> CHNVP(tol_dual);
-    ChSolverADMM_StepType_enum_mapper::AdmmStepType_mapper mmapper;
-    archive_in >> CHNVP(mmapper(this->stepadjust_type), "stepadjust_type");
+    archive_in >> CHNVP(ChSolverADMM_AdmmStepType_mapper(this->stepadjust_type), "stepadjust_type");
 }
 
 }  // end namespace chrono

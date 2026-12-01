@@ -243,8 +243,7 @@ void ChGlyphs::ArchiveOut(ChArchiveOut& archive_out) {
     ChVisualShape::ArchiveOut(archive_out);
     // serialize all member data:
     archive_out << CHNVP(points);
-    eCh_GlyphType_mapper mmapper;
-    archive_out << CHNVP(mmapper(draw_mode), "draw_mode");
+    archive_out << CHNVP(eCh_GlyphType_mapper(draw_mode), "draw_mode");
     archive_out << CHNVP(zbuffer_hide);
     archive_out << CHNVP(m_properties);
 }
@@ -256,8 +255,7 @@ void ChGlyphs::ArchiveIn(ChArchiveIn& archive_in) {
     ChVisualShape::ArchiveIn(archive_in);
     // stream in all member data:
     archive_in >> CHNVP(points);
-    eCh_GlyphType_mapper mmapper;
-    archive_in >> CHNVP(mmapper(draw_mode), "draw_mode");
+    archive_in >> CHNVP(eCh_GlyphType_mapper(draw_mode), "draw_mode");
     archive_in >> CHNVP(zbuffer_hide);
     archive_in >> CHNVP(m_properties);
 }

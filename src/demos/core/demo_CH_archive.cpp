@@ -42,17 +42,17 @@ using namespace chrono;
 // Serializing enums to ascii 'human readable' strings is possible by means
 // of the three macros CH_ENUM_MAPPER_BEGIN CH_ENUM_VAL CH_ENUM_MAPPER_END.
 // Use them as in the following example - possibly implement it right after your enums.
-// After this, you have a class called "MyEnum_mapper", inherited
-// from ChEnumMapper, and you can use it for converting enums from/to strings.
+// After this, you have an object called "MyEnum_mapper", inherited
+// and you can use it for converting enums from/to strings.
 // If you forget one of the CH_ENUM_VAL, the correspondent enum value will
 // be simply converted to a string with a number, and all will work fine.
 enum myEnum { ATHLETIC = 0, SKINNY = 3, FAT };
 
-CH_ENUM_MAPPER_BEGIN(myEnum);
-CH_ENUM_VAL(ATHLETIC);
-CH_ENUM_VAL(SKINNY);
-CH_ENUM_VAL(FAT, "fatty");  // overrides the "FAT" mapped string with "fatty"
-CH_ENUM_MAPPER_END(myEnum);
+CH_ENUM_MAPPER_BEGIN(MyEnum_mapper, myEnum)
+CH_ENUM_VAL(ATHLETIC)
+CH_ENUM_VAL(SKINNY)
+CH_ENUM_VAL(FAT, "fatty")  // overrides the "FAT" mapped string with "fatty"
+CH_ENUM_MAPPER_END(MyEnum_mapper)
 
 // Define some example classes just for showing how CHRONO serialization
 // system works, even with inheritance and versioning...
@@ -90,9 +90,7 @@ class myEmployee {
         // stream out all member data
         archive_out << CHNVP(age);
         archive_out << CHNVP(wages);
-        myEnum_mapper enum_map;
-        archive_out << CHNVP(enum_map(body),
-                             "body");  // note: CHNVP macro can override names used when streaming to ascii..
+        archive_out << CHNVP(MyEnum_mapper(body), "body");  // note: CHNVP macro can override names..
     }
     virtual void ArchiveIn(ChArchiveIn& archive_in)  // NEEDED for Chrono serialization
     {
@@ -101,8 +99,7 @@ class myEmployee {
         // stream in all member data
         archive_in >> CHNVP(age);
         archive_in >> CHNVP(wages);
-        myEnum_mapper enum_map;
-        archive_in >> CHNVP(enum_map(body), "body");
+        archive_in >> CHNVP(MyEnum_mapper(body), "body");
     }
 
     // Optional: implement ArchiveContainerName()  so that, when supported as in JSON,

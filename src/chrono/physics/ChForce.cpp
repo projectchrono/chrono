@@ -264,6 +264,22 @@ void ChForce::Update(double time, UpdateFlags update_flags) {
     UpdateState();
 }
 
+
+CH_ENUM_MAPPER_BEGIN(ChForce_ForceType_mapper, ChForce::ForceType);
+CH_ENUM_VAL(FORCE);
+CH_ENUM_VAL(TORQUE);
+CH_ENUM_MAPPER_END(ChForce_ForceType_mapper)
+
+CH_ENUM_MAPPER_BEGIN(ChForce_ReferenceFrame_mapper, ChForce::ReferenceFrame)
+CH_ENUM_VAL(BODY)
+CH_ENUM_VAL(WORLD)
+CH_ENUM_MAPPER_END(ChForce_ReferenceFrame_mapper)
+
+CH_ENUM_MAPPER_BEGIN(ChForce_AlignmentFrame_mapper, ChForce::AlignmentFrame)
+CH_ENUM_VAL(BODY_DIR)
+CH_ENUM_VAL(WORLD_DIR)
+CH_ENUM_MAPPER_END(ChForce_AlignmentFrame_mapper)
+
 void ChForce::ArchiveOut(ChArchiveOut& archive_out) {
     // class version number
     archive_out.VersionWrite<ChForce>();
@@ -273,12 +289,9 @@ void ChForce::ArchiveOut(ChArchiveOut& archive_out) {
 
     // stream out all member data
 
-    ForceType_mapper ftypemapper;
-    archive_out << CHNVP(ftypemapper(mode), "force_type");
-    ReferenceFrame_mapper refmapper;
-    archive_out << CHNVP(refmapper(frame), "reference_frame_type");
-    AlignmentFrame_mapper alignmapper;
-    archive_out << CHNVP(alignmapper(align), "alignment_frame_type");
+    archive_out << CHNVP(ChForce_ForceType_mapper(mode), "force_type");
+    archive_out << CHNVP(ChForce_ReferenceFrame_mapper(frame), "reference_frame_type");
+    archive_out << CHNVP(ChForce_AlignmentFrame_mapper(align), "alignment_frame_type");
 
     archive_out << CHNVP(app_point_rel);
     archive_out << CHNVP(app_point_abs);
@@ -304,12 +317,9 @@ void ChForce::ArchiveIn(ChArchiveIn& archive_in) {
 
     // stream in all member data
 
-    ForceType_mapper ftypemapper;
-    archive_in >> CHNVP(ftypemapper(mode), "force_type");
-    ReferenceFrame_mapper refmapper;
-    archive_in >> CHNVP(refmapper(frame), "reference_frame_type");
-    AlignmentFrame_mapper alignmapper;
-    archive_in >> CHNVP(alignmapper(align), "alignment_frame_type");
+    archive_in >> CHNVP(ChForce_ForceType_mapper(mode), "force_type");
+    archive_in >> CHNVP(ChForce_ReferenceFrame_mapper(frame), "reference_frame_type");
+    archive_in >> CHNVP(ChForce_AlignmentFrame_mapper(align), "alignment_frame_type");
 
     archive_in >> CHNVP(app_point_rel);
     archive_in >> CHNVP(app_point_abs);

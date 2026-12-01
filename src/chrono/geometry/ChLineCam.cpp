@@ -21,16 +21,6 @@ namespace chrono {
 // Register into the object factory, to enable run-time dynamic creation and persistence
 CH_FACTORY_REGISTER(ChLineCam)
 
-class ChLineCam_enum_mapper : public ChLineCam {
-  public:
-    CH_ENUM_MAPPER_BEGIN(TypeFollower);
-    CH_ENUM_VAL(TypeFollower::TRANSLATING_INLINE);
-    CH_ENUM_VAL(TypeFollower::TRANSLATING_OFFSET);
-    CH_ENUM_VAL(TypeFollower::TRANSLATING_FLAT);
-    CH_ENUM_VAL(TypeFollower::OSCILLATING_ROLLER);
-    CH_ENUM_VAL(TypeFollower::OSCILLATING_FLAT);
-    CH_ENUM_MAPPER_END(TypeFollower);
-};
 
 // =============================================================================
 // ChLineCam
@@ -56,6 +46,16 @@ ChVector3d ChLineCam::Evaluate(double parU) const {
     return EvaluateCam(parU, tmp1, tmp2);
 }
 
+
+
+CH_ENUM_MAPPER_BEGIN(TypeFollower_mapper, ChLineCam::TypeFollower)
+CH_ENUM_VAL(TRANSLATING_INLINE)
+CH_ENUM_VAL(TRANSLATING_OFFSET)
+CH_ENUM_VAL(TRANSLATING_FLAT)
+CH_ENUM_VAL(OSCILLATING_ROLLER)
+CH_ENUM_VAL(OSCILLATING_FLAT)
+CH_ENUM_MAPPER_END(TypeFollower_mapper)
+
 void ChLineCam::ArchiveOut(ChArchiveOut& archive_out) {
     // version number
     archive_out.VersionWrite<ChLineCam>();
@@ -63,8 +63,7 @@ void ChLineCam::ArchiveOut(ChArchiveOut& archive_out) {
     ChLine::ArchiveOut(archive_out);
     // serialize all member data:
 
-    ChLineCam_enum_mapper::TypeFollower_mapper mapper;
-    archive_out << CHNVP(mapper(type), "ChLineCam__Type");
+    archive_out << CHNVP(TypeFollower_mapper(type), "ChLineCam__Type");
     archive_out << CHNVP(origin);
     archive_out << CHNVP(motlaw);
     archive_out << CHNVP(phase);
@@ -77,8 +76,7 @@ void ChLineCam::ArchiveIn(ChArchiveIn& archive_in) {
     /*int version =*/archive_in.VersionRead<ChLineCam>();
     ChLine::ArchiveIn(archive_in);
 
-    ChLineCam_enum_mapper::TypeFollower_mapper mapper;
-    archive_in >> CHNVP(mapper(type), "ChLineCam__Type");
+    archive_in >> CHNVP(TypeFollower_mapper(type), "ChLineCam__Type");
     archive_in >> CHNVP(origin);
     archive_in >> CHNVP(motlaw);
     archive_in >> CHNVP(phase);

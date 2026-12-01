@@ -133,12 +133,12 @@ class ChApi ChGlyphs : public ChVisualShape {
     virtual void ArchiveIn(ChArchiveIn& archive_in) override;
 
     /// @cond
-    CH_ENUM_MAPPER_BEGIN(eCh_GlyphType);
+    CH_ENUM_MAPPER_BEGIN(eCh_GlyphType_mapper, eCh_GlyphType);
     CH_ENUM_VAL(GLYPH_POINT);
     CH_ENUM_VAL(GLYPH_VECTOR);
     CH_ENUM_VAL(GLYPH_COORDSYS);
     CH_ENUM_VAL(GLYPH_TENSOR);
-    CH_ENUM_MAPPER_END(eCh_GlyphType);
+    CH_ENUM_MAPPER_END(eCh_GlyphType_mapper);
     /// @endcond
 
     std::vector<ChVector3d> points;

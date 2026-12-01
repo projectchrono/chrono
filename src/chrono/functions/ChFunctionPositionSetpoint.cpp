@@ -108,14 +108,21 @@ ChVector3d ChFunctionPositionSetpoint::GetLinAcc(double s) const {
     return P_dsds;
 }
 
+
+CH_ENUM_MAPPER_BEGIN(eChSetpointMode_mapper, ChFunctionPositionSetpoint::eChSetpointMode);
+CH_ENUM_VAL(ZERO_ORDER_HOLD);
+CH_ENUM_VAL(FIRST_ORDER_HOLD);
+CH_ENUM_VAL(SOH);
+CH_ENUM_VAL(OVERRIDE);
+CH_ENUM_MAPPER_END(eChSetpointMode_mapper);
+
 void ChFunctionPositionSetpoint::ArchiveOut(ChArchiveOut& archive_out) {
     // version number
     archive_out.VersionWrite<ChFunctionPositionSetpoint>();
     // serialize parent class
     ChFunctionPosition::ArchiveOut(archive_out);
     // serialize all member data:
-    eChSetpointMode_mapper mmapper;
-    archive_out << CHNVP(mmapper(mode), "mode");
+    archive_out << CHNVP(eChSetpointMode_mapper(mode), "mode");
     archive_out << CHNVP(P);
     archive_out << CHNVP(P_ds);
     archive_out << CHNVP(P_dsds);
@@ -127,8 +134,7 @@ void ChFunctionPositionSetpoint::ArchiveIn(ChArchiveIn& archive_in) {
     // deserialize parent class
     ChFunctionPosition::ArchiveIn(archive_in);
     // deserialize all member data:
-    eChSetpointMode_mapper mmapper;
-    archive_in >> CHNVP(mmapper(mode), "mode");
+    archive_in >> CHNVP(eChSetpointMode_mapper(mode), "mode");
     archive_in >> CHNVP(P);
     archive_in >> CHNVP(P_ds);
     archive_in >> CHNVP(P_dsds);

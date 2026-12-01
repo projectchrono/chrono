@@ -264,14 +264,11 @@ void ChMarker::UpdatedExternalTime(double prevtime, double mtime) {
 
 // -----------------------------------------------------------------------------
 
-class ChMarker_MotionType_enum_mapper : public ChMarker {
-  public:
-    CH_ENUM_MAPPER_BEGIN(MotionType);
-    CH_ENUM_VAL(MotionType::FUNCTIONS);
-    CH_ENUM_VAL(MotionType::KEYFRAMED);
-    CH_ENUM_VAL(MotionType::EXTERNAL);
-    CH_ENUM_MAPPER_END(MotionType);
-};
+CH_ENUM_MAPPER_BEGIN(ChMarker_MotionType_mapper, ChMarker::MotionType)
+CH_ENUM_VAL(FUNCTIONS)
+CH_ENUM_VAL(KEYFRAMED)
+CH_ENUM_VAL(EXTERNAL)
+CH_ENUM_MAPPER_END(ChMarker_MotionType_mapper)
 
 void ChMarker::ArchiveOut(ChArchiveOut& archive_out) {
     // version number
@@ -283,8 +280,7 @@ void ChMarker::ArchiveOut(ChArchiveOut& archive_out) {
     ChFrameMoving<double>::ArchiveOut(archive_out);
 
     // serialize all member data:
-    ChMarker_MotionType_enum_mapper::MotionType_mapper typemapper;
-    archive_out << CHNVP(typemapper(m_motion_type), "m_motion_type");
+    archive_out << CHNVP(ChMarker_MotionType_mapper(m_motion_type), "m_motion_type");
     archive_out << CHNVP(m_motion_X);
     archive_out << CHNVP(m_motion_Y);
     archive_out << CHNVP(m_motion_Z);
@@ -304,8 +300,7 @@ void ChMarker::ArchiveIn(ChArchiveIn& archive_in) {
     ChFrameMoving<double>::ArchiveIn(archive_in);
 
     // stream in all member data:
-    ChMarker_MotionType_enum_mapper::MotionType_mapper typemapper;
-    archive_in >> CHNVP(typemapper(m_motion_type), "m_motion_type");
+    archive_in >> CHNVP(ChMarker_MotionType_mapper(m_motion_type), "m_motion_type");
     archive_in >> CHNVP(m_motion_X);
     archive_in >> CHNVP(m_motion_Y);
     archive_in >> CHNVP(m_motion_Z);

@@ -1810,29 +1810,7 @@ void ChLinkLock::ConstraintsFetch_react(double factor) {
 
 // SERIALIZATION
 
-// To avoid putting the following mapper macro inside the class definition,
-// enclose macros in local 'ChLinkLock_Type_enum_mapper'.
-class ChLinkLock_Type_enum_mapper : public ChLinkLock {
-  public:
-    CH_ENUM_MAPPER_BEGIN(Type);
-    CH_ENUM_VAL(Type::LOCK);
-    CH_ENUM_VAL(Type::SPHERICAL);
-    CH_ENUM_VAL(Type::POINTPLANE);
-    CH_ENUM_VAL(Type::POINTLINE);
-    CH_ENUM_VAL(Type::CYLINDRICAL);
-    CH_ENUM_VAL(Type::PRISMATIC);
-    CH_ENUM_VAL(Type::PLANEPLANE);
-    CH_ENUM_VAL(Type::OLDHAM);
-    CH_ENUM_VAL(Type::REVOLUTE);
-    CH_ENUM_VAL(Type::FREE);
-    CH_ENUM_VAL(Type::ALIGN);
-    CH_ENUM_VAL(Type::PARALLEL);
-    CH_ENUM_VAL(Type::PERPEND);
-    CH_ENUM_VAL(Type::TRAJECTORY);
-    CH_ENUM_VAL(Type::CLEARANCE);
-    CH_ENUM_VAL(Type::REVOLUTEPRISMATIC);
-    CH_ENUM_MAPPER_END(Type);
-};
+
 
 bool ChLinkLock::SupportsCheckpoint() const {
     for (const auto* limit : {limit_X.get(), limit_Y.get(), limit_Z.get(), limit_Rx.get(), limit_Ry.get(), limit_Rz.get(), limit_Rp.get(), limit_D.get()}) {
@@ -1842,6 +1820,26 @@ bool ChLinkLock::SupportsCheckpoint() const {
     return ChLinkMarkers::SupportsCheckpoint();
 }
 
+
+CH_ENUM_MAPPER_BEGIN(ChLinkLock_Type_mapper, ChLinkLock::Type)
+CH_ENUM_VAL(LOCK)
+CH_ENUM_VAL(SPHERICAL)
+CH_ENUM_VAL(POINTPLANE)
+CH_ENUM_VAL(POINTLINE)
+CH_ENUM_VAL(CYLINDRICAL)
+CH_ENUM_VAL(PRISMATIC)
+CH_ENUM_VAL(PLANEPLANE)
+CH_ENUM_VAL(OLDHAM)
+CH_ENUM_VAL(REVOLUTE)
+CH_ENUM_VAL(FREE)
+CH_ENUM_VAL(ALIGN)
+CH_ENUM_VAL(PARALLEL)
+CH_ENUM_VAL(PERPEND)
+CH_ENUM_VAL(TRAJECTORY)
+CH_ENUM_VAL(CLEARANCE)
+CH_ENUM_VAL(REVOLUTEPRISMATIC)
+CH_ENUM_MAPPER_END(ChLinkLock_Type_mapper)
+
 void ChLinkLock::ArchiveOut(ChArchiveOut& archive_out) {
     // version number
     archive_out.VersionWrite<ChLinkLock>();
@@ -1850,8 +1848,7 @@ void ChLinkLock::ArchiveOut(ChArchiveOut& archive_out) {
     ChLinkMarkers::ArchiveOut(archive_out);
 
     // serialize all member data
-    ChLinkLock_Type_enum_mapper::Type_mapper typemapper;
-    archive_out << CHNVP(typemapper(type), "link_type");
+    archive_out << CHNVP(ChLinkLock_Type_mapper(type), "link_type");
 
     archive_out << CHNVP(mask);  //// TODO: needed?
 
@@ -1886,9 +1883,8 @@ void ChLinkLock::ArchiveIn(ChArchiveIn& archive_in) {
     ChLinkMarkers::ArchiveIn(archive_in);
 
     // deserialize all member data
-    ChLinkLock_Type_enum_mapper::Type_mapper typemapper;
     Type link_type;
-    archive_in >> CHNVP(typemapper(link_type), "link_type");
+    archive_in >> CHNVP(ChLinkLock_Type_mapper(link_type), "link_type");
     ChangeType(link_type);
 
     ////if (mask) delete (mask);
@@ -2378,21 +2374,16 @@ void ChLinkLockLock::UpdateState() {
     }
 }
 
-// To avoid putting the following mapper macro inside the class definition,
-// enclose macros in local 'ChLinkLockLock_RotRep_enum_mapper'.
-class ChLinkLockLock_RotRep_enum_mapper : public ChLinkLockLock {
-  public:
-    typedef RotRepresentation ChRotationRepresentation;
 
-    CH_ENUM_MAPPER_BEGIN(ChRotationRepresentation);
-    CH_ENUM_VAL(RotRepresentation::ANGLE_AXIS);
-    CH_ENUM_VAL(RotRepresentation::EULER_ANGLES_ZXZ);
-    CH_ENUM_VAL(RotRepresentation::CARDAN_ANGLES_ZXY);
-    CH_ENUM_VAL(RotRepresentation::CARDAN_ANGLES_ZYX);
-    CH_ENUM_VAL(RotRepresentation::CARDAN_ANGLES_XYZ);
-    CH_ENUM_VAL(RotRepresentation::RODRIGUES);
-    CH_ENUM_MAPPER_END(ChRotationRepresentation);
-};
+CH_ENUM_MAPPER_BEGIN(ChLinkLockLock_RotRepresentation, RotRepresentation)
+CH_ENUM_VAL(ANGLE_AXIS)
+CH_ENUM_VAL(EULER_ANGLES_ZXZ)
+CH_ENUM_VAL(CARDAN_ANGLES_ZXY)
+CH_ENUM_VAL(CARDAN_ANGLES_ZYX)
+CH_ENUM_VAL(CARDAN_ANGLES_XYZ)
+CH_ENUM_VAL(RODRIGUES)
+CH_ENUM_MAPPER_END(ChLinkLockLock_RotRepresentation);
+
 
 void ChLinkLockLock::ArchiveOut(ChArchiveOut& archive_out) {
     // version number
@@ -2432,8 +2423,7 @@ void ChLinkLockLock::ArchiveOut(ChArchiveOut& archive_out) {
     archive_out << CHNVP(motion_ang3);
     archive_out << CHNVP(motion_axis);
 
-    ChLinkLockLock_RotRep_enum_mapper::ChRotationRepresentation_mapper setmapper;
-    archive_out << CHNVP(setmapper(angleset), "angle_set");
+    archive_out << CHNVP(ChLinkLockLock_RotRepresentation(angleset), "angle_set");
 }
 
 void ChLinkLockLock::ArchiveIn(ChArchiveIn& archive_in) {
@@ -2474,8 +2464,7 @@ void ChLinkLockLock::ArchiveIn(ChArchiveIn& archive_in) {
     archive_in >> CHNVP(motion_ang3);
     archive_in >> CHNVP(motion_axis);
 
-    ChLinkLockLock_RotRep_enum_mapper::ChRotationRepresentation_mapper setmapper;
-    archive_in >> CHNVP(setmapper(angleset), "angle_set");
+    archive_in >> CHNVP(ChLinkLockLock_RotRepresentation(angleset), "angle_set");
 }
 
 // =======================================================================================

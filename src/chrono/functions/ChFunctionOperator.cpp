@@ -72,6 +72,19 @@ double ChFunctionOperator::GetVal(double x) const {
     return res;
 }
 
+CH_ENUM_MAPPER_BEGIN(OpType_mapper, ChFunctionOperator::OpType);
+CH_ENUM_VAL(ADD);
+CH_ENUM_VAL(SUB);
+CH_ENUM_VAL(MUL);
+CH_ENUM_VAL(DIV);
+CH_ENUM_VAL(POW);
+CH_ENUM_VAL(MAX);
+CH_ENUM_VAL(MIN);
+CH_ENUM_VAL(MODULO);
+CH_ENUM_VAL(FABS);
+CH_ENUM_VAL(FUNCT);
+CH_ENUM_MAPPER_END(OpType_mapper);
+
 void ChFunctionOperator::ArchiveOut(ChArchiveOut& archive_out) {
     // version number
     archive_out.VersionWrite<ChFunctionOperator>();
@@ -80,8 +93,7 @@ void ChFunctionOperator::ArchiveOut(ChArchiveOut& archive_out) {
     // serialize all member data:
     archive_out << CHNVP(m_first_fun);
     archive_out << CHNVP(m_second_fun);
-    OpType_mapper mmapper;
-    archive_out << CHNVP(mmapper(m_op_type), "operation_type");
+    archive_out << CHNVP(OpType_mapper(m_op_type), "operation_type");
 }
 
 void ChFunctionOperator::ArchiveIn(ChArchiveIn& archive_in) {
@@ -92,8 +104,7 @@ void ChFunctionOperator::ArchiveIn(ChArchiveIn& archive_in) {
     // stream in all member data:
     archive_in >> CHNVP(m_first_fun);
     archive_in >> CHNVP(m_second_fun);
-    OpType_mapper mmapper;
-    archive_in >> CHNVP(mmapper(m_op_type), "operation_type");
+    archive_in >> CHNVP(OpType_mapper(m_op_type), "operation_type");
 }
 
 }  // end namespace chrono

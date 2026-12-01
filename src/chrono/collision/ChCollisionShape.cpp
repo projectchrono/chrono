@@ -23,29 +23,27 @@ namespace chrono {
 // Register into the object factory, to enable run-time dynamic creation and persistence
 CH_FACTORY_REGISTER(ChCollisionShape)
 
-class ChCollisionShape_Type_enum_mapper : public ChCollisionShape {
-  public:
-    CH_ENUM_MAPPER_BEGIN(Type);
-    CH_ENUM_VAL(Type::SPHERE);
-    CH_ENUM_VAL(Type::ELLIPSOID);
-    CH_ENUM_VAL(Type::BOX);
-    CH_ENUM_VAL(Type::CYLINDER);
-    CH_ENUM_VAL(Type::CONVEXHULL);
-    CH_ENUM_VAL(Type::TRIANGLEMESH);
-    CH_ENUM_VAL(Type::BARREL);
-    CH_ENUM_VAL(Type::POINT);
-    CH_ENUM_VAL(Type::TRIANGLE);
-    CH_ENUM_VAL(Type::CAPSULE);
-    CH_ENUM_VAL(Type::CONE);
-    CH_ENUM_VAL(Type::ROUNDEDBOX);
-    CH_ENUM_VAL(Type::ROUNDEDCYL);
-    CH_ENUM_VAL(Type::TETRAHEDRON);
-    CH_ENUM_VAL(Type::PATH2D);
-    CH_ENUM_VAL(Type::SEGMENT2D);
-    CH_ENUM_VAL(Type::ARC2D);
-    CH_ENUM_VAL(Type::UNKNOWN_SHAPE);
-    CH_ENUM_MAPPER_END(Type);
-};
+CH_ENUM_MAPPER_BEGIN(ChCollisionShape_Type_enum_mapper, ChCollisionShape::Type)
+CH_ENUM_VAL(SPHERE)
+CH_ENUM_VAL(ELLIPSOID)
+CH_ENUM_VAL(BOX)
+CH_ENUM_VAL(CYLINDER)
+CH_ENUM_VAL(CONVEXHULL)
+CH_ENUM_VAL(TRIANGLEMESH)
+CH_ENUM_VAL(BARREL)
+CH_ENUM_VAL(POINT)
+CH_ENUM_VAL(TRIANGLE)
+CH_ENUM_VAL(CAPSULE)
+CH_ENUM_VAL(CONE)
+CH_ENUM_VAL(ROUNDEDBOX)
+CH_ENUM_VAL(ROUNDEDCYL)
+CH_ENUM_VAL(TETRAHEDRON)
+CH_ENUM_VAL(PATH2D)
+CH_ENUM_VAL(SEGMENT2D)
+CH_ENUM_VAL(ARC2D)
+CH_ENUM_VAL(UNKNOWN_SHAPE)
+CH_ENUM_MAPPER_END(ChCollisionShape_Type_enum_mapper);
+
 
 ChCollisionShape::ChCollisionShape(Type type) : m_type(type) {}
 
@@ -61,10 +59,7 @@ void ChCollisionShape::ArchiveOut(ChArchiveOut& archive_out) {
     // serialize all member data:
     archive_out << CHNVP(m_material);
     archive_out << CHNVP(is_mutable);
-
-    ChCollisionShape_Type_enum_mapper::Type_mapper typemapper;
-    Type type = GetType();
-    archive_out << CHNVP(typemapper(type), "ChCollisionShape__Type");
+    archive_out << CHNVP(ChCollisionShape_Type_enum_mapper(m_type), "ChCollisionShape__Type");
 }
 
 void ChCollisionShape::ArchiveIn(ChArchiveIn& archive_in) {
@@ -73,10 +68,7 @@ void ChCollisionShape::ArchiveIn(ChArchiveIn& archive_in) {
     // stream in all member data:
     archive_in >> CHNVP(m_material);
     archive_in >> CHNVP(is_mutable);
-
-    ChCollisionShape_Type_enum_mapper::Type_mapper typemapper;
-    Type type = GetType();
-    archive_in >> CHNVP(typemapper(type), "ChCollisionShape__Type");
+    archive_in >> CHNVP(ChCollisionShape_Type_enum_mapper(m_type), "ChCollisionShape__Type");
 }
 
 std::string ChCollisionShape::GetTypeAsString(Type type) {
