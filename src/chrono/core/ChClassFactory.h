@@ -547,12 +547,12 @@ class ChClassRegistration : public ChClassRegistrationBase {
 ///      CH_FACTORY_REGISTER(my_class)
 #define CH_FACTORY_REGISTER(classname)                                                  \
     namespace class_factory {                                                           \
-    static ChClassRegistration<classname> classname##_factory_registration(#classname); \
+    inline ChClassRegistration<classname> classname##_factory_registration(#classname); \
     }
 
 #define CH_FACTORY_REGISTER_CUSTOMNAME(classname, customname)                            \
     namespace class_factory {                                                            \
-    static ChClassRegistration<classname> customname##_factory_registration(#classname); \
+    inline ChClassRegistration<classname> customname##_factory_registration(#classname); \
     }
 
 /// \brief Initialization of pointer up-casting functions
@@ -599,9 +599,10 @@ class ChClassRegistration : public ChClassRegistrationBase {
 /// ChBodyFrame* bframe_ptr = vptr;
 /// \endcode
 /// Refer to \ref ConversionMap for further details.
+
 #define CH_UPCASTING(FROM, TO)                                                                                         \
     namespace class_factory {                                                                                          \
-    ChCastingMap convfun_from_##FROM##_##TO(                                                                           \
+    inline ChCastingMap convfun_from_##FROM##_##TO(                                                                    \
         std::string(#FROM),                                                                                            \
         std::type_index(typeid(FROM*)),                                                                                \
         std::string(#TO),                                                                                              \
@@ -614,7 +615,7 @@ class ChClassRegistration : public ChClassRegistrationBase {
 
 #define CH_UPCASTING_SANITIZED(FROM, TO, UNIQUETAG)                                                                    \
     namespace class_factory {                                                                                          \
-    ChCastingMap convfun_from_##UNIQUETAG(                                                                             \
+    inline ChCastingMap convfun_from_##UNIQUETAG(                                                                             \
         std::string(#FROM),                                                                                            \
         std::type_index(typeid(FROM*)),                                                                                \
         std::string(#TO),                                                                                              \
