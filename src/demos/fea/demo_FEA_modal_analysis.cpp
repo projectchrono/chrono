@@ -405,7 +405,6 @@ int main(int argc, char* argv[]) {
                 if (displayed_example >= 0)
                     SetPositions(*assemblies[displayed_example], initial_positions[displayed_example]);
                 vis_irr->AttachAssembly(*assemblies[current_example], eigvects[current_example], freq[current_example]);
-                vis_irr->ResetInitialState();
                 vis_irr->UpdateModes(eigvects[current_example], freq[current_example], damping_ratios[current_example]);
             }
 #endif

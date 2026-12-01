@@ -130,7 +130,7 @@ class ChModalVisualSystemIrrlicht : public ChVisualSystemIrrlicht {
     void SetSpeedFactor(double speed_factor);
 
     /// Fix the frequency of the mode shape animation.
-    /// The frequency is then fixed to 1 Hz.
+    /// The frequency is then fixed to 1.
     /// This is useful to visualize the mode shape without the frequency effect.
     /// The speed factor is still applied.
     void SetFixedFrequency(bool val);
@@ -138,10 +138,9 @@ class ChModalVisualSystemIrrlicht : public ChVisualSystemIrrlicht {
     /// Reset the initial state by retrieving the current state of the assembly.
     void ResetInitialState();
 
-    /// Attach the assembly to be visualized.
-    /// This function must be called before starting the simulation loop.
-    /// The eigenvectors and frequencies must be provided, typically through ChModalAnalysisUndamped or
-    /// ChModalAnalysisDamped.
+    /// Attach the assembly to be visualized, with its eigenvectors and frequencies.
+    /// The eigenvectors and frequencies typically come from ChModalAnalysisUndamped or ChModalAnalysisDamped. The
+    /// current state of the assembly becomes the state about which the modes are animated.
     void AttachAssembly(const ChAssembly& assembly,
                         const ChMatrixDynamic<ScalarType>& eigvects,
                         const ChVectorDynamic<double>& freq);
@@ -186,13 +185,13 @@ class ChModalVisualSystemIrrlicht : public ChVisualSystemIrrlicht {
         return eigv.stableNormalized().real() * sin(angle) + eigv.stableNormalized().imag() * cos(angle);
     }
 
-    // UI components
-    irr::gui::IGUIScrollBar* g_selected_mode;
-    irr::gui::IGUIStaticText* g_selected_mode_info;
-    irr::gui::IGUIEditBox* g_amplitude;
-    irr::gui::IGUIEditBox* g_speed_factor;
-    irr::gui::IGUICheckBox* g_fixed_frequency;
-    ChModalEventReceiver<ScalarType>* m_receiver;
+    // UI components (created in Initialize)
+    irr::gui::IGUIScrollBar* g_selected_mode = nullptr;
+    irr::gui::IGUIStaticText* g_selected_mode_info = nullptr;
+    irr::gui::IGUIEditBox* g_amplitude = nullptr;
+    irr::gui::IGUIEditBox* g_speed_factor = nullptr;
+    irr::gui::IGUICheckBox* g_fixed_frequency = nullptr;
+    ChModalEventReceiver<ScalarType>* m_receiver = nullptr;
 };
 
 //// ChModalVisualSystemIrrlicht definitions ////
@@ -238,7 +237,7 @@ void ChModalVisualSystemIrrlicht<ScalarType>::Initialize() {
     g_selected_mode =
         GetGUIEnvironment()->addScrollBar(true, irr::core::rect<irr::s32>(10, 80, 200, 65 + 15 + 15), g_tab2, 9926);
     g_selected_mode->setMin(1);
-    g_selected_mode->setMax(1);
+    g_selected_mode->setMax(m_eigvects ? (irr::s32)m_eigvects->cols() : 1);
     g_selected_mode->setSmallStep(1);
     g_selected_mode->setLargeStep(10);
     g_selected_mode_info = GetGUIEnvironment()->addStaticText(
@@ -248,11 +247,19 @@ void ChModalVisualSystemIrrlicht<ScalarType>::Initialize() {
     g_selected_mode_info->setEnabled(true);
     g_amplitude->setEnabled(true);
     g_speed_factor->setEnabled(true);
+
+    // Show the selected mode of an assembly attached before the GUI was created
+    SetMode(m_selected_mode + 1);
 }
 
 template <typename ScalarType>
 inline void ChModalVisualSystemIrrlicht<ScalarType>::BeginScene(bool backBuffer, bool zBuffer) {
     ChVisualSystemIrrlicht::BeginScene(backBuffer, zBuffer);
+
+    // Nothing to animate until an assembly and modes that match it are attached
+    if (!m_assembly || !m_eigvects || m_selected_mode >= m_eigvects->cols() || m_selected_mode >= m_freq->size() || m_eigvects->rows() < m_assembly->GetNumCoordsVelLevel() ||
+        m_assembly_initial_state.size() != m_assembly->GetNumCoordsPosLevel())
+        return;
 
     // check if the timer is running, if not, start it
 
@@ -266,7 +273,8 @@ inline void ChModalVisualSystemIrrlicht<ScalarType>::BeginScene(bool backBuffer,
     ChStateDelta assembly_state_delta;
     ChStateDelta assembly_v_dummy;
 
-    double time_dummy = 0;
+    // The animation keeps the time of the assembly and its items
+    double time = m_assembly->GetChTime();
 
     assembly_state_new.setZero(m_assembly->GetNumCoordsPosLevel(), nullptr);
     assembly_state_delta.setZero(m_assembly->GetNumCoordsVelLevel(), nullptr);
@@ -275,9 +283,9 @@ inline void ChModalVisualSystemIrrlicht<ScalarType>::BeginScene(bool backBuffer,
     assembly_state_delta = m_amplitude * GetModeShape<>(m_eigvects->col(m_selected_mode), angle);
 
     m_assembly->IntStateIncrement(0, assembly_state_new, m_assembly_initial_state, 0, assembly_state_delta);
-    m_assembly->IntStateScatter(0, assembly_state_new, 0, assembly_v_dummy, time_dummy, UpdateFlags::UPDATE_ALL);
+    m_assembly->IntStateScatter(0, assembly_state_new, 0, assembly_v_dummy, time, UpdateFlags::UPDATE_ALL);
 
-    m_assembly->Update(time_dummy, UpdateFlags::UPDATE_ALL);
+    m_assembly->Update(time, UpdateFlags::UPDATE_ALL);
 
     OnUpdate(m_systems[0]);
 }
@@ -306,27 +314,28 @@ void ChModalVisualSystemIrrlicht<ScalarType>::ResetInitialState() {
 
 template <typename ScalarType>
 void ChModalVisualSystemIrrlicht<ScalarType>::SetMode(int mode) {
-    if (mode - 1 < 0 || mode - 1 >= (int)m_eigvects->cols()) {
-        g_selected_mode->setPos(1);
-        return;
-    }
+    int num_modes = m_eigvects ? (int)m_eigvects->cols() : 0;
+    m_selected_mode = ChClamp(mode - 1, 0, std::max(0, num_modes - 1));
 
-    m_selected_mode = mode - 1;
+    // The GUI is created in Initialize
+    if (!g_selected_mode || num_modes == 0)
+        return;
 
     g_selected_mode->setPos(m_selected_mode + 1);
 
     char message[50];
     if (m_damping_ratios)
-        snprintf(message, sizeof(message), "n = %i\nf = %.3g Hz\nz = %.2g", m_selected_mode + 1,
-                 (*m_freq)[m_selected_mode], (*m_damping_ratios)[m_selected_mode]);
+        snprintf(message, sizeof(message), "n = %i\nf = %.3g\nz = %.2g", m_selected_mode + 1, (*m_freq)[m_selected_mode], (*m_damping_ratios)[m_selected_mode]);
     else
-        snprintf(message, sizeof(message), "n = %i\nf = %.3g Hz", m_selected_mode + 1, (*m_freq)[m_selected_mode]);
+        snprintf(message, sizeof(message), "n = %i\nf = %.3g", m_selected_mode + 1, (*m_freq)[m_selected_mode]);
     g_selected_mode_info->setText(irr::core::stringw(message).c_str());
 }
 
 template <typename ScalarType>
 void ChModalVisualSystemIrrlicht<ScalarType>::SetAmplitude(double amplitude) {
     m_amplitude = std::max(0.0, amplitude);
+    if (!g_amplitude)
+        return;
     char message[50];
     snprintf(message, sizeof(message), "%g", m_amplitude);
     g_amplitude->setText(irr::core::stringw(message).c_str());
@@ -335,6 +344,8 @@ void ChModalVisualSystemIrrlicht<ScalarType>::SetAmplitude(double amplitude) {
 template <typename ScalarType>
 void ChModalVisualSystemIrrlicht<ScalarType>::SetSpeedFactor(double speed_factor) {
     m_speed_factor = std::max(0.0, speed_factor);
+    if (!g_speed_factor)
+        return;
     char message[50];
     snprintf(message, sizeof(message), "%g", m_speed_factor);
     g_speed_factor->setText(irr::core::stringw(message).c_str());
@@ -343,7 +354,8 @@ void ChModalVisualSystemIrrlicht<ScalarType>::SetSpeedFactor(double speed_factor
 template <typename ScalarType>
 void ChModalVisualSystemIrrlicht<ScalarType>::SetFixedFrequency(bool val) {
     m_fixed_frequency = val;
-    g_fixed_frequency->setChecked(m_fixed_frequency);
+    if (g_fixed_frequency)
+        g_fixed_frequency->setChecked(m_fixed_frequency);
 }
 
 template <typename ScalarType>
@@ -353,6 +365,7 @@ void ChModalVisualSystemIrrlicht<ScalarType>::AttachAssembly(const ChAssembly& a
     m_assembly = const_cast<ChAssembly*>(&assembly);
 
     UpdateModes(eigvects, freq);
+    ResetInitialState();
 }
 
 template <typename ScalarType>
@@ -362,8 +375,11 @@ void ChModalVisualSystemIrrlicht<ScalarType>::UpdateModes(const ChMatrixDynamic<
     m_freq = &freq;
     m_damping_ratios = nullptr;
 
-    g_selected_mode->setMin(1);  // required to refit the scale
-    g_selected_mode->setMax(m_eigvects->cols() - 1);
+    // The GUI is created in Initialize; the modes are numbered from 1
+    if (g_selected_mode) {
+        g_selected_mode->setMin(1);  // required to refit the scale
+        g_selected_mode->setMax((irr::s32)m_eigvects->cols());
+    }
     SetMode(1);
 }
 
