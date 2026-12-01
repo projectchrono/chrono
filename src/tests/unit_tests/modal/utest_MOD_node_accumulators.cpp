@@ -23,6 +23,8 @@
 // Also check that a modal assembly can be populated before it is added to the
 // system: its items can be added, listed and removed, and the reduced model
 // gives the same results as one populated after the assembly was added.
+// Finally, check that a reduced modal assembly can be cleared and then
+// destroyed, and that a copy of a modal assembly can be destroyed.
 //
 // =============================================================================
 
@@ -56,8 +58,9 @@ enum class LoadMode {
 
 // Simulate a modal-reduced cantilever beam with loads applied at (or at a body attached to) its last internal node.
 // Return the final position of the free end (a boundary node). With populate_first, the modal assembly is added to the
-// system only after it is populated.
-ChVector3d RunModel(LoadMode mode, bool populate_first = false) {
+// system only after it is populated. With clear, the modal assembly is cleared at the end, before it is destroyed with
+// the system.
+ChVector3d RunModel(LoadMode mode, bool populate_first = false, bool clear = false) {
     double beam_L = 6;
     int n_elements = 8;
     double step_size = 0.005;
@@ -192,7 +195,10 @@ ChVector3d RunModel(LoadMode mode, bool populate_first = false) {
     for (int i = 0; i < num_steps; i++)
         sys.DoStepDynamics(step_size);
 
-    return node_B->GetPos();
+    auto pos = node_B->GetPos();
+    if (clear)
+        modal_assembly->Clear();
+    return pos;
 }
 
 TEST(ChCmsAssembly, node_accumulators) {
@@ -257,4 +263,15 @@ TEST(ChCmsAssembly, populate_before_adding) {
 
     // The order of populating the modal assembly and adding it to the system must not matter
     ASSERT_NEAR((pos_populated_first - pos_added_first).Length(), 0.0, 1e-10);
+}
+
+TEST(ChCmsAssembly, clear_and_copy) {
+    // A reduced modal assembly can be cleared, and then destroyed with its system at the end of RunModel
+    auto pos = RunModel(LoadMode::NODE, false, true);
+    ASSERT_GT((pos - ChVector3d(6, 0, 0)).Length(), 1e-6);
+
+    // A copy of a modal assembly can be destroyed
+    auto assembly = chrono_types::make_shared<ChCmsAssembly>();
+    std::unique_ptr<ChCmsAssembly> copy(assembly->Clone());
+    copy.reset();
 }

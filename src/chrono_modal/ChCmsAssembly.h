@@ -606,8 +606,8 @@ class ChApiModal ChCmsAssembly : public ChAssembly {
 #endif
 
     // MODAL:
-    ChVariablesGenericDiagonalMass* modal_variables;  ///< variables for the modal coordinates
-    ChKRMBlock modal_Hblock;                          ///< block of the modal K, R, M matrices for the solver
+    std::unique_ptr<ChVariablesGenericDiagonalMass> modal_variables;  ///< variables for the modal coordinates
+    ChKRMBlock modal_Hblock;                                          ///< block of the modal K, R, M matrices for the solver
     ChVectorDynamic<> modal_q;       ///< modal coordinates
     ChVectorDynamic<> modal_q_dt;    ///< modal velocities
     ChVectorDynamic<> modal_q_dtdt;  ///< modal accelerations

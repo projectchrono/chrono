@@ -45,7 +45,7 @@ ChPhysicsItem* AsPhysicsItem(const std::shared_ptr<ChBody>& body) {
 // Register into the object factory, to enable run-time dynamic creation and persistence
 CH_FACTORY_REGISTER(ChCmsAssembly)
 
-ChCmsAssembly::ChCmsAssembly() : modal_variables(nullptr) {
+ChCmsAssembly::ChCmsAssembly() {
     m_solver_invKIIc = chrono_types::make_shared<ChSolverSparseQR>();
     m_solver_invKIIc->LockSparsityPattern(false);
 }
@@ -74,8 +74,6 @@ ChCmsAssembly::~ChCmsAssembly() {
     RemoveAllInternalLinks();
     RemoveAllInternalMeshes();
     RemoveAllInternalOtherPhysicsItems();
-    if (modal_variables)
-        delete modal_variables;
 }
 
 void ChCmsAssembly::FlagModelAsReduced() {
@@ -113,8 +111,7 @@ void ChCmsAssembly::Clear() {
     RemoveAllInternalMeshes();
     RemoveAllInternalOtherPhysicsItems();
 
-    if (modal_variables)
-        delete modal_variables;
+    modal_variables.reset();
 }
 
 // Assembly a sparse matrix by bordering square H with rectangular Cq.
@@ -1077,9 +1074,7 @@ void ChCmsAssembly::SetupModalData(unsigned int nmodes_reduction) {
 
     if (!modal_variables || (modal_variables->GetDOF() != m_num_coords_modal)) {
         // Initialize ChVariable object used for modal variables
-        if (modal_variables)
-            delete modal_variables;
-        modal_variables = new ChVariablesGenericDiagonalMass(m_num_coords_modal);
+        modal_variables = chrono_types::make_unique<ChVariablesGenericDiagonalMass>(m_num_coords_modal);
         modal_variables->GetMassDiagonal().setZero();  // diag. mass not needed, the mass will be defined via modal_Hblock
 
         // Initialize the modal_Hblock, which is a ChKRMBlock referencing all ChVariable items:
@@ -1098,7 +1093,7 @@ void ChCmsAssembly::SetupModalData(unsigned int nmodes_reduction) {
             item->InjectVariables(temporary_descriptor);
         mvars = temporary_descriptor.GetVariables();
         // - for the MODAL variables:
-        mvars.push_back(modal_variables);
+        mvars.push_back(modal_variables.get());
 
         // NOTE! Purge the not active variables, so that there is a  1-to-1 mapping
         // between the assembly's matrices modal_M, modal_K, modal_R and the modal_Hblock->GetMatrix() block.
@@ -2833,7 +2828,7 @@ void ChCmsAssembly::InjectVariables(ChSystemDescriptor& descriptor) {
     ChAssembly::InjectVariables(descriptor);
 
     if (m_is_model_reduced) {
-        descriptor.InsertVariables(modal_variables);
+        descriptor.InsertVariables(modal_variables.get());
     } else {
         for (auto& body : internal_bodylist) {
             AsPhysicsItem(body)->InjectVariables(descriptor);
@@ -3092,7 +3087,7 @@ bool ChCmsAssembly::LoadReducedModel(ChArchiveIn& archive_in) {
 
     // Some bookkeeping methods call modal_variables->State() = ____
     // However, the operator= does not allow the resizing, so we need to set them here
-    modal_variables = new ChVariablesGenericDiagonalMass(m_num_coords_modal);
+    modal_variables = chrono_types::make_unique<ChVariablesGenericDiagonalMass>(m_num_coords_modal);
     modal_variables->GetMassDiagonal().setZero();
 
     // See comments in SetupModalData
@@ -3109,7 +3104,7 @@ bool ChCmsAssembly::LoadReducedModel(ChArchiveIn& archive_in) {
     for (auto& item : otherphysicslist)
         item->InjectVariables(temporary_descriptor);
     mvars = temporary_descriptor.GetVariables();
-    mvars.push_back(modal_variables);
+    mvars.push_back(modal_variables.get());
 
     std::vector<ChVariables*> mvars_active;
     for (auto mvar : mvars) {
