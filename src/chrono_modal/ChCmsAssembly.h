@@ -162,10 +162,12 @@ class ChApiModal ChCmsAssembly : public ChAssembly {
     /// configuration.
     void SetFullStateReset();
 
-    /// Optimization flag. When in modal reduced mode, during simulations the internal (discarded)
-    /// nodes are updated anyway by superposition of modal shapes etc., for visualization or post-processing purposes.
-    /// For better performance, if there is no interest in visualization/post-processing, this can be disabled by
-    /// setting it to false. Disabling internal node updates also disables the static correction (see
+    /// Set whether the internal nodes are updated during simulations in the modal reduced state.
+    /// By default, it is false. If true, the states of the internal bodies and nodes are recovered from the modal
+    /// coordinates at each update, by superposition of the mode shapes, and so are the reactions of the internal
+    /// constraints; the reduced assembly can then be visualized and post-processed like the full model, at some extra
+    /// computational cost. If false, the internal items are not updated during simulations (UpdateInternalState can
+    /// still update them on demand). Disabling the internal node updates also disables the static correction (see
     /// SetUseStaticCorrection).
     void SetInternalNodesUpdate(bool flag);
 
