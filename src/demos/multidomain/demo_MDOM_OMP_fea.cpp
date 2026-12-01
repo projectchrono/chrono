@@ -179,7 +179,7 @@ int main(int argc, char* argv[]) {
     // must have an unique tag! This SetTag() is needed because items might be shared between neighbouring domains. 
     // Note: an alternative to using SetTag() one by one, at the end you can use the helper 
     // ChArchiveSetUniqueTags (see snippet later)
-    mrigidBody->SetTag(unique_ID); unique_ID++; 
+//    mrigidBody->SetTag(unique_ID); unique_ID++; 
 
     // A box, initially contained in domain 1 
     auto mrigidBodyb = chrono_types::make_shared<ChBodyEasyBox>(0.7, 0.7, 0.7,  // x,y,z size
@@ -228,18 +228,18 @@ int main(int argc, char* argv[]) {
     my_mesh->SetTag(unique_ID); unique_ID++;
 
     auto msection = chrono_types::make_shared<ChBeamSectionEulerAdvanced>();
-    double beam_wy = 0.012;
-    double beam_wz = 0.025;
+    double beam_wy = 0.12;
+    double beam_wz = 0.25;
     msection->SetAsRectangularSection(beam_wy, beam_wz);
     msection->SetYoungModulus(0.01e9);
     msection->SetShearModulus(0.01e9 * 0.3);
     
-    auto hnode1 = chrono_types::make_shared<ChNodeFEAxyzrot>(ChFrame<>(ChVector3d(-1.2, 1.3, 0)));
+    auto hnode1 = chrono_types::make_shared<ChNodeFEAxyzrot>(ChFrame<>(ChVector3d(-1.2, 2.8, 0)));
     hnode1->SetMass(0.1); hnode1->GetInertia().fillDiagonal(0.1);
     hnode1->SetPosDt(ChVector3d(10, 0, 0));
     hnode1->SetTag(unique_ID); unique_ID++;
     my_mesh->AddNode(hnode1);
-    auto hnode2 = chrono_types::make_shared<ChNodeFEAxyzrot>(ChFrame<>(ChVector3d( -0.2, 1.3, 0)));
+    auto hnode2 = chrono_types::make_shared<ChNodeFEAxyzrot>(ChFrame<>(ChVector3d( -0.2, 2.8, 0)));
     hnode2->SetMass(0.1); hnode2->GetInertia().fillDiagonal(0.1);
     hnode2->SetPosDt(ChVector3d(10, 0, 0));
     hnode2->SetTag(unique_ID); unique_ID++;
@@ -250,6 +250,14 @@ int main(int argc, char* argv[]) {
     belement1->SetRestLength(1.0);
     my_mesh->AddElement(belement1);
     my_mesh->SetAutomaticGravity(false);
+
+    // Visualization of the FEM mesh. Also this object will migrate from master domain to sliced domains.
+    auto mvisualizebeamA = chrono_types::make_shared<ChVisualShapeFEA>();
+    mvisualizebeamA->SetFEMdataType(ChVisualShapeFEA::DataType::ELEM_BEAM_MX);
+    mvisualizebeamA->SetColormapRange(-500, 500);
+    mvisualizebeamA->SetSmoothFaces(true);
+    mvisualizebeamA->SetWireframe(false);
+    my_mesh->AddVisualShapeFEA(mvisualizebeamA);
 
     // Alternative of manually setting SetTag() for all nodes, bodies, etc., is to use a
     // helper ChArchiveSetUniqueTags, that traverses all the hierarchies, sees if there is 
