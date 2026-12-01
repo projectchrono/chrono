@@ -20,6 +20,9 @@
 //   applied on the other internal nodes;
 // - loads applied on an internal body through ChForce objects act exactly like
 //   the same loads applied through a body accumulator.
+// Also check that a modal assembly can be populated before it is added to the
+// system: its items can be added, listed and removed, and the reduced model
+// gives the same results as one populated after the assembly was added.
 //
 // =============================================================================
 
@@ -52,8 +55,9 @@ enum class LoadMode {
 };
 
 // Simulate a modal-reduced cantilever beam with loads applied at (or at a body attached to) its last internal node.
-// Return the final position of the free end (a boundary node).
-ChVector3d RunModel(LoadMode mode) {
+// Return the final position of the free end (a boundary node). With populate_first, the modal assembly is added to the
+// system only after it is populated.
+ChVector3d RunModel(LoadMode mode, bool populate_first = false) {
     double beam_L = 6;
     int n_elements = 8;
     double step_size = 0.005;
@@ -71,7 +75,8 @@ ChVector3d RunModel(LoadMode mode) {
     modal_assembly->SetReductionType(ChCmsAssembly::ReductionType::HERTING);
     modal_assembly->SetInternalNodesUpdate(true);
     modal_assembly->SetUseStaticCorrection(false);
-    sys.Add(modal_assembly);
+    if (!populate_first)
+        sys.Add(modal_assembly);
 
     auto mesh_internal = chrono_types::make_shared<ChMesh>();
     modal_assembly->AddInternal(mesh_internal);
@@ -175,6 +180,9 @@ ChVector3d RunModel(LoadMode mode) {
         }
     }
 
+    if (populate_first)
+        sys.Add(modal_assembly);
+
     auto eigen_solver = chrono_types::make_shared<ChUnsymGenEigenvalueSolverKrylovSchur>();
     ChModalAnalysisUndamped<ChUnsymGenEigenvalueSolverKrylovSchur> modal_solver(num_modes, 1e-5, true, false, eigen_solver);
     ChCmsDampingRayleigh modal_damping(0.001, 0.1);
@@ -227,4 +235,26 @@ TEST(ChCmsAssembly, body_forces) {
 
     // Loads applied through ChForce objects must give the same results as through an accumulator
     ASSERT_NEAR((pos_force - pos_acc).Length(), 0.0, 1e-10);
+}
+
+TEST(ChCmsAssembly, populate_before_adding) {
+    // Boundary and internal items can be added, listed and removed before the assembly is added to a system
+    auto assembly = chrono_types::make_shared<ChCmsAssembly>();
+    auto body_boundary = chrono_types::make_shared<ChBody>();
+    auto body_internal = chrono_types::make_shared<ChBody>();
+    assembly->Add(body_boundary);
+    assembly->AddInternal(body_internal);
+    ASSERT_EQ(assembly->GetBodies().size(), 2u);
+    assembly->Remove(body_boundary);
+    assembly->RemoveInternal(body_internal);
+    ASSERT_EQ(assembly->GetBodies().size(), 0u);
+
+    auto pos_added_first = RunModel(LoadMode::BODY_FORCE);
+    auto pos_populated_first = RunModel(LoadMode::BODY_FORCE, true);
+
+    std::cout << "Free end position (assembly added first):     " << pos_added_first << std::endl;
+    std::cout << "Free end position (assembly populated first): " << pos_populated_first << std::endl;
+
+    // The order of populating the modal assembly and adding it to the system must not matter
+    ASSERT_NEAR((pos_populated_first - pos_added_first).Length(), 0.0, 1e-10);
 }

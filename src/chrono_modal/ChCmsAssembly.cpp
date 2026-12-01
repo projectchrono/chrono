@@ -1263,7 +1263,8 @@ void ChCmsAssembly::AddInternalBody(std::shared_ptr<ChBody> body) {
     internal_bodylist.push_back(body);
 
     SetInitializationPending();
-    system->ForceUpdate();
+    if (system)
+        system->ForceUpdate();
 }
 
 void ChCmsAssembly::RemoveInternalBody(std::shared_ptr<ChBody> body) {
@@ -1273,7 +1274,8 @@ void ChCmsAssembly::RemoveInternalBody(std::shared_ptr<ChBody> body) {
     internal_bodylist.erase(itr);
     body->SetSystem(nullptr);
 
-    system->ForceUpdate();
+    if (system)
+        system->ForceUpdate();
 }
 
 void ChCmsAssembly::AddInternalLink(std::shared_ptr<ChLinkBase> link) {
@@ -1283,7 +1285,8 @@ void ChCmsAssembly::AddInternalLink(std::shared_ptr<ChLinkBase> link) {
     internal_linklist.push_back(link);
 
     SetInitializationPending();
-    system->ForceUpdate();
+    if (system)
+        system->ForceUpdate();
 }
 
 void ChCmsAssembly::RemoveInternalLink(std::shared_ptr<ChLinkBase> link) {
@@ -1293,7 +1296,8 @@ void ChCmsAssembly::RemoveInternalLink(std::shared_ptr<ChLinkBase> link) {
     internal_linklist.erase(itr);
     link->SetSystem(nullptr);
 
-    system->ForceUpdate();
+    if (system)
+        system->ForceUpdate();
 }
 
 #ifdef CHRONO_FEA
@@ -1304,7 +1308,8 @@ void ChCmsAssembly::AddInternalMesh(std::shared_ptr<fea::ChMesh> mesh) {
     internal_meshlist.push_back(mesh);
 
     SetInitializationPending();
-    system->ForceUpdate();
+    if (system)
+        system->ForceUpdate();
 }
 
 void ChCmsAssembly::RemoveInternalMesh(std::shared_ptr<fea::ChMesh> mesh) {
@@ -1314,7 +1319,8 @@ void ChCmsAssembly::RemoveInternalMesh(std::shared_ptr<fea::ChMesh> mesh) {
     internal_meshlist.erase(itr);
     mesh->SetSystem(nullptr);
 
-    system->ForceUpdate();
+    if (system)
+        system->ForceUpdate();
 }
 #endif
 
@@ -1331,7 +1337,8 @@ void ChCmsAssembly::AddInternalOtherPhysicsItem(std::shared_ptr<ChPhysicsItem> i
     internal_otherphysicslist.push_back(item);
 
     SetInitializationPending();
-    system->ForceUpdate();
+    if (system)
+        system->ForceUpdate();
 }
 
 void ChCmsAssembly::RemoveInternalOtherPhysicsItem(std::shared_ptr<ChPhysicsItem> item) {
@@ -1341,7 +1348,8 @@ void ChCmsAssembly::RemoveInternalOtherPhysicsItem(std::shared_ptr<ChPhysicsItem
     internal_otherphysicslist.erase(itr);
     item->SetSystem(nullptr);
 
-    system->ForceUpdate();
+    if (system)
+        system->ForceUpdate();
 }
 
 void ChCmsAssembly::AddInternal(std::shared_ptr<ChPhysicsItem> item) {
@@ -1429,7 +1437,7 @@ void ChCmsAssembly::RemoveAllInternalOtherPhysicsItems() {
 }
 
 const std::vector<std::shared_ptr<ChBody>>& ChCmsAssembly::GetBodies() const {
-    if (!system->IsUpdated()) {
+    if (!system || !system->IsUpdated()) {
         bodylist_total.resize(bodylist.size() + internal_bodylist.size());
         for (auto boundary_sel = 0; boundary_sel < bodylist.size(); ++boundary_sel)
             bodylist_total[boundary_sel] = bodylist[boundary_sel];
@@ -1442,7 +1450,7 @@ const std::vector<std::shared_ptr<ChBody>>& ChCmsAssembly::GetBodies() const {
 }
 
 const std::vector<std::shared_ptr<ChLinkBase>>& ChCmsAssembly::GetLinks() const {
-    if (!system->IsUpdated()) {
+    if (!system || !system->IsUpdated()) {
         linklist_total.resize(linklist.size() + internal_linklist.size());
         for (auto boundary_sel = 0; boundary_sel < linklist.size(); ++boundary_sel)
             linklist_total[boundary_sel] = linklist[boundary_sel];
@@ -1456,7 +1464,7 @@ const std::vector<std::shared_ptr<ChLinkBase>>& ChCmsAssembly::GetLinks() const 
 
 #ifdef CHRONO_FEA
 const std::vector<std::shared_ptr<fea::ChMesh>>& ChCmsAssembly::GetMeshes() const {
-    if (!system->IsUpdated()) {
+    if (!system || !system->IsUpdated()) {
         meshlist_total.resize(meshlist.size() + internal_meshlist.size());
         for (auto boundary_sel = 0; boundary_sel < meshlist.size(); ++boundary_sel)
             meshlist_total[boundary_sel] = meshlist[boundary_sel];
@@ -1470,7 +1478,7 @@ const std::vector<std::shared_ptr<fea::ChMesh>>& ChCmsAssembly::GetMeshes() cons
 #endif
 
 const std::vector<std::shared_ptr<ChPhysicsItem>>& ChCmsAssembly::GetOtherPhysicsItems() const {
-    if (!system->IsUpdated()) {
+    if (!system || !system->IsUpdated()) {
         otherphysicslist_total.resize(otherphysicslist.size() + internal_otherphysicslist.size());
         for (auto boundary_sel = 0; boundary_sel < otherphysicslist.size(); ++boundary_sel)
             otherphysicslist_total[boundary_sel] = otherphysicslist[boundary_sel];

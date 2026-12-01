@@ -109,7 +109,6 @@ void AddVisualization(std::shared_ptr<ChMesh> mesh) {
 }
 
 // A cantilever constrained to a body (a large box acting as a base).
-// The assembly must already be added to a system.
 void MakeCantilever(std::shared_ptr<ChAssembly> assembly, const ChVector3d& offset, bool base_fixed) {
     // BODY: the base
     auto my_body_A = chrono_types::make_shared<ChBodyEasyBox>(1, 2, 2, 200);
@@ -143,7 +142,6 @@ void MakeCantilever(std::shared_ptr<ChAssembly> assembly, const ChVector3d& offs
 }
 
 // An L-shaped beam with a body at each end.
-// The assembly must already be added to a system.
 void MakeLbeam(std::shared_ptr<ChAssembly> assembly, const ChVector3d& offset, bool body1fixed, bool body2fixed) {
     // Create a FEM mesh, that is a container for groups of elements and their referenced nodes.
     auto mesh = chrono_types::make_shared<ChMesh>();
@@ -287,7 +285,7 @@ int main(int argc, char* argv[]) {
     // no gravity used here
     sys.SetGravitationalAcceleration(VNULL);
 
-    // Each example in its own assembly, added to the system before it is populated
+    // Each example in its own assembly
     std::vector<std::shared_ptr<ChAssembly>> assemblies;
     for (int i = 0; i < num_examples; i++) {
         auto assembly = chrono_types::make_shared<ChAssembly>();

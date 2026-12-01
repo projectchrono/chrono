@@ -8,7 +8,7 @@ The **modal module** provides the modal reduction of an assembly by component mo
 
 ## Modal Reduction
 
-Modal reduction methods allow to reduce the computational effort of a given Chrono model by replacing it with a simplified version by preserving the behavior of the original system over a given set of frequencies. To leverage this functionality the user must add all the bodies, FE nodes and constraints to be reduced into a specific @ref chrono::modal::ChCmsAssembly "ChCmsAssembly" instead of adding them to the system directly. The ChCmsAssembly must be added to the usual @ref chrono::ChSystem "ChSystem" before any item is added to it; the items are then added by calling:
+Modal reduction methods allow to reduce the computational effort of a given Chrono model by replacing it with a simplified version by preserving the behavior of the original system over a given set of frequencies. To leverage this functionality the user must add all the bodies, FE nodes and constraints to be reduced into a specific @ref chrono::modal::ChCmsAssembly "ChCmsAssembly" instead of adding them to the system directly. The ChCmsAssembly is added to the usual @ref chrono::ChSystem "ChSystem" like any other assembly, and the items are added to it by calling:
 - @ref chrono::modal::ChCmsAssembly::Add() "ChCmsAssembly::Add()" on those objects that have to be considered as "boundary" i.e. that stay on the border between the internal (reduced) nodes and the external world
 - @ref chrono::modal::ChCmsAssembly::AddInternal() "ChCmsAssembly::AddInternal()" on those objects that have to be considered as "internal" i.e. that will be later reduced
 
