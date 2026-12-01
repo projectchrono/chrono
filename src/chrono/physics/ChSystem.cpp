@@ -1296,6 +1296,13 @@ unsigned int ChSystem::GetNumContacts() const {
 unsigned int ChSystem::ComputeCollisions() {
     CH_PROFILE("ComputeCollisions");
 
+    // Initialize the system first, as the analysis functions do: collision detection needs initialized items, and the
+    // collision models are bound to the collision system at the first initialization.
+    Initialize();
+
+    if (!collision_system)
+        return 0;
+
     timer_collision.start();
 
     // Update all positions of collision models: delegate this to the ChAssembly
