@@ -61,8 +61,9 @@ enum class ExitFlag {
 /// When they matter, use a direct solver (SPARSE_LU, SPARSE_QR), MINRES or GMRES, or, if unilateral
 /// constraints require a VI solver, BARZILAIBORWEIN. The default PSOR solver can leave large acceleration errors
 /// near singular configurations (several m/s^2 for a slider-crank modeled in SI units, at a dead center), APGD
-/// and PJACOBI even in regular ones. ChSystem::DoAssembly() checks the residual of the acceleration-level solve and
-/// returns ExitFlag::ACCELERATION_INACCURATE if it is too large. This dt is distinct from the fixed
+/// and PJACOBI even in regular ones. ChSystem::DoAssembly() checks the residual of the acceleration-level solve,
+/// relative to the terms of each constraint equation, and returns ExitFlag::ACCELERATION_INACCURATE if it is too large
+/// (see ChSystem::SetAssemblyAccelerationTolerance). This dt is distinct from the fixed
 /// 1e-6 differencing step of the quadratic-velocity term.
 /// When the acceleration level is requested without the velocity level, the velocities are kept: accelerations and
 /// reactions are computed at the current state (after the position-level assembly, if requested) from the

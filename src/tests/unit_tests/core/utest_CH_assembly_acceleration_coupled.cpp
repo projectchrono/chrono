@@ -59,7 +59,7 @@
 // ACCELERATION_INACCURATE. With equal crank and slider masses PSOR stays accurate even
 // at dead center, so those cases carry no expectation on PSOR. One smaller PSOR error (the heavy
 // slider at th = 0.3) falls below the default tolerance of the check; a separate test asserts
-// that the check catches it at a tolerance of 1e-3. Every run prints the check's own estimate.
+// that the check catches it at a tolerance of 1e-6. Every run prints the check's estimate.
 //
 // =============================================================================
 
@@ -101,7 +101,7 @@ struct Outcome {
     AssemblyAnalysis::ExitFlag flag = AssemblyAnalysis::ExitFlag::SUCCESS;
     int iterations = -1, max_iterations = -1;                   // iterative solver only
     double solver_error = 0, solver_tolerance = 0;              // iterative solver only
-    double estimate = 0;  // the accuracy check's own estimate of the acceleration error (see Assemble)
+    double estimate = 0;                                        // estimate of the accuracy check (ChSystem::GetAssemblyAccelerationError)
 };
 
 // A solver choice: type, plus an iteration limit for the iterative solver (0 = default).
@@ -160,12 +160,7 @@ struct Mechanism {
     Outcome Assemble(const std::vector<ChVector3d>& exact) {
         Outcome out;
         out.flag = sys.DoAssembly(AssemblyAnalysis::Level::FULL);
-        // The estimate that DoAssembly compares with its tolerance: the largest constraint residual left by the
-        // acceleration-level solve, divided by the internal step of 1e-6 s.
-        for (auto* constr : sys.GetSystemDescriptor()->GetConstraints()) {
-            if (constr->IsActive())
-                out.estimate = std::max(out.estimate, std::abs(constr->Violation(constr->ComputeResidual())) / 1e-6);
-        }
+        out.estimate = sys.GetAssemblyAccelerationError();
         for (size_t i = 0; i < bodies.size(); i++)
             out.err = std::max(out.err, (bodies[i]->GetPosDt2() - exact[i]).Length());
         if (auto it = sys.GetSolver()->AsIterative()) {
@@ -370,19 +365,17 @@ TEST(AssemblyAnalysisCoupled, slider_crank_through_dead_center) {
 }
 
 TEST(AssemblyAnalysisCoupled, slider_crank_lower_tolerance) {
-    // At the default tolerance (1e-2), the check flags the five large PSOR errors above (3.2-16.2 m/s^2). A heavy
-    // slider at th = 0.3, ill-conditioned through the mass ratio rather than the geometry, leaves a sixth PSOR error
-    // of about 8.6e-3 m/s^2, which falls below the default tolerance. At 1e-3 the check catches it, while the direct
-    // and Barzilai-Borwein solves stay accurate and unflagged. The default-tolerance expectations above are unchanged.
+    // At the default tolerance (1e-4), the check flags the five large PSOR errors above (3.2-16.2 m/s^2, estimates of
+    // about 7e-3). A heavy slider at th = 0.3, ill-conditioned through the mass ratio rather than the geometry, leaves
+    // a sixth PSOR error of about 9e-3 m/s^2 (estimate about 1.3e-5), which falls below the default tolerance. At 1e-6
+    // the check catches it, while the direct and Barzilai-Borwein solves stay accurate and unflagged (estimates below
+    // 1e-10). The default-tolerance expectations above are unchanged.
     const SliderCrank c{3.0, 1e2, 0.3, 4.0};
-    const Solver solvers[] = {{ChSolver::Type::SPARSE_QR, 0, 1e-3},
-                              {ChSolver::Type::BARZILAIBORWEIN, 0, 1e-3},
-                              {ChSolver::Type::PSOR, 0, 1e-3}};
+    const Solver solvers[] = {{ChSolver::Type::SPARSE_QR, 0, 1e-6}, {ChSolver::Type::BARZILAIBORWEIN, 0, 1e-6}, {ChSolver::Type::PSOR, 0, 1e-6}};
     const char* names[] = {"SPARSE_QR ", "BB        ", "PSOR      "};
     for (int k = 0; k < 3; k++) {
         Outcome r = c.Run(solvers[k]);
-        std::cout << "slider-crank l/r=3 ms/mc=100 th=0.3 tol=1e-3  solver = " << names[k]
-                  << "  max |a err| = " << r.err << "  flag = " << FlagName(r.flag)
+        std::cout << "slider-crank l/r=3 ms/mc=100 th=0.3 tol=1e-6  solver = " << names[k] << "  max |a err| = " << r.err << "  flag = " << FlagName(r.flag)
                   << "  check estimate = " << r.estimate << std::endl;
         if (k <= 1) {
             EXPECT_LT(r.err, TOL) << names[k];

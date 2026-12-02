@@ -268,17 +268,26 @@ class ChApi ChSystem : public ChIntegrableIIorder {
     /// changing the state) or a short settling run with DoStepDynamics().
     AssemblyAnalysis::ExitFlag DoAssembly(int action, int max_num_iterationsNR = 6, double abstol_residualNR = 1e-10, double reltol_updateNR = 1e-6, double abstol_updateNR = 1e-6);
 
-    /// Set the tolerance for the accuracy check of the acceleration-level assembly (default: 1e-2).
-    /// With the velocity level, the accelerations are a velocity increment over a 1e-6 internal step, so the largest
-    /// constraint residual left by the solver, divided by that step, estimates their error (in the units of the
-    /// constraint per time squared). Without it, the largest residual of the acceleration-level constraint equations
-    /// is that estimate. If this estimate exceeds the tolerance, DoAssembly() returns ACCELERATION_INACCURATE.
-    /// The check covers the constraint equations only, so it cannot detect an inaccurate solution of the
-    /// equations of motion themselves, as may be returned by BICGSTAB.
+    /// Set the tolerance for the accuracy check of the acceleration-level assembly (default: 1e-4).
+    /// For each acceleration-level constraint equation Cq_i a + b_i = 0, the check divides the residual left by the
+    /// solver by the sum of the magnitudes of the terms of that equation: |Cq_i a|, |b_i| and, for each connected body
+    /// or node, the largest acceleration along the constraint that forces as large as those acting on it (its applied
+    /// forces plus the magnitudes of all constraint reactions on it) can produce, whatever their direction. The largest
+    /// of these ratios is dimensionless, so the tolerance does not depend on the units of the model; if it exceeds the
+    /// tolerance, DoAssembly() returns ACCELERATION_INACCURATE (see GetAssemblyAccelerationError()). With the velocity
+    /// level, the accelerations are a velocity increment over a 1e-6 internal step, and the residual of that step is
+    /// divided by the step. Direct solvers, MINRES and GMRES leave ratios of about 1e-10 or less. The check covers the
+    /// constraint equations only, so it cannot detect an inaccurate solution of the equations of motion themselves, as
+    /// may be returned by BICGSTAB.
     void SetAssemblyAccelerationTolerance(double tol) { assembly_acc_tol = tol; }
 
     /// Get the tolerance for the accuracy check of the acceleration-level assembly.
     double GetAssemblyAccelerationTolerance() const { return assembly_acc_tol; }
+
+    /// Get the estimate of the accuracy check of the last acceleration-level assembly.
+    /// This is the ratio that DoAssembly() compared with the tolerance (see SetAssemblyAccelerationTolerance()), or 0
+    /// if the last assembly did not include the acceleration level or returned NOT_CONVERGED.
+    double GetAssemblyAccelerationError() const { return assembly_acc_error; }
 
     /// Remove redundant constraints through QR decomposition of the constraints Jacobian matrix.
     /// This function can be used to improve the stability and performance of the system by removing redundant
@@ -887,6 +896,12 @@ class ChApi ChSystem : public ChIntegrableIIorder {
     /// Run both initialization phases on all physics items that are not yet initialized.
     void InitializeItems();
 
+    /// Return the accuracy estimate of the acceleration-level solve of the assembly analysis just performed.
+    /// See SetAssemblyAccelerationTolerance(). With the velocity level (keep_velocities = false), the system descriptor
+    /// holds the second velocity-level step over the internal step dt, which this function replaces with the
+    /// acceleration-level problem.
+    double ComputeAssemblyAccelerationError(bool keep_velocities, double dt);
+
     std::string m_name;                                     ///< system name
     ChAssembly assembly;                                    ///< underlying mechanical assembly
     std::shared_ptr<ChContactContainer> contact_container;  ///< the container of contacts
@@ -906,7 +921,8 @@ class ChApi ChSystem : public ChIntegrableIIorder {
     double ch_time;  ///< simulation time of the system
     double step;     ///< time step
 
-    double assembly_acc_tol;  ///< tolerance for the accuracy check of the acceleration-level assembly
+    double assembly_acc_tol;    ///< tolerance for the accuracy check of the acceleration-level assembly
+    double assembly_acc_error;  ///< estimate of that check in the last acceleration-level assembly
 
     bool use_sleeping;  ///< if true, put to sleep objects that come to rest
 

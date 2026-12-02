@@ -33,6 +33,12 @@
 // velocities and solves the acceleration-level equations at the current state, where
 // the residual of the linear solver is not amplified.
 //
+// The accuracy check of DoAssembly compares each acceleration-level constraint residual
+// with the terms of its own equation. Its estimate must be the same for a model built in
+// meters and in millimeters, and it must stay at roundoff level for exact solves of rows
+// that carry no load (a pendulum at rest with a generic orientation, and an FEA beam,
+// whose node masses come from KRM blocks).
+//
 // =============================================================================
 
 #include <cmath>
@@ -40,10 +46,16 @@
 
 #include "gtest/gtest.h"
 
+#include "chrono/core/ChRotation.h"
+#include "chrono/fea/ChBeamSectionEuler.h"
+#include "chrono/fea/ChBuilderBeam.h"
+#include "chrono/fea/ChMesh.h"
 #include "chrono/functions/ChFunctionRamp.h"
 #include "chrono/functions/ChFunctionSine.h"
 #include "chrono/physics/ChBody.h"
 #include "chrono/physics/ChLinkDistance.h"
+#include "chrono/physics/ChLinkLock.h"
+#include "chrono/physics/ChLinkMate.h"
 #include "chrono/physics/ChLinkMotorRotationAngle.h"
 #include "chrono/physics/ChLinkMotorRotationSpeed.h"
 #include "chrono/physics/ChSystemNSC.h"
@@ -423,7 +435,8 @@ TEST(AssemblyAnalysis, motor_driven_body_matches_prescribed_motion) {
     // divided by dt = 1e-6, so an iterative solver's residual in the velocity is amplified by 1e6. The
     // accuracy assertions therefore use the direct sparse solver and the Barzilai-Borwein solver. With the
     // default PSOR settings the velocity residual (about 1e-2 here) becomes an O(1e4) acceleration error,
-    // which DoAssembly() must report as ACCELERATION_INACCURATE, unless the tolerance of that check is raised.
+    // which DoAssembly() must report as ACCELERATION_INACCURATE, unless the tolerance of that check is raised
+    // (its estimate is only about 3e-4 here, as the wrong solution also inflates the terms it is compared with).
     // This amplification is a property of the velocity-increment definition that the assembly has always
     // used, not of the quadratic-velocity term.
     const double r = 0.8;
@@ -438,7 +451,7 @@ TEST(AssemblyAnalysis, motor_driven_body_matches_prescribed_motion) {
         sys.SetGravitationalAcceleration(ChVector3d(0, 0, 0));
         if (c.solver != ChSolver::Type::PSOR)
             sys.SetSolverType(c.solver);
-        EXPECT_DOUBLE_EQ(sys.GetAssemblyAccelerationTolerance(), 1e-2);
+        EXPECT_DOUBLE_EQ(sys.GetAssemblyAccelerationTolerance(), 1e-4);
         if (c.acc_tol > 0)
             sys.SetAssemblyAccelerationTolerance(c.acc_tol);
         auto ground = chrono_types::make_shared<ChBody>();
@@ -470,7 +483,8 @@ TEST(AssemblyAnalysis, motor_driven_body_matches_prescribed_motion) {
         double a_err = (body->GetPosDt2() - a_exact).Length();
         const char* name = c.solver == ChSolver::Type::SPARSE_QR ? "SPARSE_QR" : (c.solver == ChSolver::Type::PSOR ? "PSOR     " : "BB       ");
         std::cout << "motor, solver = " << name << "  thd = " << thd << " thdd = " << thdd << "  w.z = " << body->GetAngVelParent().z()
-                  << "  alpha.z = " << body->GetAngAccParent().z() << "  |v err| = " << v_err << "  |a err| = " << a_err << std::endl;
+                  << "  alpha.z = " << body->GetAngAccParent().z() << "  |v err| = " << v_err << "  |a err| = " << a_err
+                  << "  check estimate = " << sys.GetAssemblyAccelerationError() << std::endl;
         if (c.solver == ChSolver::Type::PSOR) {
             // inaccurate accelerations, reported unless the check is effectively disabled
             if (c.acc_tol > 0)
@@ -480,6 +494,7 @@ TEST(AssemblyAnalysis, motor_driven_body_matches_prescribed_motion) {
             continue;
         }
         EXPECT_NE(flag, AssemblyAnalysis::ExitFlag::ACCELERATION_INACCURATE);
+        EXPECT_LT(sys.GetAssemblyAccelerationError(), 1e-9);
         EXPECT_LT((rvec - ChVector3d(r, 0, 0)).Length(), 1e-9);  // position-level assembly left the consistent configuration alone
         EXPECT_LT(v_err, 1e-6);
         EXPECT_LT((body->GetAngVelParent() - w_exact).Length(), 1e-6);
@@ -495,4 +510,104 @@ TEST(AssemblyAnalysis, acceleration_level_solve_failure_is_reported_and_not_publ
     EXPECT_EQ(flag, AssemblyAnalysis::ExitFlag::NOT_CONVERGED);
     EXPECT_EQ(integrable.num_solves, 2);
     EXPECT_FALSE(integrable.acc_scattered);
+}
+
+namespace {
+
+// A body hanging below a revolute joint whose axis has a generic direction, spinning about that axis, with products of
+// inertia. Lengths (and gravity, velocities, inertias accordingly) are scaled by 'scale', so that scale = 1000 gives
+// the same model in millimeters as scale = 1 in meters. With omega = 0, the body is at rest.
+struct SpinningPendulum {
+    ChSystemNSC sys;
+
+    SpinningPendulum(double scale, double omega, ChSolver::Type solver) {
+        sys.SetGravitationalAcceleration(ChVector3d(0, -9.81 * scale, 0));
+        if (solver != ChSolver::Type::PSOR)
+            sys.SetSolverType(solver);
+        auto ground = chrono_types::make_shared<ChBody>();
+        ground->SetFixed(true);
+        sys.Add(ground);
+        ChQuaterniond rot = QuatFromAngleAxis(0.7, ChVector3d(1, 2, 3).GetNormalized());
+        ChVector3d axis = rot.Rotate(ChVector3d(0, 0, 1));
+        ChVector3d pivot = ChVector3d(0.1, 0.2, -0.3) * scale;
+        ChVector3d com = pivot + ChVector3d(0, -0.5, 0) * scale;
+        auto body = chrono_types::make_shared<ChBody>();
+        body->SetMass(2.0);
+        body->SetInertiaXX(ChVector3d(0.1, 0.2, 0.3) * (scale * scale));
+        body->SetInertiaXY(ChVector3d(0.01, 0.02, 0.03) * (scale * scale));
+        body->SetPos(com);
+        body->SetRot(rot);
+        body->SetAngVelParent(axis * omega);
+        body->SetPosDt(Vcross(axis * omega, com - pivot));
+        sys.Add(body);
+        auto joint = chrono_types::make_shared<ChLinkLockRevolute>();
+        joint->Initialize(body, ground, ChFrame<>(pivot, rot));
+        sys.AddLink(joint);
+    }
+};
+
+}  // namespace
+
+TEST(AssemblyAnalysis, accuracy_check_is_unit_independent) {
+    // The spinning pendulum in meters and in millimeters, with the default PSOR solver. Its constraint residuals grow by
+    // the factor 1000 of the length unit, but the estimate of the accuracy check is a ratio to the terms of each
+    // equation, so it and the exit flag must not change. The estimate (about 3e-7) is below the default tolerance and
+    // above a tolerance of 1e-7. With the velocity level, the residual of the velocity-level solve is divided by the
+    // internal step, so its roundoff shows in the estimate at about 1e-5 relative; the two estimates are compared to 1e-3.
+    for (int level : {AssemblyAnalysis::Level::ACCELERATION, AssemblyAnalysis::Level::FULL}) {
+        for (double tol : {1e-4, 1e-7}) {
+            double estimate[2];
+            AssemblyAnalysis::ExitFlag flag[2];
+            for (int k = 0; k < 2; k++) {
+                SpinningPendulum p(k == 0 ? 1.0 : 1000.0, 3.0, ChSolver::Type::PSOR);
+                p.sys.SetAssemblyAccelerationTolerance(tol);
+                flag[k] = p.sys.DoAssembly(level);
+                estimate[k] = p.sys.GetAssemblyAccelerationError();
+            }
+            std::cout << "unit change, level = " << level << "  tolerance = " << tol << "  estimate in m = " << estimate[0] << "  in mm = " << estimate[1] << std::endl;
+            EXPECT_NEAR(estimate[1], estimate[0], 1e-3 * estimate[0]);
+            EXPECT_EQ(flag[1], flag[0]);
+            if (tol == 1e-4)
+                EXPECT_NE(flag[0], AssemblyAnalysis::ExitFlag::ACCELERATION_INACCURATE);
+            else
+                EXPECT_EQ(flag[0], AssemblyAnalysis::ExitFlag::ACCELERATION_INACCURATE);
+        }
+    }
+}
+
+TEST(AssemblyAnalysis, accuracy_check_accepts_exact_solves) {
+    // With a direct solver, every constraint residual is at roundoff level. So are all the terms of a row that carries
+    // no load, as in the pendulum at rest with a generic orientation and in an FEA beam clamped to the ground; the check
+    // scales each row with the forces on the bodies or nodes it connects, so these rows must not raise its estimate.
+    for (int level : {AssemblyAnalysis::Level::ACCELERATION, AssemblyAnalysis::Level::FULL}) {
+        for (double omega : {0.0, 3.0}) {
+            SpinningPendulum p(1.0, omega, ChSolver::Type::SPARSE_QR);
+            auto flag = p.sys.DoAssembly(level);
+            std::cout << "exact solve, pendulum, level = " << level << "  omega = " << omega << "  estimate = " << p.sys.GetAssemblyAccelerationError() << std::endl;
+            EXPECT_NE(flag, AssemblyAnalysis::ExitFlag::NOT_CONVERGED);
+            EXPECT_NE(flag, AssemblyAnalysis::ExitFlag::ACCELERATION_INACCURATE);
+            EXPECT_LT(p.sys.GetAssemblyAccelerationError(), 1e-9);
+        }
+
+        ChSystemNSC sys;
+        sys.SetGravitationalAcceleration(ChVector3d(0, -9.81, 0));
+        sys.SetSolverType(ChSolver::Type::SPARSE_QR);
+        auto ground = chrono_types::make_shared<ChBody>();
+        ground->SetFixed(true);
+        sys.Add(ground);
+        auto mesh = chrono_types::make_shared<fea::ChMesh>();
+        auto section = chrono_types::make_shared<fea::ChBeamSectionEulerEasyRectangular>(0.02, 0.01, 2e9, 0.8e9, 1000);
+        ChQuaterniond rot = QuatFromAngleAxis(0.7, ChVector3d(1, 2, 3).GetNormalized());
+        fea::ChBuilderBeamEuler builder;
+        builder.BuildBeam(mesh, section, 6, ChVector3d(0, 0, 0), rot.Rotate(ChVector3d(1, 0, 0)), rot.Rotate(ChVector3d(0, 1, 0)));
+        sys.Add(mesh);
+        auto clamp = chrono_types::make_shared<ChLinkMateFix>();
+        clamp->Initialize(builder.GetLastBeamNodes().front(), ground, ChFrame<>(ChVector3d(0, 0, 0), rot));
+        sys.Add(clamp);
+        auto flag = sys.DoAssembly(level);
+        std::cout << "exact solve, FEA beam, level = " << level << "  estimate = " << sys.GetAssemblyAccelerationError() << std::endl;
+        EXPECT_NE(flag, AssemblyAnalysis::ExitFlag::NOT_CONVERGED);
+        EXPECT_NE(flag, AssemblyAnalysis::ExitFlag::ACCELERATION_INACCURATE);
+        EXPECT_LT(sys.GetAssemblyAccelerationError(), 1e-9);
+    }
 }
