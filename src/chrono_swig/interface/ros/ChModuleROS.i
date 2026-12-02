@@ -146,6 +146,9 @@ using namespace chrono::ros;
 %ignore CH_ENUM_VAL;
 %ignore CH_ENUM_MAPPER_END;
 %ignore CH_CLASS_VERSION;
+%ignore CH_FACTORY_REGISTER;
+%ignore CH_UPCASTING;
+%ignore CH_UPCASTING_SANITIZED;
 
 %include "std_string.i"
 %include "std_vector.i"
