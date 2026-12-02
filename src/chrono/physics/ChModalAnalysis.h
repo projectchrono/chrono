@@ -32,9 +32,10 @@ namespace chrono {
 /// Multiple requests spanning different frequency ranges can be specified.
 class ChApi ChModalAnalysis {
   public:
+    /// Request of a number of modes around a frequency.
     struct ChFreqSpan {
-        int nmodes;
-        double freq;
+        int nmodes;   ///< number of modes, those with eigenvalues closest to the shift that corresponds to freq
+        double freq;  ///< frequency around which the modes are found
     };
 
     /// Creates a modal analysis.

@@ -21,6 +21,7 @@
 #include "chrono/physics/ChAssembly.h"
 #include "chrono/physics/ChModalAnalysis.h"
 #include "chrono/solver/ChUnsymGenEigenvalueSolver.h"
+#include "chrono/utils/ChConstants.h"
 
 #include <complex>
 
@@ -31,6 +32,7 @@ namespace chrono {
 
 /// Modal analysis of damped systems of the form (-w^2*M + i*w*R + K)*x = 0  s.t. Cq*x = 0.
 /// with complex w (where w.length() = undamped nat.freq)
+/// Each oscillating mode is returned once, by its eigenvalue with positive imaginary part.
 class ChApi ChModalAnalysisDamped : public ChModalAnalysis {
   public:
     /// Creates a modal analysis for the damped case.
@@ -84,6 +86,9 @@ class ChApi ChModalAnalysisDamped : public ChModalAnalysis {
     std::shared_ptr<ChUnsymGenEigenvalueSolver> GetEigenSolver() const { return m_solver; }
 
   protected:
+    /// Return the shift for the modes near the given frequency: lightly damped modes have eigenvalues near i 2 pi f.
+    static std::complex<double> GetShift(double freq) { return std::complex<double>(0, CH_2PI * freq); }
+
     std::shared_ptr<ChUnsymGenEigenvalueSolver> m_solver;
 };
 

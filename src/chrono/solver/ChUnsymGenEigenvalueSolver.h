@@ -56,8 +56,6 @@ class ChApi ChUnsymGenEigenvalueSolver : public ChGeneralizedEigenvalueSolver<st
     static void GetDampingRatios(const ChVectorDynamic<ScalarType>& eigvals, ChVectorDynamic<double>& damp_ratios);
 
     static double GetNaturalFrequency(ScalarType eigval) { return std::abs(eigval) / CH_2PI; };
-
-    static ScalarType GetOptimalShift(double frequency) { return frequency * CH_2PI; };
 };
 
 /// Generalized iterative eigenvalue solver implementing Krylov-Schur shift-and-invert method for real generic matrices.

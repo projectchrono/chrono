@@ -11,7 +11,12 @@ Two sets of classes are involved:
   - @ref chrono::ChModalAnalysisUndamped "ChModalAnalysisUndamped" solves the undamped problem, with a symmetric or an unsymmetric eigenvalue solver (its template parameter), depending on whether the matrices of the system are symmetric;
   - @ref chrono::ChModalAnalysisDamped "ChModalAnalysisDamped" includes the damping matrix; the problem is then always unsymmetric and needs an unsymmetric eigenvalue solver.
 
-A modal analysis finds a given number of modes around a base frequency; a vector of @ref chrono::ChModalAnalysis::ChFreqSpan "ChFreqSpan" requests modes around several frequencies.
+A modal analysis finds a given number of modes around a base frequency; a vector of @ref chrono::ChModalAnalysis::ChFreqSpan "ChFreqSpan" requests modes around several frequencies. Each mode is returned once:
+- a repeated frequency returns all its modes, and so do the rigid-body modes of a free structure;
+- in the damped analysis, an oscillating mode is represented by its eigenvalue with positive imaginary part (its conjugate is dropped);
+- a mode found by several frequency spans is returned once, so overlapping spans may return fewer modes than requested in total.
+
+The eigenvalue solvers factor the system at the shift that corresponds to the base frequency. The stiffness matrix of a free structure is singular, so for a free structure use a base frequency away from zero (below the first elastic frequency): with a base frequency of almost zero, such as the default 1e-5 of the undamped analysis, the factorization can fail.
 
 A @ref chrono::ChSystem "ChSystem" holds one top-level @ref chrono::ChAssembly "ChAssembly", which may contain other assemblies. To analyze only some of the objects of a system, add them to an assembly, add that assembly to the system, and analyze it instead of the top-level assembly.
 

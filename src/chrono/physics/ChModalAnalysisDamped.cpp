@@ -153,7 +153,7 @@ int ChModalAnalysisDamped::Solve(const ChAssembly& assembly,
 
     std::list<std::pair<int, std::complex<double>>> eig_requests;
     for (int i = 0; i < m_freq_spans.size(); i++) {
-        eig_requests.push_back(std::make_pair(m_freq_spans[i].nmodes, m_solver->GetOptimalShift(m_freq_spans[i].freq)));
+        eig_requests.push_back(std::make_pair(m_freq_spans[i].nmodes, GetShift(m_freq_spans[i].freq)));
     }
 
     m_timer_matrix_assembly.stop();
@@ -197,7 +197,7 @@ int ChModalAnalysisDamped::Solve(const ChSparseMatrix& K,
 
     std::list<std::pair<int, std::complex<double>>> eig_requests;
     for (int i = 0; i < m_freq_spans.size(); i++) {
-        eig_requests.push_back(std::make_pair(m_freq_spans[i].nmodes, m_solver->GetOptimalShift(m_freq_spans[i].freq)));
+        eig_requests.push_back(std::make_pair(m_freq_spans[i].nmodes, GetShift(m_freq_spans[i].freq)));
     }
 
     m_timer_matrix_assembly.stop();

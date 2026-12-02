@@ -15,6 +15,8 @@
 #ifndef CHMODALANALYSISUNDAMPED_H
 #define CHMODALANALYSISUNDAMPED_H
 
+#include <cmath>
+
 #include "chrono/core/ChApiCE.h"
 #include "chrono/core/ChMatrix.h"
 #include "chrono/core/ChTimer.h"
@@ -23,6 +25,7 @@
 #include "chrono/core/ChSparsityPatternLearner.h"
 #include "chrono/solver/ChGeneralizedEigenvalueSolver.h"
 #include "chrono/physics/ChModalAnalysis.h"
+#include "chrono/utils/ChConstants.h"
 
 namespace chrono {
 
@@ -89,6 +92,16 @@ class ChModalAnalysisUndamped : public ChModalAnalysis {
     std::shared_ptr<EigenvalueSolverType> GetEigenSolver() const { return m_solver; }
 
   protected:
+    /// Return the shift for the modes near the given frequency: the eigenvalues of the undamped problem are -(2 pi f)^2.
+    static ScalarType GetShift(double freq) { return ScalarType(-std::pow(CH_2PI * freq, 2)); }
+
+    /// Compute the natural frequencies of the modes from the eigenvalues of the undamped problem, -(2 pi f)^2.
+    static void GetFrequencies(const ChVectorDynamic<ScalarType>& eigvals, ChVectorDynamic<double>& freq) {
+        freq.resize(eigvals.size());
+        for (int i = 0; i < eigvals.size(); i++)
+            freq(i) = std::sqrt(std::abs(eigvals(i))) / CH_2PI;
+    }
+
     std::shared_ptr<EigenvalueSolverType> m_solver;
 };
 
@@ -178,7 +191,7 @@ int ChModalAnalysisUndamped<EigenvalueSolverType>::Solve(const ChAssembly& assem
 
     std::list<std::pair<int, ScalarType>> eig_requests;
     for (int i = 0; i < m_freq_spans.size(); i++) {
-        eig_requests.push_back(std::make_pair(m_freq_spans[i].nmodes, m_solver->GetOptimalShift(m_freq_spans[i].freq)));
+        eig_requests.push_back(std::make_pair(m_freq_spans[i].nmodes, GetShift(m_freq_spans[i].freq)));
     }
 
     m_timer_matrix_assembly.stop();
@@ -195,7 +208,7 @@ int ChModalAnalysisUndamped<EigenvalueSolverType>::Solve(const ChAssembly& assem
     m_timer_eigen_solver.stop();
 
     m_timer_solution_postprocessing.start();
-    m_solver->GetNaturalFrequencies(eigvals, freq);
+    GetFrequencies(eigvals, freq);
     m_timer_solution_postprocessing.stop();
 
     return found_eigs;
@@ -220,7 +233,7 @@ int ChModalAnalysisUndamped<EigenvalueSolverType>::Solve(const ChSparseMatrix& K
 
     std::list<std::pair<int, ScalarType>> eig_requests;
     for (int i = 0; i < m_freq_spans.size(); i++) {
-        eig_requests.push_back(std::make_pair(m_freq_spans[i].nmodes, m_solver->GetOptimalShift(m_freq_spans[i].freq)));
+        eig_requests.push_back(std::make_pair(m_freq_spans[i].nmodes, GetShift(m_freq_spans[i].freq)));
     }
 
     m_timer_matrix_assembly.stop();
@@ -236,7 +249,7 @@ int ChModalAnalysisUndamped<EigenvalueSolverType>::Solve(const ChSparseMatrix& K
     m_timer_eigen_solver.stop();
 
     m_timer_solution_postprocessing.start();
-    m_solver->GetNaturalFrequencies(eigvals, freq);
+    GetFrequencies(eigvals, freq);
     m_timer_solution_postprocessing.stop();
 
     return found_eigs;

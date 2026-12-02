@@ -310,8 +310,10 @@ int main(int argc, char* argv[]) {
     auto factorization = chrono_types::make_shared<ChSolverSparseComplexQR>();
 #endif
 
+    // Modes around 0.01 Hz, below the first elastic frequency of each example but away from zero: two examples are free
+    // structures, whose stiffness matrices are singular.
     auto eig_solver = chrono_types::make_shared<ChUnsymGenEigenvalueSolverKrylovSchur>(factorization);
-    ChModalAnalysisDamped modal_solver(num_modes, 1e-5, true, false, eig_solver);
+    ChModalAnalysisDamped modal_solver(num_modes, 0.01, true, false, eig_solver);
 
     std::vector<ChMatrixDynamic<std::complex<double>>> eigvects(num_examples);
     std::vector<ChVectorDynamic<std::complex<double>>> eigvals(num_examples);

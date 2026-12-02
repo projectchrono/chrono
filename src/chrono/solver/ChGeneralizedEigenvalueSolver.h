@@ -32,11 +32,17 @@ namespace chrono {
 /// @addtogroup chrono_solver
 /// @{
 
-/// Helper function to solve any kind of generalized eigenvalue problem even with multiple requests.
-/// The eigenvectors are also filtered to avoid duplicates with the same frequency.
-/// This means that only one of the complex eigenvectors that come in conjugate pairs is stored.
-/// The eigrequest argument is a list of pairs, where the first element is the number of modes to be found,
-/// and the second element is the shift to apply for that specific search.
+/// Solve a generalized eigenvalue problem for one or more requests, each a number of modes and a shift.
+/// Each request contributes at most its number of modes, those with eigenvalues closest to its shift. With 'uniquify',
+/// each mode is returned once:
+/// - an eigenpair that is the same mode as one already kept (its eigenvalue is close to the kept ones and its
+///   eigenvector lies in the span of their eigenvectors) is dropped, such as a mode found again by an overlapping
+///   request; repeated eigenvalues keep all their modes, such as the rigid-body modes of a free structure;
+/// - with complex eigenvalues (real problems solved by an unsymmetric solver), the conjugate of a kept eigenpair is
+///   dropped, the pair being represented by its eigenvalue with positive imaginary part; twice the number of modes is
+///   then requested from the solver, since both members of a pair are often found.
+/// Overlapping requests may therefore return fewer modes than requested in total. With 'eigvects_clipping_length' > 0,
+/// only that many leading rows of the eigenvectors are returned (and compared).
 template <typename EigSolverType>
 int SolveEigenProblem(EigSolverType& eig_solver,
                       ChSparseMatrix& A,
@@ -289,47 +295,6 @@ class ChGeneralizedEigenvalueSolver {
         return scaling;
     }
 
-    /// Add unique ritz pairs to a wider set of ritz pairs.
-    /// The ('eigvals_source', 'eigvects_source') are going to be added to the ('eigvals_total', 'eigvects_total') set
-    /// only if the frequency of the modes are unique with respect to the ones already stored.
-    /// The 'freq_from_eigval_fun' function is used to extract the frequency from the eigenvalues.
-    /// 'found_eigs' is the number of eigenvalues already stored in the ('eigvals_total', 'eigvects_total') set.
-    /// Most of the times is equal to eigvects_total.cols(), but it might be less if some exceeding eigenvalues have
-    /// been found.
-    /// Similar consideration for 'num_eigvals_source'.
-    /// 'equal_freq_tolerance' is the tolerance used to consider two frequencies as equal.
-    static void InsertUniqueRitzPairs(const ChVectorDynamic<ScalarType>& eigvals_source,
-                                      const ChMatrixDynamic<ScalarType>& eigvects_source,
-                                      ChVectorDynamic<ScalarType>& eigvals_total,
-                                      ChMatrixDynamic<ScalarType>& eigvects_total,
-                                      std::function<double(ScalarType)> freq_from_eigval_fun,
-                                      int& found_eigs,
-                                      int num_eigvals_source,
-                                      double equal_freq_tolerance = 1e-4) {
-        assert(num_eigvals_source <= eigvects_source.cols() &&
-               "num_eigvals_source must be either less or equal to the number of eigenpairs in the sources.");
-        assert(found_eigs <= eigvects_total.cols() &&
-               "found_eigs must be either less or equal to the number of total eigenpairs.");
-
-        for (auto eigv = 0; eigv < num_eigvals_source; ++eigv) {
-            // look if another eigenvalue with same frequency has already been found
-            bool eig_is_unique = true;
-            for (auto stored_eigv_idx = 0; stored_eigv_idx < found_eigs; stored_eigv_idx++) {
-                if (std::abs(freq_from_eigval_fun(eigvals_total[stored_eigv_idx]) -
-                             freq_from_eigval_fun(eigvals_source[eigv])) < equal_freq_tolerance) {
-                    eig_is_unique = false;
-                    break;
-                }
-            }
-            // if the eigenvalue is unique, store it
-            if (eig_is_unique) {
-                eigvals_total[found_eigs] = eigvals_source[eigv];
-                eigvects_total.col(found_eigs) = eigvects_source.col(eigv);
-                found_eigs++;
-            }
-        }
-    }
-
   protected:
     /// Add the number of nonzeros in each row of Q to nonZerosPerRow, starting at index offset.
     static void CountNonZerosForEachRow(const ChSparseMatrix& Q, Eigen::VectorXi& nonZerosPerRow, int offset) {
@@ -392,6 +357,8 @@ int SolveEigenProblem(EigSolverType& eig_solver,
                       const std::list<std::pair<int, typename EigSolverType::ScalarType>>& eig_requests,
                       bool uniquify,
                       int eigvects_clipping_length) {
+    using ScalarType = typename EigSolverType::ScalarType;
+
     bool eigvects_clipping = eigvects_clipping_length > 0;
 
     int num_modes_total = 0;
@@ -402,14 +369,14 @@ int SolveEigenProblem(EigSolverType& eig_solver,
     eigvals.resize(num_modes_total);
     int found_eigs = 0;
 
+    if (eig_requests.size() == 0)
+        return 0;
+
     // disable the automatic sorting of eigenvalues for any case
     bool sort_ritz_pairs_bkp = eig_solver.sort_ritz_pairs;
     eig_solver.sort_ritz_pairs = false;
 
-    // TODO: double check the need of case eig_requests.size() == 1
-    if (eig_requests.size() == 0)
-        return 0;
-    else if (eig_requests.size() == 1 && !uniquify) {
+    if (eig_requests.size() == 1 && !uniquify) {
         // if only one request we can skip allocating on eigvects|eitvals_singlespan but we can directly allocate on
         // eigvects|eitvals; not sure about the real performance improvement
 
@@ -434,50 +401,121 @@ int SolveEigenProblem(EigSolverType& eig_solver,
             eigvects.conservativeResize(Eigen::NoChange_t::NoChange, found_eigs);
 
     } else {
-        eigvects.resize(eigvects_clipping ? eigvects_clipping_length : A.rows(), num_modes_total);
+        constexpr bool is_complex = Eigen::NumTraits<ScalarType>::IsComplex;
+        const int num_rows = eigvects_clipping ? eigvects_clipping_length : static_cast<int>(A.rows());
 
-        // total number of found eigenvalues; might exceed num_modes_total, usually when complex pairs are found
-        int total_found_eigs = 0;
-
-        // for each freq_spans finds the closest modes to i-th input frequency:
+        // Solve all requests first: the comparison of eigenvalues below uses the magnitude of all those found.
+        struct Request {
+            int num_modes;
+            ScalarType shift;
+            int num_converged;
+            ChMatrixDynamic<ScalarType> eigvects;
+            ChVectorDynamic<ScalarType> eigvals;
+        };
+        std::vector<Request> requests;
+        double eigval_scale = 0;
         for (const auto& eig_req : eig_requests) {
-            eig_solver.m_timer_matrix_assembly.start();
-
-            ChMatrixDynamic<typename EigSolverType::ScalarType> eigvects_singlespan;
-            ChVectorDynamic<typename EigSolverType::ScalarType> eigvals_singlespan;
-
-            eig_solver.m_timer_matrix_assembly.stop();
-
+            Request req;
+            req.num_modes = eig_req.first;
+            req.shift = eig_req.second;
+            int num_solve = (uniquify && is_complex) ? 2 * req.num_modes : req.num_modes;
             eig_solver.m_timer_eigen_solver.start();
-
-            int converged_eigs =
-                eig_solver.Solve(A, B, eigvects_singlespan, eigvals_singlespan, eig_req.first, eig_req.second);
+            int converged_eigs = eig_solver.Solve(A, B, req.eigvects, req.eigvals, num_solve, req.shift);
             eig_solver.m_timer_eigen_solver.stop();
-
-            eig_solver.m_timer_solution_postprocessing.start();
-
-            if (uniquify)
-                eig_solver.InsertUniqueRitzPairs(
-                    eigvals_singlespan,
-                    eigvects_clipping ? eigvects_singlespan.topRows(eigvects_clipping_length) : eigvects_singlespan,
-                    eigvals, eigvects, eig_solver.GetNaturalFrequency, total_found_eigs, converged_eigs);
-            else {
-                for (auto eig = 0; eig < converged_eigs; eig++) {
-                    eigvals[total_found_eigs] = eigvals_singlespan[eig];
-                    if (eigvects_clipping)
-                        eigvects.col(total_found_eigs) = eigvects_singlespan.col(eig).topRows(eigvects_clipping_length);
-                    else
-                        eigvects.col(total_found_eigs) = eigvects_singlespan.col(eig);
-                    total_found_eigs++;
-                }
-            }
-
-            eig_solver.m_timer_solution_postprocessing.stop();
+            req.num_converged = std::min(num_solve, converged_eigs);
+            eigval_scale = std::max(eigval_scale, std::abs(req.shift));
+            for (int i = 0; i < req.num_converged; i++)
+                eigval_scale = std::max(eigval_scale, std::abs(req.eigvals(i)));
+            requests.push_back(std::move(req));
         }
+
         eig_solver.m_timer_solution_postprocessing.start();
 
-        // clamp the number of found eigenvalues to the requested number of modes
-        found_eigs = std::min(num_modes_total, total_found_eigs);
+        eigvects.resize(num_rows, num_modes_total);
+
+        // Two eigenpairs may be the same mode if their eigenvalues have nearly the same magnitude, or are nearly equal on
+        // the scale of all eigenvalues found (which groups the near-zero eigenvalues of rigid-body modes, mere roundoff);
+        // the tolerance is loose, since eigenvalues far from the shift are less accurate. They are the same mode if, in
+        // addition, the eigenvector of one lies in the span of the eigenvectors of the others.
+        const double eigval_tol = 1e-3;
+        const double eigvect_tol = 1e-3;
+
+        // Indices of the kept eigenpairs whose eigenvalues are close to lambda.
+        auto close_eigvals = [&](const ScalarType& lambda) {
+            std::vector<int> indices;
+            for (int j = 0; j < found_eigs; j++) {
+                double mag = std::abs(lambda);
+                double mag_j = std::abs(eigvals(j));
+                if (std::abs(mag - mag_j) <= eigval_tol * std::max(mag, mag_j) || std::abs(lambda - eigvals(j)) <= eigval_tol * eigval_scale)
+                    indices.push_back(j);
+            }
+            return indices;
+        };
+
+        // True if v lies in the span of the kept eigenvectors with the given indices.
+        auto in_span = [&](const ChVectorDynamic<ScalarType>& v, const std::vector<int>& indices) {
+            if (indices.empty())
+                return false;
+            ChMatrixDynamic<ScalarType> Q(num_rows, static_cast<int>(indices.size()));
+            for (size_t k = 0; k < indices.size(); k++)
+                Q.col(k) = eigvects.col(indices[k]);
+            ChVectorDynamic<ScalarType> coeffs = Q.colPivHouseholderQr().solve(v);
+            return (Q * coeffs - v).norm() <= eigvect_tol * v.norm();
+        };
+
+        // If (lambda, v) has positive imaginary part and its conjugate is among the kept eigenpairs with the given indices
+        // (those with eigenvalues close to lambda or to its conjugate), keep (lambda, v) in its place, so that a complex
+        // pair is always represented by its member with positive imaginary part.
+        auto keep_positive_member = [&](const ScalarType& lambda, const ChVectorDynamic<ScalarType>& v, const std::vector<int>& indices) {
+            if constexpr (is_complex) {
+                if (std::imag(lambda) <= 0)
+                    return;
+                ChVectorDynamic<ScalarType> v_conj = v.conjugate();
+                for (int j : indices) {
+                    if (std::imag(eigvals(j)) < 0 && in_span(v_conj, {j})) {
+                        eigvals(j) = lambda;
+                        eigvects.col(j) = v;
+                        return;
+                    }
+                }
+            }
+        };
+
+        for (auto& req : requests) {
+            // the eigenpairs of this request, closest to its shift first
+            std::vector<int> order(req.num_converged);
+            std::iota(order.begin(), order.end(), 0);
+            std::sort(order.begin(), order.end(), [&req](int a, int b) { return std::abs(req.eigvals(a) - req.shift) < std::abs(req.eigvals(b) - req.shift); });
+
+            int num_added = 0;
+            for (int i : order) {
+                if (num_added == req.num_modes)
+                    break;
+                ScalarType lambda = req.eigvals(i);
+                ChVectorDynamic<ScalarType> v = req.eigvects.col(i).topRows(num_rows);
+                if (uniquify) {
+                    // the same mode as a kept eigenpair (found again by an overlapping request, or returned twice for a
+                    // defective eigenvalue, such as zero for a rigid-body mode in the damped problem)
+                    auto indices = close_eigvals(lambda);
+                    if (in_span(v, indices)) {
+                        keep_positive_member(lambda, v, indices);
+                        continue;
+                    }
+                    // the conjugate of a kept eigenpair
+                    if constexpr (is_complex) {
+                        auto indices_conj = close_eigvals(std::conj(lambda));
+                        if (in_span(v.conjugate(), indices_conj)) {
+                            keep_positive_member(lambda, v, indices_conj);
+                            continue;
+                        }
+                    }
+                }
+                eigvals(found_eigs) = lambda;
+                eigvects.col(found_eigs) = v;
+                found_eigs++;
+                num_added++;
+            }
+        }
 
         if (found_eigs != num_modes_total)
             eigvects.conservativeResize(Eigen::NoChange_t::NoChange, found_eigs);
