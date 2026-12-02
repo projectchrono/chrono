@@ -5,8 +5,8 @@ A modal analysis computes the mode shapes of a structure or mechanism, with thei
 
 Two sets of classes are involved:
 + *eigenvalue solvers* work on matrices only and know nothing about Chrono systems or assemblies. They solve generalized eigenvalue problems with sparse real matrices by shift-and-invert iterative methods, and return the eigenvalues closest to a given shift:
-  - @ref chrono::ChSymGenEigenvalueSolverLanczos "ChSymGenEigenvalueSolverLanczos" for symmetric matrices;
-  - @ref chrono::ChUnsymGenEigenvalueSolverKrylovSchur "ChUnsymGenEigenvalueSolverKrylovSchur" for general (also unsymmetric) matrices, with complex eigenvalues and eigenvectors.
+  - @ref chrono::ChGeneralizedEigenSolverLanczos "ChGeneralizedEigenSolverLanczos" for symmetric matrices;
+  - @ref chrono::ChGeneralizedEigenSolverKrylovSchur "ChGeneralizedEigenSolverKrylovSchur" for general (also unsymmetric) matrices, with complex eigenvalues and eigenvectors.
 + *modal analysis classes* build the eigenvalue problem of a @ref chrono::ChAssembly "ChAssembly" and solve it with an eigenvalue solver. These are the classes to use:
   - @ref chrono::ChModalAnalysisUndamped "ChModalAnalysisUndamped" solves the undamped problem, with a symmetric or an unsymmetric eigenvalue solver (its template parameter), depending on whether the matrices of the system are symmetric;
   - @ref chrono::ChModalAnalysisDamped "ChModalAnalysisDamped" includes the damping matrix; the problem is then always unsymmetric and needs an unsymmetric eigenvalue solver.
@@ -23,7 +23,7 @@ A @ref chrono::ChSystem "ChSystem" holds one top-level @ref chrono::ChAssembly "
 To run a modal analysis:
 - create an eigenvalue solver, here an unsymmetric one for a damped analysis:
   ~~~{.cpp}
-  auto eig_solver = chrono_types::make_shared<ChUnsymGenEigenvalueSolverKrylovSchur>();
+  auto eig_solver = chrono_types::make_shared<ChGeneralizedEigenSolverKrylovSchur>();
   ~~~
 - create a modal analysis that uses it, for `num_modes` modes around the frequency `base_freq`:
   ~~~{.cpp}

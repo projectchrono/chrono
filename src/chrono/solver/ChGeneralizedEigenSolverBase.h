@@ -12,8 +12,8 @@
 // Authors: Alessandro Tasora, Dario Mangoni
 // =============================================================================
 
-#ifndef CHGENERALIZEDEIGENVALUESOLVER_H
-#define CHGENERALIZEDEIGENVALUESOLVER_H
+#ifndef CHGENERALIZEDEIGENSOLVERBASE_H
+#define CHGENERALIZEDEIGENSOLVERBASE_H
 
 #include "chrono/core/ChMatrix.h"
 #include "chrono/core/ChTimer.h"
@@ -56,13 +56,13 @@ int SolveEigenProblem(EigSolverType& eig_solver,
 /// Base interface class for generalized eigenvalue solvers A*x = lambda*B*x.
 /// Currently it is implied that the derived eigensolvers are iterative.
 template <typename ScalarT>
-class ChGeneralizedEigenvalueSolver {
+class ChGeneralizedEigenSolverBase {
   public:
     using ScalarType = ScalarT;
 
-    ChGeneralizedEigenvalueSolver() {}
+    ChGeneralizedEigenSolverBase() {}
 
-    virtual ~ChGeneralizedEigenvalueSolver(){};
+    virtual ~ChGeneralizedEigenSolverBase() {};
 
     double tolerance = 1e-6;              ///< tolerance for the iterative solver.
     int max_iterations = 500;             ///< upper limit for the number of iterations. If too low might not converge.

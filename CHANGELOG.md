@@ -168,7 +168,7 @@ The tables below translate the old names to the new ones. There are no aliases o
 
 | File                                         | Action                                                  |
 | :------------------------------------------- | :------------------------------------------------------ |
-| chrono_modal/ChGeneralizedEigenvalueSolver.h | rename: chrono/solver/ChGeneralizedEigenvalueSolver.h   |
+| chrono_modal/ChGeneralizedEigenvalueSolver.h | rename: chrono/solver/ChGeneralizedEigenSolverBase.h    |
 | chrono_modal/ChKrylovSchurEig.h              | rename: chrono/solver/ChKrylovSchurEig.h                |
 | chrono_modal/ChModalAssembly.h               | rename: chrono_modal/ChCmsAssembly.h                    |
 | chrono_modal/ChModalDamping.h                | rename: chrono_modal/ChCmsDamping.h                     |
@@ -176,8 +176,8 @@ The tables below translate the old names to the new ones. There are no aliases o
 | chrono_modal/ChModalSolverDamped.h           | rename: chrono/physics/ChModalAnalysisDamped.h          |
 | chrono_modal/ChModalSolverUndamped.h         | rename: chrono/physics/ChModalAnalysisUndamped.h        |
 | chrono_modal/ChModalVisualSystemIrrlicht.h   | rename: chrono_irrlicht/ChModalVisualSystemIrrlicht.h   |
-| chrono_modal/ChSymGenEigenvalueSolver.h      | rename: chrono/solver/ChSymGenEigenvalueSolver.h        |
-| chrono_modal/ChUnsymGenEigenvalueSolver.h    | rename: chrono/solver/ChUnsymGenEigenvalueSolver.h      |
+| chrono_modal/ChSymGenEigenvalueSolver.h      | rename: chrono/solver/ChGeneralizedEigenSolverSym.h     |
+| chrono_modal/ChUnsymGenEigenvalueSolver.h    | rename: chrono/solver/ChGeneralizedEigenSolver.h        |
 | chrono_vsg/utils/ChForceNetworkVSG.h         | rename: chrono_vsg/plugins/ChForceNetworkVSG.h          |
 
 **Classes and functions**
@@ -186,17 +186,18 @@ The table is sorted by old class name, then by old function name. All eigenvalue
 
 | Class                               | Function                          | Action                                                                                  |
 | :---------------------------------- | :-------------------------------- | :-------------------------------------------------------------------------------------- |
-| -                                   | CountNonZerosForEachRow           | remove (protected member of ChGeneralizedEigenvalueSolver)                              |
-| -                                   | CountNonZerosForEachRowTransposed | remove (protected member of ChGeneralizedEigenvalueSolver)                              |
+| -                                   | CountNonZerosForEachRow           | remove (protected member of ChGeneralizedEigenSolverBase)                               |
+| -                                   | CountNonZerosForEachRowTransposed | remove (protected member of ChGeneralizedEigenSolverBase)                               |
 | -                                   | getColMajorSparseMatrix           | remove                                                                                  |
-| -                                   | PlaceMatrix                       | remove (protected member of ChGeneralizedEigenvalueSolver)                              |
+| -                                   | PlaceMatrix                       | remove (protected member of ChGeneralizedEigenSolverBase)                               |
 | -                                   | Solve                             | rename: SolveEigenProblem                                                               |
 | callback_Ax                         |                                   | rename: ChKrylovSchurEig::Operator                                                      |
 |                                     | compute                           | rename: Apply (input x first, output y second)                                          |
 | callback_Ax_sparse_complexshiftinvert |                                 | rename: ChKrylovSchurEig::ShiftInvertOperator                                           |
 |                                     | compute                           | rename: Apply                                                                           |
 | callback_Ax_sparse_shiftinvert      |                                   | remove                                                                                  |
-| ChGeneralizedEigenvalueSolver       | InsertUniqueRitzPairs             | remove (see Notes)                                                                      |
+| ChGeneralizedEigenvalueSolver       |                                   | rename: ChGeneralizedEigenSolverBase                                                    |
+|                                     | InsertUniqueRitzPairs             | remove (see Notes)                                                                      |
 | ChKrylovSchurEig                    | ChKrylovSchurEig                  | replace with: Solve (see Notes)                                                         |
 | ChModalAssembly                     |                                   | rename: ChCmsAssembly                                                                   |
 |                                     | operator=                         | remove (copy assignment is not supported)                                               |
@@ -212,9 +213,13 @@ The table is sorted by old class name, then by old function name. All eigenvalue
 | ChModalSolverDamped                 |                                   | rename: ChModalAnalysisDamped                                                           |
 | ChModalSolverUndamped               |                                   | rename: ChModalAnalysisUndamped                                                         |
 | ChModalVisualSystemIrrlicht         |                                   | move to namespace chrono::irrlicht                                                      |
-| ChSymGenEigenvalueSolver            | GetOptimalShift                   | remove (the modal analysis classes compute the shift)                                   |
-| ChSymGenEigenvalueSolverKrylovSchur |                                   | remove; use ChSymGenEigenvalueSolverLanczos or ChUnsymGenEigenvalueSolverKrylovSchur    |
-| ChUnsymGenEigenvalueSolver          | GetOptimalShift                   | remove (the modal analysis classes compute the shift)                                   |
+| ChSymGenEigenvalueSolver            |                                   | rename: ChGeneralizedEigenSolverSym                                                     |
+|                                     | GetOptimalShift                   | remove (the modal analysis classes compute the shift)                                   |
+| ChSymGenEigenvalueSolverKrylovSchur |                                   | remove; use ChGeneralizedEigenSolverLanczos or ChGeneralizedEigenSolverKrylovSchur      |
+| ChSymGenEigenvalueSolverLanczos     |                                   | rename: ChGeneralizedEigenSolverLanczos                                                 |
+| ChUnsymGenEigenvalueSolver          |                                   | rename: ChGeneralizedEigenSolver                                                        |
+|                                     | GetOptimalShift                   | remove (the modal analysis classes compute the shift)                                   |
+| ChUnsymGenEigenvalueSolverKrylovSchur |                                 | rename: ChGeneralizedEigenSolverKrylovSchur                                             |
 
 **Demos, tests and data**
 
@@ -232,7 +237,7 @@ The table is sorted by old class name, then by old function name. All eigenvalue
 
 + The constructor of `ChKrylovSchurEig` no longer runs the computation. Construct the solver, set the iteration limit and tolerance with `SetMaxIterations()` and `SetTolerance()`, and call `Solve(op, v0, num_eigs, subspace_size, eigvects, eigvals)`, which returns true if all requested eigenvalues converged; `GetNumConverged()` and `GetNumIterations()` give the rest. The operator is a `ChKrylovSchurEig::Operator`, such as a `ChKrylovSchurEig::ShiftInvertOperator`.
 
-+ The modal analysis returns each mode once. It used to keep an eigenvalue only if its frequency differed by at least 1e-4 from those already kept, which merged distinct modes: all rigid-body modes of a free structure into one, and the modes of a repeated frequency (e.g., the two bending modes of a beam with a square section) into one. A mode is now dropped only if it is the same mode as one already kept (its eigenvector lies in the span of theirs), such as a mode found again by an overlapping frequency span, or, in the damped analysis, the conjugate of one. The damped analysis now returns the requested number of modes (it counted eigenvalues, so an oscillating mode, a conjugate pair, took two), represents each oscillating mode by its eigenvalue with positive imaginary part, and searches around i 2 pi f, so that a frequency span targets its frequency. With `ChUnsymGenEigenvalueSolverKrylovSchur`, `ChModalAnalysisUndamped` now searches around -(2 pi f)^2 and returns natural frequencies (it returned the magnitude of the eigenvalue over 2 pi, that is omega^2 / (2 pi)).
++ The modal analysis returns each mode once. It used to keep an eigenvalue only if its frequency differed by at least 1e-4 from those already kept, which merged distinct modes: all rigid-body modes of a free structure into one, and the modes of a repeated frequency (e.g., the two bending modes of a beam with a square section) into one. A mode is now dropped only if it is the same mode as one already kept (its eigenvector lies in the span of theirs), such as a mode found again by an overlapping frequency span, or, in the damped analysis, the conjugate of one. The damped analysis now returns the requested number of modes (it counted eigenvalues, so an oscillating mode, a conjugate pair, took two), represents each oscillating mode by its eigenvalue with positive imaginary part, and searches around i 2 pi f, so that a frequency span targets its frequency. With `ChGeneralizedEigenSolverKrylovSchur`, `ChModalAnalysisUndamped` now searches around -(2 pi f)^2 and returns natural frequencies (it returned the magnitude of the eigenvalue over 2 pi, that is omega^2 / (2 pi)).
 
 + The modal analysis classes no longer call `Setup()` on the analyzed assembly. The variable and constraint offsets that the analysis changes are recomputed by the system at its next solve.
 

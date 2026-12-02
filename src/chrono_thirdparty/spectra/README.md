@@ -8,7 +8,7 @@ Header-only C++ library for large-scale eigenvalue problems, built on Eigen.
 - License: Mozilla Public License 2.0 (see `LICENSE`)
 
 This directory holds an unmodified copy of the upstream `include/Spectra` directory and of the upstream `LICENSE`
-file. Chrono uses it privately, in the implementation of `ChSymGenEigenvalueSolverLanczos`. No installed Chrono
+file. Chrono uses it privately, in the implementation of `ChGeneralizedEigenSolverLanczos`. No installed Chrono
 header includes it, so Spectra is needed only to build Chrono and is not installed.
 
 To update, replace the `Spectra` directory with the `include/Spectra` directory of a new upstream release and update

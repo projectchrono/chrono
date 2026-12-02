@@ -42,7 +42,7 @@
 #include "chrono/fea/ChElementBeamTaperedTimoshenkoFPM.h"
 #include "chrono/fea/ChMesh.h"
 #include "chrono_modal/ChCmsAssembly.h"
-#include "chrono/solver/ChUnsymGenEigenvalueSolver.h"
+#include "chrono/solver/ChGeneralizedEigenSolver.h"
 
 #include "chrono/solver/ChDirectSolverLS.h"
 #ifdef CHRONO_PARDISO_MKL
@@ -272,11 +272,11 @@ ChVector3d RunCurvedBeam(bool do_modal_reduction, bool use_herting, bool use_gra
 
     // Do modal reduction for all modal assemblies
     if (do_modal_reduction) {
-        auto eigen_solver = chrono_types::make_shared<ChUnsymGenEigenvalueSolverKrylovSchur>();
+        auto eigen_solver = chrono_types::make_shared<ChGeneralizedEigenSolverKrylovSchur>();
 
         // The success of eigen solve is sensitive to the frequency shift (1e-4). If the eigen solver fails, try to
         // tune the shift value.
-        ChModalAnalysisUndamped<ChUnsymGenEigenvalueSolverKrylovSchur> modal_solver(12, 1e-4, true, false, eigen_solver);
+        ChModalAnalysisUndamped<ChGeneralizedEigenSolverKrylovSchur> modal_solver(12, 1e-4, true, false, eigen_solver);
         auto damping_beam = ChCmsDampingRayleigh(damping_alpha, damping_beta);
 
         for (int i_part = 0; i_part < n_parts; i_part++) {

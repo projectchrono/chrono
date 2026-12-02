@@ -23,7 +23,7 @@
 #include "chrono/physics/ChAssembly.h"
 #include "chrono/solver/ChSystemDescriptor.h"
 #include "chrono/core/ChSparsityPatternLearner.h"
-#include "chrono/solver/ChGeneralizedEigenvalueSolver.h"
+#include "chrono/solver/ChGeneralizedEigenSolverBase.h"
 #include "chrono/physics/ChModalAnalysis.h"
 #include "chrono/utils/ChConstants.h"
 

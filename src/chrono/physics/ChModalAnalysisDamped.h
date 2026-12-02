@@ -20,7 +20,7 @@
 #include "chrono/core/ChTimer.h"
 #include "chrono/physics/ChAssembly.h"
 #include "chrono/physics/ChModalAnalysis.h"
-#include "chrono/solver/ChUnsymGenEigenvalueSolver.h"
+#include "chrono/solver/ChGeneralizedEigenSolver.h"
 #include "chrono/utils/ChConstants.h"
 
 #include <complex>
@@ -46,7 +46,7 @@ class ChApi ChModalAnalysisDamped : public ChModalAnalysis {
                           double base_freq,
                           bool scaleCq = true,
                           bool verbose = false,
-                          std::shared_ptr<ChUnsymGenEigenvalueSolver> solver = chrono_types::make_shared<ChUnsymGenEigenvalueSolverKrylovSchur>())
+                          std::shared_ptr<ChGeneralizedEigenSolver> solver = chrono_types::make_shared<ChGeneralizedEigenSolverKrylovSchur>())
         : ChModalAnalysis(n_lower_modes, base_freq, scaleCq, verbose), m_solver(solver) {};
 
     /// Creates a modal analysis for the damped case.
@@ -58,7 +58,7 @@ class ChApi ChModalAnalysisDamped : public ChModalAnalysis {
     ChModalAnalysisDamped(std::vector<ChFreqSpan> freq_spans,
                           bool scaleCq = true,
                           bool verbose = false,
-                          std::shared_ptr<ChUnsymGenEigenvalueSolver> solver = chrono_types::make_shared<ChUnsymGenEigenvalueSolverKrylovSchur>())
+                          std::shared_ptr<ChGeneralizedEigenSolver> solver = chrono_types::make_shared<ChGeneralizedEigenSolverKrylovSchur>())
         : ChModalAnalysis(freq_spans, scaleCq, verbose), m_solver(solver) {};
 
     virtual ~ChModalAnalysisDamped() {};
@@ -83,13 +83,13 @@ class ChApi ChModalAnalysisDamped : public ChModalAnalysis {
                       ChVectorDynamic<double>& damp_ratios) const;
 
     /// Get the inner eigensolver.
-    std::shared_ptr<ChUnsymGenEigenvalueSolver> GetEigenSolver() const { return m_solver; }
+    std::shared_ptr<ChGeneralizedEigenSolver> GetEigenSolver() const { return m_solver; }
 
   protected:
     /// Return the shift for the modes near the given frequency: lightly damped modes have eigenvalues near i 2 pi f.
     static std::complex<double> GetShift(double freq) { return std::complex<double>(0, CH_2PI * freq); }
 
-    std::shared_ptr<ChUnsymGenEigenvalueSolver> m_solver;
+    std::shared_ptr<ChGeneralizedEigenSolver> m_solver;
 };
 
 /// @} chrono_physics

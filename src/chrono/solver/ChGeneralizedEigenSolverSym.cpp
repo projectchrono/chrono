@@ -15,7 +15,7 @@
 #include <numeric>
 #include <iomanip>
 
-#include "chrono/solver/ChSymGenEigenvalueSolver.h"
+#include "chrono/solver/ChGeneralizedEigenSolverSym.h"
 #include "chrono/solver/ChDirectSolverLS.h"
 #include "chrono/solver/ChDirectSolverLScomplex.h"
 #include "chrono/utils/ChConstants.h"
@@ -45,8 +45,7 @@ Eigen::Map<Eigen::SparseMatrix<double, Eigen::ColMajor, int>> getColMajorSparseM
 
 }  // namespace
 
-void ChSymGenEigenvalueSolver::GetNaturalFrequencies(const ChVectorDynamic<ScalarType>& eigvals,
-                                                     ChVectorDynamic<double>& freq) {
+void ChGeneralizedEigenSolverSym::GetNaturalFrequencies(const ChVectorDynamic<ScalarType>& eigvals, ChVectorDynamic<double>& freq) {
     freq.resize(eigvals.size());
 
     for (auto i = 0; i < eigvals.size(); i++) {
@@ -54,7 +53,7 @@ void ChSymGenEigenvalueSolver::GetNaturalFrequencies(const ChVectorDynamic<Scala
     }
 }
 
-int ChSymGenEigenvalueSolverLanczos::Solve(const ChSparseMatrix& A,
+int ChGeneralizedEigenSolverLanczos::Solve(const ChSparseMatrix& A,
                                            const ChSparseMatrix& B,
                                            ChMatrixDynamic<ScalarType>& eigvects,
                                            ChVectorDynamic<ScalarType>& eigvals,

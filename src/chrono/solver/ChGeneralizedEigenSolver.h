@@ -12,12 +12,12 @@
 // Authors: Alessandro Tasora
 // =============================================================================
 
-#ifndef CHUNSYMGENEIGENVALUESOLVER_H
-#define CHUNSYMGENEIGENVALUESOLVER_H
+#ifndef CHGENERALIZEDEIGENSOLVER_H
+#define CHGENERALIZEDEIGENSOLVER_H
 
 #include "chrono/core/ChApiCE.h"
 #include "chrono/solver/ChDirectSolverLScomplex.h"
-#include "chrono/solver/ChGeneralizedEigenvalueSolver.h"
+#include "chrono/solver/ChGeneralizedEigenSolverBase.h"
 #include "chrono/core/ChMatrix.h"
 #include "chrono/core/ChTimer.h"
 #include "chrono/utils/ChConstants.h"
@@ -31,10 +31,10 @@ namespace chrono {
 
 /// Base interface class for iterative eigenvalue solvers for generalized problem with real generic matrices.
 /// Assumes shift-and-invert methods.
-class ChApi ChUnsymGenEigenvalueSolver : public ChGeneralizedEigenvalueSolver<std::complex<double>> {
+class ChApi ChGeneralizedEigenSolver : public ChGeneralizedEigenSolverBase<std::complex<double>> {
   public:
-    ChUnsymGenEigenvalueSolver() {}
-    virtual ~ChUnsymGenEigenvalueSolver(){};
+    ChGeneralizedEigenSolver() {}
+    virtual ~ChGeneralizedEigenSolver() {};
 
     /// Solve the generalized eigenvalue problem A*eigvects = B*eigvects*diag(eigvals)
     /// A and B are real; potentially unsymmetric
@@ -63,14 +63,13 @@ class ChApi ChUnsymGenEigenvalueSolver : public ChGeneralizedEigenvalueSolver<st
 /// - generalized eigenvalue problem
 /// - generic (i.e. also unsymmetric) sparse matrices
 /// - shift-and-invert with complex shift
-class ChApi ChUnsymGenEigenvalueSolverKrylovSchur : public ChUnsymGenEigenvalueSolver {
+class ChApi ChGeneralizedEigenSolverKrylovSchur : public ChGeneralizedEigenSolver {
   public:
     /// Default: uses Eigen::SparseLU as factorization for the shift&invert,
     /// otherwise pass a custom complex sparse solver for faster factorization (ex. ChSolverComplexPardisoMKL)
-    ChUnsymGenEigenvalueSolverKrylovSchur(
-        std::shared_ptr<ChDirectSolverLScomplex> linear_solver = chrono_types::make_shared<ChSolverSparseComplexLU>());
+    ChGeneralizedEigenSolverKrylovSchur(std::shared_ptr<ChDirectSolverLScomplex> linear_solver = chrono_types::make_shared<ChSolverSparseComplexLU>());
 
-    virtual ~ChUnsymGenEigenvalueSolverKrylovSchur(){};
+    virtual ~ChGeneralizedEigenSolverKrylovSchur() {};
 
     /// Solve the generalized eigenvalue problem A*eigvects = B*eigvects*diag(eigvals)
     /// A and B are real; potentially unsymmetric

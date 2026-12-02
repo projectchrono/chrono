@@ -1138,8 +1138,8 @@ set(Chrono_solver_SOURCES
     solver/ChSolverADMM.cpp
     solver/ChKRMBlock.cpp
     solver/ChNlsolver.cpp
-    solver/ChSymGenEigenvalueSolver.cpp
-    solver/ChUnsymGenEigenvalueSolver.cpp
+    solver/ChGeneralizedEigenSolverSym.cpp
+    solver/ChGeneralizedEigenSolver.cpp
     solver/ChKrylovSchurEig.cpp
     )
 set(Chrono_solver_HEADERS
@@ -1159,9 +1159,9 @@ set(Chrono_solver_HEADERS
     solver/ChSolverPSOR.h
     solver/ChKRMBlock.h
     solver/ChNlsolver.h
-    solver/ChGeneralizedEigenvalueSolver.h
-    solver/ChSymGenEigenvalueSolver.h
-    solver/ChUnsymGenEigenvalueSolver.h
+    solver/ChGeneralizedEigenSolverBase.h
+    solver/ChGeneralizedEigenSolverSym.h
+    solver/ChGeneralizedEigenSolver.h
     solver/ChKrylovSchurEig.h
     )
 source_group(solver FILES ${Chrono_solver_SOURCES} ${Chrono_solver_HEADERS})

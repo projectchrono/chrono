@@ -14,7 +14,7 @@
 
 #include <iomanip>
 
-#include "chrono/solver/ChUnsymGenEigenvalueSolver.h"
+#include "chrono/solver/ChGeneralizedEigenSolver.h"
 #include "chrono/solver/ChKrylovSchurEig.h"
 #include "chrono/solver/ChDirectSolverLS.h"
 #include "chrono/utils/ChConstants.h"
@@ -27,8 +27,7 @@ using namespace Eigen;
 
 namespace chrono {
 
-void ChUnsymGenEigenvalueSolver::GetNaturalFrequencies(const ChVectorDynamic<ScalarType>& eigvals,
-                                                       ChVectorDynamic<double>& natural_freq) {
+void ChGeneralizedEigenSolver::GetNaturalFrequencies(const ChVectorDynamic<ScalarType>& eigvals, ChVectorDynamic<double>& natural_freq) {
     natural_freq.resize(eigvals.size());
 
     for (int i = 0; i < eigvals.size(); ++i) {
@@ -36,8 +35,7 @@ void ChUnsymGenEigenvalueSolver::GetNaturalFrequencies(const ChVectorDynamic<Sca
     }
 }
 
-void ChUnsymGenEigenvalueSolver::GetDampedFrequencies(const ChVectorDynamic<ScalarType>& eigvals,
-                                                      ChVectorDynamic<double>& damped_freq) {
+void ChGeneralizedEigenSolver::GetDampedFrequencies(const ChVectorDynamic<ScalarType>& eigvals, ChVectorDynamic<double>& damped_freq) {
     damped_freq.resize(eigvals.size());
 
     for (int i = 0; i < eigvals.size(); ++i) {
@@ -45,8 +43,7 @@ void ChUnsymGenEigenvalueSolver::GetDampedFrequencies(const ChVectorDynamic<Scal
     }
 }
 
-void ChUnsymGenEigenvalueSolver::GetDampingRatios(const ChVectorDynamic<ScalarType>& eigvals,
-                                                  ChVectorDynamic<double>& damp_ratios) {
+void ChGeneralizedEigenSolver::GetDampingRatios(const ChVectorDynamic<ScalarType>& eigvals, ChVectorDynamic<double>& damp_ratios) {
     damp_ratios.resize(eigvals.size());
 
     for (int i = 0; i < eigvals.size(); ++i) {
@@ -54,16 +51,14 @@ void ChUnsymGenEigenvalueSolver::GetDampingRatios(const ChVectorDynamic<ScalarTy
     }
 }
 
-ChUnsymGenEigenvalueSolverKrylovSchur::ChUnsymGenEigenvalueSolverKrylovSchur(
-    std::shared_ptr<ChDirectSolverLScomplex> linear_solver)
-    : m_linear_solver(linear_solver) {}
+ChGeneralizedEigenSolverKrylovSchur::ChGeneralizedEigenSolverKrylovSchur(std::shared_ptr<ChDirectSolverLScomplex> linear_solver) : m_linear_solver(linear_solver) {}
 
-int ChUnsymGenEigenvalueSolverKrylovSchur::Solve(const ChSparseMatrix& A,  ///< input A matrix
-                                                 const ChSparseMatrix& B,  ///< input B matrix
-                                                 ChMatrixDynamic<ScalarType>& eigvects,
-                                                 ChVectorDynamic<ScalarType>& eigvals,
-                                                 int num_modes,
-                                                 ScalarType sigma) const {
+int ChGeneralizedEigenSolverKrylovSchur::Solve(const ChSparseMatrix& A,  ///< input A matrix
+                                               const ChSparseMatrix& B,  ///< input B matrix
+                                               ChMatrixDynamic<ScalarType>& eigvects,
+                                               ChVectorDynamic<ScalarType>& eigvals,
+                                               int num_modes,
+                                               ScalarType sigma) const {
     int m = std::max(2 * num_modes, m_min_subspace_size);
 
     if (m > A.rows() - 1)

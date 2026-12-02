@@ -24,9 +24,9 @@
 
 #include "chrono/fea/ChMesh.h"
 
-#include "chrono/solver/ChUnsymGenEigenvalueSolver.h"
-#include "chrono/solver/ChSymGenEigenvalueSolver.h"
-#include "chrono/solver/ChGeneralizedEigenvalueSolver.h"
+#include "chrono/solver/ChGeneralizedEigenSolver.h"
+#include "chrono/solver/ChGeneralizedEigenSolverSym.h"
+#include "chrono/solver/ChGeneralizedEigenSolverBase.h"
 #include "chrono/physics/ChModalAnalysisUndamped.h"
 #include "chrono/physics/ChModalAnalysisDamped.h"
 
@@ -257,7 +257,7 @@ void ExecuteEigenSolverCallAB(EigenSolverType eigen_solver, std::string refname)
     ASSERT_NEAR(max_residual_CHRONO, 0, tolerance) << "Residuals exceeding threshold" << std::endl;
 }
 
-void ExecuteEigenSolverCallKMCq(ChSymGenEigenvalueSolver& eigen_solver, std::string refname) {
+void ExecuteEigenSolverCallKMCq(ChGeneralizedEigenSolverSym& eigen_solver, std::string refname) {
     ChSparseMatrix M;
     ChSparseMatrix K;
     ChSparseMatrix Cq;
@@ -294,7 +294,7 @@ void ExecuteEigenSolverCallKMCq(ChSymGenEigenvalueSolver& eigen_solver, std::str
     const bool scaleCq = true;
 
     ChSparseMatrix A, B;
-    double scaling = ChGeneralizedEigenvalueSolver<double>::BuildUndampedSystem(M, K, Cq, A, B, scaleCq);
+    double scaling = ChGeneralizedEigenSolverBase<double>::BuildUndampedSystem(M, K, Cq, A, B, scaleCq);
 
     // eigen_solver.sort_ritz_pairs = false;
     eigen_solver.Solve(A, B, eigvects_CHRONO, eigvals_CHRONO, reqeigs, sigma);
@@ -352,14 +352,14 @@ void ExecuteEigenSolverCallUnsymKMCq(std::string refname) {
     fast_matrix_market::read_matrix_market_eigen_dense(stream_eigvals_MATLAB, eigvals_MATLAB);
     fast_matrix_market::read_matrix_market_eigen_dense(stream_eigvects_MATLAB, eigvects_MATLAB);
 
-    ChUnsymGenEigenvalueSolverKrylovSchur eigen_solver(chrono_types::make_shared<ChSolverSparseComplexLU>());
+    ChGeneralizedEigenSolverKrylovSchur eigen_solver(chrono_types::make_shared<ChSolverSparseComplexLU>());
 
     eigen_solver.SortRitzPairs(eigvals_MATLAB, eigvects_MATLAB);
 
     const bool scaleCq = true;
 
     ChSparseMatrix A, B;
-    double scaling = ChGeneralizedEigenvalueSolver<std::complex<double>>::BuildUndampedSystem(M, K, Cq, A, B, scaleCq);
+    double scaling = ChGeneralizedEigenSolverBase<std::complex<double>>::BuildUndampedSystem(M, K, Cq, A, B, scaleCq);
 
     // eigen_solver.sort_ritz_pairs = false;
     eigen_solver.Solve(A, B, eigvects_CHRONO, eigvals_CHRONO, reqeigs, sigma);
@@ -419,7 +419,7 @@ void ExecuteEigenSolverCallKRMCq(std::string refname) {
     fast_matrix_market::read_matrix_market_eigen_dense(stream_eigvals_MATLAB, eigvals_MATLAB);
     fast_matrix_market::read_matrix_market_eigen_dense(stream_eigvects_MATLAB, eigvects_MATLAB);
 
-    ChUnsymGenEigenvalueSolverKrylovSchur eigen_solver(chrono_types::make_shared<ChSolverSparseComplexLU>());
+    ChGeneralizedEigenSolverKrylovSchur eigen_solver(chrono_types::make_shared<ChSolverSparseComplexLU>());
     eigen_solver.SortRitzPairs(eigvals_MATLAB, eigvects_MATLAB);
 
     const bool scaleCq = true;
@@ -449,10 +449,10 @@ void ExecuteEigenSolverCallKRMCq(std::string refname) {
 }
 
 // Access to the protected nonzero counters of the eigensolver base class
-class NonZeroCounters : public ChGeneralizedEigenvalueSolver<double> {
+class NonZeroCounters : public ChGeneralizedEigenSolverBase<double> {
   public:
-    using ChGeneralizedEigenvalueSolver<double>::CountNonZerosForEachRow;
-    using ChGeneralizedEigenvalueSolver<double>::CountNonZerosForEachRowTransposed;
+    using ChGeneralizedEigenSolverBase<double>::CountNonZerosForEachRow;
+    using ChGeneralizedEigenSolverBase<double>::CountNonZerosForEachRowTransposed;
 };
 
 TEST(CountNonZerosForEachRow, Count) {
@@ -483,42 +483,41 @@ TEST(CountNonZerosForEachRow, Count) {
     ASSERT_EQ(Q_nnz_cols_CHRONO, Q_nnz_cols_MATLAB);
 }
 
-TEST(ChSymGenEigenvalueSolverLanczos, SymAB) {
-    ExecuteEigenSolverCallAB<ChSymGenEigenvalueSolverLanczos, double>(ChSymGenEigenvalueSolverLanczos(), "SymAB");
+TEST(ChGeneralizedEigenSolverLanczos, SymAB) {
+    ExecuteEigenSolverCallAB<ChGeneralizedEigenSolverLanczos, double>(ChGeneralizedEigenSolverLanczos(), "SymAB");
 }
 
-TEST(ChSymGenEigenvalueSolverLanczos, SymKMCq) {
-    ChSymGenEigenvalueSolverLanczos eigen_solver;
+TEST(ChGeneralizedEigenSolverLanczos, SymKMCq) {
+    ChGeneralizedEigenSolverLanczos eigen_solver;
     ExecuteEigenSolverCallKMCq(eigen_solver, "SymKMCq");
 }
 
-TEST(ChSymGenEigenvalueSolverLanczos, SymKMCqChrono_AB) {
-    ExecuteEigenSolverCallAB<ChSymGenEigenvalueSolverLanczos, double>(ChSymGenEigenvalueSolverLanczos(),
-                                                                      "SymKMCqChrono");
+TEST(ChGeneralizedEigenSolverLanczos, SymKMCqChrono_AB) {
+    ExecuteEigenSolverCallAB<ChGeneralizedEigenSolverLanczos, double>(ChGeneralizedEigenSolverLanczos(), "SymKMCqChrono");
 }
 
-TEST(ChSymGenEigenvalueSolverLanczos, SymKMCqChrono) {
-    ChSymGenEigenvalueSolverLanczos eigen_solver;
+TEST(ChGeneralizedEigenSolverLanczos, SymKMCqChrono) {
+    ChGeneralizedEigenSolverLanczos eigen_solver;
     ExecuteEigenSolverCallKMCq(eigen_solver, "SymKMCqChrono");
 }
 
-TEST(ChUnsymGenEigenvalueSolverKrylovSchur, UnsymAB) {
-    ExecuteEigenSolverCallAB<ChUnsymGenEigenvalueSolverKrylovSchur, std::complex<double>>(
-        ChUnsymGenEigenvalueSolverKrylovSchur(chrono_types::make_shared<ChSolverSparseComplexLU>()), "UnsymAB");
+TEST(ChGeneralizedEigenSolverKrylovSchur, UnsymAB) {
+    ExecuteEigenSolverCallAB<ChGeneralizedEigenSolverKrylovSchur, std::complex<double>>(ChGeneralizedEigenSolverKrylovSchur(chrono_types::make_shared<ChSolverSparseComplexLU>()),
+                                                                                        "UnsymAB");
 }
 
-TEST(ChUnsymGenEigenvalueSolverKrylovSchur, UnsymKMCq) {
+TEST(ChGeneralizedEigenSolverKrylovSchur, UnsymKMCq) {
     ExecuteEigenSolverCallUnsymKMCq("UnsymKMCq");
 }
 
-TEST(ChUnsymGenEigenvalueSolverKrylovSchur, UnsymKRMCq) {
+TEST(ChGeneralizedEigenSolverKrylovSchur, UnsymKRMCq) {
     ExecuteEigenSolverCallKRMCq("UnsymKRMCq");
 }
 
 //
 // WARNING: while this test is generally working fine, with some machine/compiler/OS configuration it may fail
 // because an additional eigenvalue is found by the solver.
-// TEST(ChUnsymGenEigenvalueSolverKrylovSchur, UnsymKRMCq_multifreq) {
+// TEST(ChGeneralizedEigenSolverKrylovSchur, UnsymKRMCq_multifreq) {
 //    std::string refname = "UnsymKRMCq_multifreq";
 //
 //    ChSparseMatrix M;
@@ -567,7 +566,7 @@ TEST(ChUnsymGenEigenvalueSolverKrylovSchur, UnsymKRMCq) {
 //    eig_requests.push_back(std::make_pair(reqeigs_1, sigma_1));
 //    eig_requests.push_back(std::make_pair(reqeigs_2, sigma_2));
 //
-//    ChUnsymGenEigenvalueSolverKrylovSchur eigen_solver(chrono_types::make_shared<ChSolverSparseComplexLU>());
+//    ChGeneralizedEigenSolverKrylovSchur eigen_solver(chrono_types::make_shared<ChSolverSparseComplexLU>());
 //    eigen_solver.SortRitzPairs(eigvals_MATLAB_nounique, eigvects_MATLAB_nounique);
 //
 //    ChMatrixDynamic<std::complex<double>> eigvects_MATLAB(eigvects_MATLAB_nounique.rows(),
@@ -654,16 +653,16 @@ void ExecuteModalAnalysisUndamped() {
         << "Residuals (assembly mode): " << res_CHRONO_assembly << " above threshold: " << tolerance << std::endl;
 }
 
-TEST(ChModalAnalysisUndamped, ChUnsymGenEigenvalueSolverKrylovSchur) {
+TEST(ChModalAnalysisUndamped, ChGeneralizedEigenSolverKrylovSchur) {
     // WARNING: the test is not actually generating unsymmetric matrices!
-    ExecuteModalAnalysisUndamped<ChUnsymGenEigenvalueSolverKrylovSchur>();
+    ExecuteModalAnalysisUndamped<ChGeneralizedEigenSolverKrylovSchur>();
 }
 
-TEST(ChModalAnalysisUndamped, ChSymGenEigenvalueSolverLanczos) {
-    ExecuteModalAnalysisUndamped<ChSymGenEigenvalueSolverLanczos>();
+TEST(ChModalAnalysisUndamped, ChGeneralizedEigenSolverLanczos) {
+    ExecuteModalAnalysisUndamped<ChGeneralizedEigenSolverLanczos>();
 }
 
-TEST(ChModalAnalysisDamped, ChUnsymGenEigenvalueSolverKrylovSchur) {
+TEST(ChModalAnalysisDamped, ChGeneralizedEigenSolverKrylovSchur) {
     ChSystemNSC sys;
     sys.SetGravityY();
 
@@ -672,19 +671,19 @@ TEST(ChModalAnalysisDamped, ChUnsymGenEigenvalueSolverKrylovSchur) {
     ChSparseMatrix K, R, M, Cq;
     generateKRMCqFromAssembly(assembly, K, R, M, Cq);
 
-    auto eigen_solver = chrono_types::make_shared<ChUnsymGenEigenvalueSolverKrylovSchur>();
+    auto eigen_solver = chrono_types::make_shared<ChGeneralizedEigenSolverKrylovSchur>();
     int num_modes = 10;
 
     ChModalAnalysisDamped modal_solver(num_modes, 1e-5, true, false, eigen_solver);
     modal_solver.SetClipPositionCoords(false);
-    ChMatrixDynamic<typename ChUnsymGenEigenvalueSolverKrylovSchur::ScalarType> eigvects_assembly;
-    ChVectorDynamic<typename ChUnsymGenEigenvalueSolverKrylovSchur::ScalarType> eigvals_assembly;
+    ChMatrixDynamic<typename ChGeneralizedEigenSolverKrylovSchur::ScalarType> eigvects_assembly;
+    ChVectorDynamic<typename ChGeneralizedEigenSolverKrylovSchur::ScalarType> eigvals_assembly;
     ChVectorDynamic<double> freq_assembly;
     ChVectorDynamic<double> damping_ratios_assembly;
     modal_solver.Solve(*assembly, eigvects_assembly, eigvals_assembly, freq_assembly, damping_ratios_assembly);
 
-    ChMatrixDynamic<typename ChUnsymGenEigenvalueSolverKrylovSchur::ScalarType> eigvects_KRMCq;
-    ChVectorDynamic<typename ChUnsymGenEigenvalueSolverKrylovSchur::ScalarType> eigvals_KRMCq;
+    ChMatrixDynamic<typename ChGeneralizedEigenSolverKrylovSchur::ScalarType> eigvects_KRMCq;
+    ChVectorDynamic<typename ChGeneralizedEigenSolverKrylovSchur::ScalarType> eigvals_KRMCq;
     ChVectorDynamic<double> freq_KRMCq;
     ChVectorDynamic<double> damping_ratios_KRMCq;
     modal_solver.Solve(K, R, M, Cq, eigvects_KRMCq, eigvals_KRMCq, freq_KRMCq, damping_ratios_KRMCq);
@@ -759,12 +758,12 @@ void CheckFreeBeamUndamped() {
     EXPECT_EQ(NumIndependentModes(eigvects), 10);
 }
 
-TEST(ChModalAnalysisUndamped, free_beam_ChSymGenEigenvalueSolverLanczos) {
-    CheckFreeBeamUndamped<ChSymGenEigenvalueSolverLanczos>();
+TEST(ChModalAnalysisUndamped, free_beam_ChGeneralizedEigenSolverLanczos) {
+    CheckFreeBeamUndamped<ChGeneralizedEigenSolverLanczos>();
 }
 
-TEST(ChModalAnalysisUndamped, free_beam_ChUnsymGenEigenvalueSolverKrylovSchur) {
-    CheckFreeBeamUndamped<ChUnsymGenEigenvalueSolverKrylovSchur>();
+TEST(ChModalAnalysisUndamped, free_beam_ChGeneralizedEigenSolverKrylovSchur) {
+    CheckFreeBeamUndamped<ChGeneralizedEigenSolverKrylovSchur>();
 }
 
 TEST(ChModalAnalysisUndamped, overlapping_requests_return_each_mode_once) {
@@ -773,7 +772,7 @@ TEST(ChModalAnalysisUndamped, overlapping_requests_return_each_mode_once) {
     ChSystemNSC sys;
     auto assembly = BuildFreeBeam(sys, 0.02, 0.02);
     std::vector<ChModalAnalysis::ChFreqSpan> spans = {{8, 1.0}, {8, 150.0}};
-    ChModalAnalysisUndamped<ChSymGenEigenvalueSolverLanczos> modal_solver(spans);
+    ChModalAnalysisUndamped<ChGeneralizedEigenSolverLanczos> modal_solver(spans);
     ChMatrixDynamic<double> eigvects;
     ChVectorDynamic<double> eigvals;
     ChVectorDynamic<double> freq;
@@ -799,7 +798,7 @@ TEST(ChModalAnalysisDamped, free_beam_returns_requested_modes) {
     ChSystemNSC sys;
     auto assembly = BuildFreeBeam(sys, 0.02, 0.02);
 
-    ChModalAnalysisUndamped<ChSymGenEigenvalueSolverLanczos> undamped_solver(10, 1.0);
+    ChModalAnalysisUndamped<ChGeneralizedEigenSolverLanczos> undamped_solver(10, 1.0);
     ChMatrixDynamic<double> eigvects_undamped;
     ChVectorDynamic<double> eigvals_undamped;
     ChVectorDynamic<double> freq_undamped;

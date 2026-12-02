@@ -12,11 +12,11 @@
 // Authors: Alessandro Tasora, Dario Mangoni
 // =============================================================================
 
-#ifndef CHSYMGENEIGENVALUESOLVER_H
-#define CHSYMGENEIGENVALUESOLVER_H
+#ifndef CHGENERALIZEDEIGENSOLVERSYM_H
+#define CHGENERALIZEDEIGENSOLVERSYM_H
 
 #include "chrono/core/ChApiCE.h"
-#include "chrono/solver/ChGeneralizedEigenvalueSolver.h"
+#include "chrono/solver/ChGeneralizedEigenSolverBase.h"
 #include "chrono/core/ChMatrix.h"
 #include "chrono/utils/ChConstants.h"
 #include <Eigen/SparseCore>
@@ -30,10 +30,10 @@ namespace chrono {
 
 /// Base interface class for iterative eigenvalue solvers for generalized problem with real symmetric matrices.
 /// The interfaces assumes shift-and-invert methods.
-class ChApi ChSymGenEigenvalueSolver : public ChGeneralizedEigenvalueSolver<double> {
+class ChApi ChGeneralizedEigenSolverSym : public ChGeneralizedEigenSolverBase<double> {
   public:
-    ChSymGenEigenvalueSolver() {}
-    virtual ~ChSymGenEigenvalueSolver(){};
+    ChGeneralizedEigenSolverSym() {}
+    virtual ~ChGeneralizedEigenSolverSym() {};
 
     /// Solve the generalized eigenvalue problem A*eigvects = B*eigvects*diag(eigvals)
     /// A and B are expected to be symmetric and real
@@ -59,10 +59,10 @@ class ChApi ChSymGenEigenvalueSolver : public ChGeneralizedEigenvalueSolver<doub
 /// - generalized eigenvalue problem
 /// - symmetric real sparse matrices
 /// - shift-and-invert with real shift
-class ChApi ChSymGenEigenvalueSolverLanczos : public ChSymGenEigenvalueSolver {
+class ChApi ChGeneralizedEigenSolverLanczos : public ChGeneralizedEigenSolverSym {
   public:
-    ChSymGenEigenvalueSolverLanczos() {}
-    virtual ~ChSymGenEigenvalueSolverLanczos(){};
+    ChGeneralizedEigenSolverLanczos() {}
+    virtual ~ChGeneralizedEigenSolverLanczos() {};
 
     /// Solve the generalized eigenvalue problem A*eigvects = B*eigvects*diag(eigvals)
     /// A and B are expected to be symmetric and real
