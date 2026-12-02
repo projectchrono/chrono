@@ -25,7 +25,7 @@ using namespace fea;
 namespace modal {
 
 ChCmsDampingReductionR::ChCmsDampingReductionR(ChCmsAssembly& massembly) {
-    massembly.GetSubassemblyMatrices(nullptr, &full_R, nullptr, nullptr);
+    massembly.GetSubassemblyMatrices(nullptr, &m_full_R, nullptr, nullptr);
 }
 
 void ChCmsDampingFactorRmm::ComputeR(ChCmsAssembly& assembly,
@@ -40,14 +40,14 @@ void ChCmsDampingFactorRmm::ComputeR(ChCmsAssembly& assembly,
     ChVectorDynamic<> zetas;
     zetas.setZero(n_mod_coords);
 
-    if (this->damping_factors.size() == n_mod_coords)
-        zetas = this->damping_factors;
-    if (this->damping_factors.size() > n_mod_coords)
-        zetas = this->damping_factors.segment(0, n_mod_coords);
-    if (this->damping_factors.size() < n_mod_coords) {
-        zetas.segment(0, this->damping_factors.size()) = this->damping_factors;
-        for (unsigned int i = this->damping_factors.size(); i < n_mod_coords; ++i) {
-            zetas(i) = zetas(this->damping_factors.size() - 1);  // repeat last of user provided factors
+    if (this->m_damping_factors.size() == n_mod_coords)
+        zetas = this->m_damping_factors;
+    if (this->m_damping_factors.size() > n_mod_coords)
+        zetas = this->m_damping_factors.segment(0, n_mod_coords);
+    if (this->m_damping_factors.size() < n_mod_coords) {
+        zetas.segment(0, this->m_damping_factors.size()) = this->m_damping_factors;
+        for (unsigned int i = this->m_damping_factors.size(); i < n_mod_coords; ++i) {
+            zetas(i) = zetas(this->m_damping_factors.size() - 1);  // repeat last of user provided factors
         }
     }
 
@@ -68,8 +68,7 @@ void ChCmsDampingFactorRayleigh::ComputeR(ChCmsAssembly& assembly,
     // For the Rbb block:
     int n_bou_coords = assembly.GetNumCoordinatesVelBoundary();
 
-    modal_R.block(0, 0, n_bou_coords, n_bou_coords) = alpha * modal_M.block(0, 0, n_bou_coords, n_bou_coords) +
-                                                      beta * modal_K.block(0, 0, n_bou_coords, n_bou_coords);
+    modal_R.block(0, 0, n_bou_coords, n_bou_coords) = m_alpha * modal_M.block(0, 0, n_bou_coords, n_bou_coords) + m_beta * modal_K.block(0, 0, n_bou_coords, n_bou_coords);
 }
 
 }  // end namespace modal

@@ -62,17 +62,19 @@ class ChApiModal ChCmsDampingNone : public ChCmsDamping {
 class ChApiModal ChCmsDampingRayleigh : public ChCmsDamping {
   public:
     /// Construct from the two coefficients in  R^ = alpha*M^ + beta*K^
-    ChCmsDampingRayleigh(double malpha, double mbeta) : alpha(malpha), beta(mbeta) {};
-    double alpha = 0;
-    double beta = 0;
+    ChCmsDampingRayleigh(double malpha, double mbeta) : m_alpha(malpha), m_beta(mbeta) {};
 
     virtual void ComputeR(ChCmsAssembly& assembly,
                           const ChMatrixDynamic<>& modal_M,
                           const ChMatrixDynamic<>& modal_K,
                           const ChMatrixDynamic<>& Psi,
                           ChMatrixDynamic<>& modal_R) const {
-        modal_R = alpha * modal_M + beta * modal_K;
+        modal_R = m_alpha * modal_M + m_beta * modal_K;
     }
+
+  protected:
+    double m_alpha = 0;
+    double m_beta = 0;
 };
 
 /// Class for setting the damping via N damping factors z_i of the internal mode coordinates.
@@ -83,15 +85,16 @@ class ChApiModal ChCmsDampingRayleigh : public ChCmsDamping {
 class ChApiModal ChCmsDampingFactorRmm : public ChCmsDamping {
   public:
     /// Construct from the z_i in coefficients in  Rmm=diag { 2 z_1 w_1, 2 z_2 w_2, ..., 2 z_i w_i }
-    ChCmsDampingFactorRmm(const ChVectorDynamic<>& factors) : damping_factors(factors) {};
-
-    ChVectorDynamic<> damping_factors;
+    ChCmsDampingFactorRmm(const ChVectorDynamic<>& factors) : m_damping_factors(factors) {};
 
     virtual void ComputeR(ChCmsAssembly& assembly,
                           const ChMatrixDynamic<>& modal_M,
                           const ChMatrixDynamic<>& modal_K,
                           const ChMatrixDynamic<>& Psi,
                           ChMatrixDynamic<>& modal_R) const;
+
+  protected:
+    ChVectorDynamic<> m_damping_factors;
 };
 
 /// Class for setting the damping via N damping factors z_i of the internal mode coordinates
@@ -104,7 +107,7 @@ class ChApiModal ChCmsDampingFactorRayleigh : public ChCmsDampingFactorRmm {
   public:
     /// Construct from the z_i in coefficients in  Rmm=diag { 2 z_1 w_1, 2 z_2 w_2, ..., 2 z_i w_i }
     /// for modes, and from alpha-beta Rayleigh coefficients for boundary nodes
-    ChCmsDampingFactorRayleigh(const ChVectorDynamic<>& factors, double malpha, double mbeta) : ChCmsDampingFactorRmm(factors), alpha(malpha), beta(mbeta) {};
+    ChCmsDampingFactorRayleigh(const ChVectorDynamic<>& factors, double malpha, double mbeta) : ChCmsDampingFactorRmm(factors), m_alpha(malpha), m_beta(mbeta) {};
 
     virtual void ComputeR(ChCmsAssembly& assembly,
                           const ChMatrixDynamic<>& modal_M,
@@ -112,8 +115,9 @@ class ChApiModal ChCmsDampingFactorRayleigh : public ChCmsDampingFactorRmm {
                           const ChMatrixDynamic<>& Psi,
                           ChMatrixDynamic<>& modal_R) const;
 
-    double alpha;
-    double beta;
+  protected:
+    double m_alpha;
+    double m_beta;
 };
 
 /// Class for damping as reduction of the original damping matrix via the eigenvectors of the undamped assembly,
@@ -128,17 +132,18 @@ class ChApiModal ChCmsDampingReductionR : public ChCmsDamping {
     /// Constructor for the case where you want to pass an R matrix from an external source: R=Rcustom.
     /// The Rcustom matrix must be of proper size, a square matrix of size (m_num_coords_vel_boundary +
     /// m_num_coords_vel_internal)
-    ChCmsDampingReductionR(ChSparseMatrix& Rcustom) { full_R = Rcustom; }
+    ChCmsDampingReductionR(ChSparseMatrix& Rcustom) { m_full_R = Rcustom; }
 
     virtual void ComputeR(ChCmsAssembly& assembly,
                           const ChMatrixDynamic<>& modal_M,
                           const ChMatrixDynamic<>& modal_K,
                           const ChMatrixDynamic<>& Psi,
                           ChMatrixDynamic<>& modal_R) const {
-        modal_R = Psi.transpose() * full_R * Psi;
+        modal_R = Psi.transpose() * m_full_R * Psi;
     }
 
-    ChSparseMatrix full_R;
+  protected:
+    ChSparseMatrix m_full_R;
 };
 
 /// Class for damping defined with an user-defined matrix that could be obtained via external
@@ -150,17 +155,18 @@ class ChApiModal ChCmsDampingCustom : public ChCmsDamping {
     /// Constructor where you pass a custom damping matrix Rcustom, related to the coordinates of the already reduced
     /// assembly. The Rcustom matrix must be of proper size, i.e. a square matrix of size (m_num_coords_vel_boundary +
     /// m_num_modes_coords_vel)
-    ChCmsDampingCustom(ChSparseMatrix& Rcustom) { reduced_R = Rcustom; }
+    ChCmsDampingCustom(ChSparseMatrix& Rcustom) { m_reduced_R = Rcustom; }
 
     virtual void ComputeR(ChCmsAssembly& assembly,
                           const ChMatrixDynamic<>& modal_M,
                           const ChMatrixDynamic<>& modal_K,
                           const ChMatrixDynamic<>& Psi,
                           ChMatrixDynamic<>& modal_R) const {
-        modal_R = reduced_R;
+        modal_R = m_reduced_R;
     }
 
-    ChSparseMatrix reduced_R;
+  protected:
+    ChSparseMatrix m_reduced_R;
 };
 
 /// @} modal

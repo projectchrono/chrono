@@ -198,18 +198,28 @@ The table is sorted by old class name, then by old function name. All eigenvalue
 | callback_Ax_sparse_shiftinvert      |                                   | remove                                                                                  |
 | ChGeneralizedEigenvalueSolver       |                                   | rename: ChGeneralizedEigenSolverBase                                                    |
 |                                     | InsertUniqueRitzPairs             | remove (see Notes)                                                                      |
+|                                     | max_iterations                    | replace with: SetMaxIterations, GetMaxIterations                                        |
+|                                     | sort_ritz_pairs                   | replace with: SetSortRitzPairs                                                          |
+|                                     | tolerance                         | replace with: SetTolerance, GetTolerance                                                |
+|                                     | verbose                           | replace with: SetVerbose                                                                |
 | ChKrylovSchurEig                    | ChKrylovSchurEig                  | replace with: Solve (see Notes)                                                         |
 | ChModalAssembly                     |                                   | rename: ChCmsAssembly                                                                   |
 |                                     | operator=                         | remove (copy assignment is not supported)                                               |
 | ChModalDamping                      |                                   | rename: ChCmsDamping                                                                    |
 | ChModalDampingCustom                |                                   | rename: ChCmsDampingCustom                                                              |
+|                                     | reduced_R                         | make protected (set by the constructor)                                                 |
 | ChModalDampingFactorAssembly        |                                   | remove (see Notes)                                                                      |
 | ChModalDampingFactorRayleigh        |                                   | rename: ChCmsDampingFactorRayleigh                                                      |
+|                                     | alpha, beta                       | make protected (set by the constructor)                                                 |
 | ChModalDampingFactorRmm             |                                   | rename: ChCmsDampingFactorRmm                                                           |
+|                                     | damping_factors                   | make protected (set by the constructor)                                                 |
 | ChModalDampingNone                  |                                   | rename: ChCmsDampingNone                                                                |
 | ChModalDampingRayleigh              |                                   | rename: ChCmsDampingRayleigh                                                            |
+|                                     | alpha, beta                       | make protected (set by the constructor)                                                 |
 | ChModalDampingReductionR            |                                   | rename: ChCmsDampingReductionR                                                          |
+|                                     | full_R                            | make protected (set by the constructor)                                                 |
 | ChModalSolver                       |                                   | rename: ChModalAnalysis                                                                 |
+|                                     | ChFreqSpan::nmodes                | rename: ChFreqSpan::num_modes                                                           |
 | ChModalSolverDamped                 |                                   | rename: ChModalAnalysisDamped                                                           |
 | ChModalSolverUndamped               |                                   | rename: ChModalAnalysisUndamped                                                         |
 | ChModalVisualSystemIrrlicht         |                                   | move to namespace chrono::irrlicht                                                      |

@@ -64,10 +64,24 @@ class ChGeneralizedEigenSolverBase {
 
     virtual ~ChGeneralizedEigenSolverBase() {};
 
-    double tolerance = 1e-6;              ///< tolerance for the iterative solver.
-    int max_iterations = 500;             ///< upper limit for the number of iterations. If too low might not converge.
-    bool verbose = false;                 ///< turn to true to see some diagnostic.
-    mutable bool sort_ritz_pairs = true;  ///< sort the eigenvalues based on the smallest absolute value
+    /// Set the tolerance of the iterative solver (default: 1e-6).
+    void SetTolerance(double tolerance) { m_tolerance = tolerance; }
+
+    /// Get the tolerance of the iterative solver.
+    double GetTolerance() const { return m_tolerance; }
+
+    /// Set the maximum number of iterations of the iterative solver (default: 500).
+    /// If too low, the solver might not converge.
+    void SetMaxIterations(int max_iterations) { m_max_iterations = max_iterations; }
+
+    /// Get the maximum number of iterations of the iterative solver.
+    int GetMaxIterations() const { return m_max_iterations; }
+
+    /// Enable or disable diagnostic output (default: false).
+    void SetVerbose(bool verbose) { m_verbose = verbose; }
+
+    /// Enable or disable sorting the eigenpairs by increasing magnitude of the eigenvalues (default: true).
+    void SetSortRitzPairs(bool sort) { m_sort_ritz_pairs = sort; }
 
     /// Sort the eigenvalues and eigenvectors in the order specified by the ordering function in-place.
     static void SortRitzPairs(
@@ -330,6 +344,11 @@ class ChGeneralizedEigenSolverBase {
         return perm;
     }
 
+    double m_tolerance = 1e-6;              ///< tolerance of the iterative solver
+    int m_max_iterations = 500;             ///< maximum number of iterations of the iterative solver
+    bool m_verbose = false;                 ///< if true, print diagnostic output
+    mutable bool m_sort_ritz_pairs = true;  ///< if true, sort the eigenpairs by increasing magnitude of the eigenvalues
+
     mutable ChTimer m_timer_matrix_assembly;          ///< timer for matrix assembly
     mutable ChTimer m_timer_eigen_setup;              ///< timer for eigensolver setup
     mutable ChTimer m_timer_eigen_solver;             ///< timer for eigensolver solution
@@ -373,8 +392,8 @@ int SolveEigenProblem(EigSolverType& eig_solver,
         return 0;
 
     // disable the automatic sorting of eigenvalues for any case
-    bool sort_ritz_pairs_bkp = eig_solver.sort_ritz_pairs;
-    eig_solver.sort_ritz_pairs = false;
+    bool sort_ritz_pairs_bkp = eig_solver.m_sort_ritz_pairs;
+    eig_solver.m_sort_ritz_pairs = false;
 
     if (eig_requests.size() == 1 && !uniquify) {
         // if only one request we can skip allocating on eigvects|eitvals_singlespan but we can directly allocate on
@@ -525,9 +544,9 @@ int SolveEigenProblem(EigSolverType& eig_solver,
         eigvals.conservativeResize(found_eigs);
 
     // re-enable original Ritz pairs sorting
-    eig_solver.sort_ritz_pairs = sort_ritz_pairs_bkp;
+    eig_solver.m_sort_ritz_pairs = sort_ritz_pairs_bkp;
 
-    if (eig_solver.sort_ritz_pairs)
+    if (eig_solver.m_sort_ritz_pairs)
         eig_solver.SortRitzPairs(eigvals, eigvects);
 
     eig_solver.m_timer_solution_postprocessing.stop();

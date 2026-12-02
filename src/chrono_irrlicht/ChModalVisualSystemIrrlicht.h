@@ -186,11 +186,11 @@ class ChModalVisualSystemIrrlicht : public ChVisualSystemIrrlicht {
     }
 
     // UI components (created in Initialize)
-    irr::gui::IGUIScrollBar* g_selected_mode = nullptr;
-    irr::gui::IGUIStaticText* g_selected_mode_info = nullptr;
-    irr::gui::IGUIEditBox* g_amplitude = nullptr;
-    irr::gui::IGUIEditBox* g_speed_factor = nullptr;
-    irr::gui::IGUICheckBox* g_fixed_frequency = nullptr;
+    irr::gui::IGUIScrollBar* m_gui_selected_mode = nullptr;
+    irr::gui::IGUIStaticText* m_gui_selected_mode_info = nullptr;
+    irr::gui::IGUIEditBox* m_gui_amplitude = nullptr;
+    irr::gui::IGUIEditBox* m_gui_speed_factor = nullptr;
+    irr::gui::IGUICheckBox* m_gui_fixed_frequency = nullptr;
     ChModalEventReceiver<ScalarType>* m_receiver = nullptr;
 };
 
@@ -221,32 +221,29 @@ void ChModalVisualSystemIrrlicht<ScalarType>::Initialize() {
     auto g_tab2 = gui->AddTab(L"Modal");
 
     guienv->addStaticText(L"Amplitude", irr::core::rect<irr::s32>(10, 10, 100, 10 + 15), false, false, g_tab2);
-    g_amplitude = guienv->addEditBox(L"", irr::core::rect<irr::s32>(100, 10, 140, 10 + 15), true, g_tab2, 9927);
+    m_gui_amplitude = guienv->addEditBox(L"", irr::core::rect<irr::s32>(100, 10, 140, 10 + 15), true, g_tab2, 9927);
     SetAmplitude(m_amplitude);
 
     guienv->addStaticText(L"Speed Factor", irr::core::rect<irr::s32>(10, 25, 100, 25 + 15), false, false, g_tab2);
-    g_speed_factor = guienv->addEditBox(L"", irr::core::rect<irr::s32>(100, 25, 140, 25 + 15), true, g_tab2, 9928);
+    m_gui_speed_factor = guienv->addEditBox(L"", irr::core::rect<irr::s32>(100, 25, 140, 25 + 15), true, g_tab2, 9928);
     SetSpeedFactor(m_speed_factor);
 
     guienv->addStaticText(L"Fix frequency", irr::core::rect<irr::s32>(10, 40, 100, 25 + 15 + 15), false, false, g_tab2);
-    g_fixed_frequency = guienv->addCheckBox(m_fixed_frequency, irr::core::rect<irr::s32>(100, 40, 120, 25 + 15 + 15),
-                                            g_tab2, 9929, L"Fix frequency");
+    m_gui_fixed_frequency = guienv->addCheckBox(m_fixed_frequency, irr::core::rect<irr::s32>(100, 40, 120, 25 + 15 + 15), g_tab2, 9929, L"Fix frequency");
     SetFixedFrequency(m_fixed_frequency);
 
     guienv->addStaticText(L"Mode", irr::core::rect<irr::s32>(10, 65, 100, 50 + 15 + 15), false, false, g_tab2);
-    g_selected_mode =
-        GetGUIEnvironment()->addScrollBar(true, irr::core::rect<irr::s32>(10, 80, 200, 65 + 15 + 15), g_tab2, 9926);
-    g_selected_mode->setMin(1);
-    g_selected_mode->setMax(m_eigvects ? (irr::s32)m_eigvects->cols() : 1);
-    g_selected_mode->setSmallStep(1);
-    g_selected_mode->setLargeStep(10);
-    g_selected_mode_info = GetGUIEnvironment()->addStaticText(
-        L"", irr::core::rect<irr::s32>(10, 65 + 15 + 15, 200, 65 + 15 + 45 + 15), false, false, g_tab2);
+    m_gui_selected_mode = GetGUIEnvironment()->addScrollBar(true, irr::core::rect<irr::s32>(10, 80, 200, 65 + 15 + 15), g_tab2, 9926);
+    m_gui_selected_mode->setMin(1);
+    m_gui_selected_mode->setMax(m_eigvects ? (irr::s32)m_eigvects->cols() : 1);
+    m_gui_selected_mode->setSmallStep(1);
+    m_gui_selected_mode->setLargeStep(10);
+    m_gui_selected_mode_info = GetGUIEnvironment()->addStaticText(L"", irr::core::rect<irr::s32>(10, 65 + 15 + 15, 200, 65 + 15 + 45 + 15), false, false, g_tab2);
 
-    g_selected_mode->setEnabled(true);
-    g_selected_mode_info->setEnabled(true);
-    g_amplitude->setEnabled(true);
-    g_speed_factor->setEnabled(true);
+    m_gui_selected_mode->setEnabled(true);
+    m_gui_selected_mode_info->setEnabled(true);
+    m_gui_amplitude->setEnabled(true);
+    m_gui_speed_factor->setEnabled(true);
 
     // Show the selected mode of an assembly attached before the GUI was created
     SetMode(m_selected_mode + 1);
@@ -318,44 +315,44 @@ void ChModalVisualSystemIrrlicht<ScalarType>::SetMode(int mode) {
     m_selected_mode = ChClamp(mode - 1, 0, std::max(0, num_modes - 1));
 
     // The GUI is created in Initialize
-    if (!g_selected_mode || num_modes == 0)
+    if (!m_gui_selected_mode || num_modes == 0)
         return;
 
-    g_selected_mode->setPos(m_selected_mode + 1);
+    m_gui_selected_mode->setPos(m_selected_mode + 1);
 
     char message[50];
     if (m_damping_ratios)
         snprintf(message, sizeof(message), "n = %i\nf = %.3g\nz = %.2g", m_selected_mode + 1, (*m_freq)[m_selected_mode], (*m_damping_ratios)[m_selected_mode]);
     else
         snprintf(message, sizeof(message), "n = %i\nf = %.3g", m_selected_mode + 1, (*m_freq)[m_selected_mode]);
-    g_selected_mode_info->setText(irr::core::stringw(message).c_str());
+    m_gui_selected_mode_info->setText(irr::core::stringw(message).c_str());
 }
 
 template <typename ScalarType>
 void ChModalVisualSystemIrrlicht<ScalarType>::SetAmplitude(double amplitude) {
     m_amplitude = std::max(0.0, amplitude);
-    if (!g_amplitude)
+    if (!m_gui_amplitude)
         return;
     char message[50];
     snprintf(message, sizeof(message), "%g", m_amplitude);
-    g_amplitude->setText(irr::core::stringw(message).c_str());
+    m_gui_amplitude->setText(irr::core::stringw(message).c_str());
 }
 
 template <typename ScalarType>
 void ChModalVisualSystemIrrlicht<ScalarType>::SetSpeedFactor(double speed_factor) {
     m_speed_factor = std::max(0.0, speed_factor);
-    if (!g_speed_factor)
+    if (!m_gui_speed_factor)
         return;
     char message[50];
     snprintf(message, sizeof(message), "%g", m_speed_factor);
-    g_speed_factor->setText(irr::core::stringw(message).c_str());
+    m_gui_speed_factor->setText(irr::core::stringw(message).c_str());
 }
 
 template <typename ScalarType>
 void ChModalVisualSystemIrrlicht<ScalarType>::SetFixedFrequency(bool val) {
     m_fixed_frequency = val;
-    if (g_fixed_frequency)
-        g_fixed_frequency->setChecked(m_fixed_frequency);
+    if (m_gui_fixed_frequency)
+        m_gui_fixed_frequency->setChecked(m_fixed_frequency);
 }
 
 template <typename ScalarType>
@@ -376,9 +373,9 @@ void ChModalVisualSystemIrrlicht<ScalarType>::UpdateModes(const ChMatrixDynamic<
     m_damping_ratios = nullptr;
 
     // The GUI is created in Initialize; the modes are numbered from 1
-    if (g_selected_mode) {
-        g_selected_mode->setMin(1);  // required to refit the scale
-        g_selected_mode->setMax((irr::s32)m_eigvects->cols());
+    if (m_gui_selected_mode) {
+        m_gui_selected_mode->setMin(1);  // required to refit the scale
+        m_gui_selected_mode->setMax((irr::s32)m_eigvects->cols());
     }
     SetMode(1);
 }

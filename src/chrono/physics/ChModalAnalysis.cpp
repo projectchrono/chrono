@@ -19,7 +19,7 @@ namespace chrono {
 int ChModalAnalysis::GetNumRequestedModes() const {
     int num_modes = 0;
     for (const auto& span : m_freq_spans)
-        num_modes += span.nmodes;
+        num_modes += span.num_modes;
 
     return num_modes;
 }

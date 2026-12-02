@@ -84,12 +84,12 @@ int ChGeneralizedEigenSolverLanczos::Solve(const ChSparseMatrix& A,
     m_timer_eigen_setup.stop();
 
     m_timer_eigen_solver.start();
-    int nconv = eigen_solver.compute(SortRule::LargestMagn, max_iterations, tolerance);
+    int nconv = eigen_solver.compute(SortRule::LargestMagn, m_max_iterations, m_tolerance);
     m_timer_eigen_solver.stop();
 
     m_timer_solution_postprocessing.start();
 
-    if (sort_ritz_pairs) {
+    if (m_sort_ritz_pairs) {
         auto perm = GetPermutationMatrix(nconv, [&](int a, int b) {
             return std::abs(eigen_solver.eigenvalues()[a]) < std::abs(eigen_solver.eigenvalues()[b]);
         });
@@ -118,7 +118,7 @@ int ChGeneralizedEigenSolverLanczos::Solve(const ChSparseMatrix& A,
         }
     }
 
-    if (verbose) {
+    if (m_verbose) {
         if (eigen_solver.info() != CompInfo::Successful) {
             std::cout << "Lanczos eigenvalue solver FAILED." << std::endl;
             if (eigen_solver.info() == CompInfo::NotComputed)

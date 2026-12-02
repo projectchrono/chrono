@@ -34,8 +34,8 @@ class ChApi ChModalAnalysis {
   public:
     /// Request of a number of modes around a frequency.
     struct ChFreqSpan {
-        int nmodes;   ///< number of modes, those with eigenvalues closest to the shift that corresponds to freq
-        double freq;  ///< frequency around which the modes are found
+        int num_modes;  ///< number of modes, those with eigenvalues closest to the shift that corresponds to freq
+        double freq;    ///< frequency around which the modes are found
     };
 
     /// Creates a modal analysis.
@@ -45,7 +45,7 @@ class ChApi ChModalAnalysis {
     /// \a scaleCq if true, the Cq matrix is scaled to improve conditioning.
     /// \a verbose if true, additional information is printed during the solution process.
     ChModalAnalysis(int n_lower_modes, double base_freq, bool scaleCq, bool verbose)
-        : m_freq_spans({{n_lower_modes, base_freq}}), m_clip_position_coords(true), m_scaleCq(scaleCq), m_verbose(verbose) {};
+        : m_freq_spans({{n_lower_modes, base_freq}}), m_clip_position_coords(true), m_scale_Cq(scaleCq), m_verbose(verbose) {};
 
     /// Creates a modal analysis.
     /// \a freq_spans pair of number of modes and frequency around which the modes will be found.
@@ -53,7 +53,7 @@ class ChApi ChModalAnalysis {
     /// \a scaleCq if true, the Cq matrix is scaled to improve conditioning.
     /// \a verbose if true, additional information is printed during the solution process.
     ChModalAnalysis(std::vector<ChFreqSpan> freq_spans, bool scaleCq, bool verbose)
-        : m_freq_spans(freq_spans), m_clip_position_coords(true), m_scaleCq(scaleCq), m_verbose(verbose) {};
+        : m_freq_spans(freq_spans), m_clip_position_coords(true), m_scale_Cq(scaleCq), m_verbose(verbose) {};
 
     virtual ~ChModalAnalysis() {};
 
@@ -84,7 +84,7 @@ class ChApi ChModalAnalysis {
 
     bool m_clip_position_coords =
         true;                ///< store only the part of each eigenvector that refers to the position coordinates
-    bool m_scaleCq = true;   ///< if true, the Cq matrix is scaled to improve conditioning
+    bool m_scale_Cq = true;  ///< if true, the Cq matrix is scaled to improve conditioning
     bool m_verbose = false;  ///< if true, additional information is printed during the solution process
 };
 

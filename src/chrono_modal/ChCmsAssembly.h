@@ -121,7 +121,7 @@ class ChApiModal ChCmsAssembly : public ChAssembly {
     std::shared_ptr<ChDirectSolverLS> GetModalSolver() const;
 
     /// Get the floating frame F of the reduced modal assembly.
-    ChFrameMoving<> GetFloatingFrameOfReference() const { return floating_frame_F; }
+    ChFrameMoving<> GetFloatingFrameOfReference() const { return m_floating_frame_F; }
 
     /// Get the residual of constraint equations on the floating frame F.
     /// The configuration of the floating frame F is determined by the six constraint equations using a Newton-Raphson
@@ -190,13 +190,13 @@ class ChApiModal ChCmsAssembly : public ChAssembly {
     bool GetModalAutomaticGravity() const { return m_modal_automatic_gravity; }
 
     /// Get the modal mass matrix.
-    const ChMatrixDynamic<>& GetModalMassMatrix() const { return this->modal_M; }
+    const ChMatrixDynamic<>& GetModalMassMatrix() const { return this->m_modal_M; }
 
     /// Get the modal stiffness matrix.
-    const ChMatrixDynamic<>& GetModalStiffnessMatrix() const { return this->modal_K; }
+    const ChMatrixDynamic<>& GetModalStiffnessMatrix() const { return this->m_modal_K; }
 
     /// Get the modal damping matrix.
-    const ChMatrixDynamic<>& GetModalDampingMatrix() const { return this->modal_R; }
+    const ChMatrixDynamic<>& GetModalDampingMatrix() const { return this->m_modal_R; }
 
     /// Get the modal reduction transformation matrix 'Psi'.
     /// 'Psi' as in v_full = Psi * v_reduced,
@@ -207,7 +207,7 @@ class ChApiModal ChCmsAssembly : public ChAssembly {
     ///        [ Psi_S_LambdaI   Psi_D_LambdaI   Psi_Cor_LambdaI ]
     /// where Psi_D is the matrix of the selected eigenvectors after DoModalReduction(), Psi_Cor is the static
     /// correction mode which depends on the external forces imposed on the internal bodies and nodes.
-    const ChMatrixDynamic<>& GetModalReductionMatrix() const { return this->Psi; }
+    const ChMatrixDynamic<>& GetModalReductionMatrix() const { return this->m_Psi; }
 
     /// Get the modal eigenvectors, if previously computed.
     /// These are the eigenvectors of the original assembly with applied boundary conditions, depending on reduction
@@ -242,13 +242,13 @@ class ChApiModal ChCmsAssembly : public ChAssembly {
     const ChVectorDynamic<>& GetInitialState() const { return this->m_full_state_x0; }
 
     /// Get the vector of modal coordinates (positions).
-    ChVectorDynamic<>& GetModalCoordinatesPosLevel() { return this->modal_q; }
+    ChVectorDynamic<>& GetModalCoordinatesPosLevel() { return this->m_modal_q; }
 
     /// Get the vector of time derivatives of the modal coordinates (velocities).
-    ChVectorDynamic<>& GetModalCoordinatesVelLevel() { return this->modal_q_dt; }
+    ChVectorDynamic<>& GetModalCoordinatesVelLevel() { return this->m_modal_q_dt; }
 
     /// Get the vector of 2nd time derivatives of the modal coordinates (accelerations).
-    ChVectorDynamic<>& GetModalCoordinatesAccLevel() { return this->modal_q_dtdt; }
+    ChVectorDynamic<>& GetModalCoordinatesAccLevel() { return this->m_modal_q_dtdt; }
 
     // CONTAINER FUNCTIONS
 
@@ -299,11 +299,11 @@ class ChApiModal ChCmsAssembly : public ChAssembly {
     virtual const std::vector<std::shared_ptr<ChPhysicsItem>>& GetOtherPhysicsItems() const override;
 
     /// Get the list of internal bodies.
-    const std::vector<std::shared_ptr<ChBody>>& GetBodiesInternal() const { return internal_bodylist; }
+    const std::vector<std::shared_ptr<ChBody>>& GetBodiesInternal() const { return m_internal_bodies; }
     /// Get the list of internal links.
-    const std::vector<std::shared_ptr<ChLinkBase>>& GetLinksInternal() const { return internal_linklist; }
+    const std::vector<std::shared_ptr<ChLinkBase>>& GetLinksInternal() const { return m_internal_links; }
     /// Get the list of internal physics items that are not in the body, link, or mesh lists.
-    const std::vector<std::shared_ptr<ChPhysicsItem>>& GetOtherPhysicsItemsInternal() const { return internal_otherphysicslist; }
+    const std::vector<std::shared_ptr<ChPhysicsItem>>& GetOtherPhysicsItemsInternal() const { return m_internal_other_items; }
 
 #ifdef CHRONO_FEA
     /// Attach an internal mesh to this modal assembly.
@@ -316,7 +316,7 @@ class ChApiModal ChCmsAssembly : public ChAssembly {
     virtual const std::vector<std::shared_ptr<fea::ChMesh>>& GetMeshes() const override;
 
     /// Get the list of internal meshes.
-    const std::vector<std::shared_ptr<fea::ChMesh>>& GetMeshesInternal() const { return internal_meshlist; }
+    const std::vector<std::shared_ptr<fea::ChMesh>>& GetMeshesInternal() const { return m_internal_meshes; }
 #endif
 
     // STATISTICS
@@ -591,37 +591,37 @@ class ChApiModal ChCmsAssembly : public ChAssembly {
     // list of BOUNDARY items: [no data, just use the body list, link list, etc. in parent ChAssembly class.]
 
     // list of INTERNAL items:
-    std::vector<std::shared_ptr<ChBody>> internal_bodylist;                 ///< list of internal rigid bodies
-    std::vector<std::shared_ptr<ChLinkBase>> internal_linklist;             ///< list of internal joints (links)
-    std::vector<std::shared_ptr<ChPhysicsItem>> internal_otherphysicslist;  ///< list of internal other physics objects
+    std::vector<std::shared_ptr<ChBody>> m_internal_bodies;              ///< list of internal rigid bodies
+    std::vector<std::shared_ptr<ChLinkBase>> m_internal_links;           ///< list of internal joints (links)
+    std::vector<std::shared_ptr<ChPhysicsItem>> m_internal_other_items;  ///< list of internal other physics objects
 
     // dummy vectors to provide seamless behavior in either full or reduced state
-    mutable std::vector<std::shared_ptr<ChBody>> bodylist_total;                 ///< list of boundary and internal rigid bodies
-    mutable std::vector<std::shared_ptr<ChLinkBase>> linklist_total;             ///< list of boundary and internal links
-    mutable std::vector<std::shared_ptr<ChPhysicsItem>> otherphysicslist_total;  ///< list of boundary and internal other physics objects
+    mutable std::vector<std::shared_ptr<ChBody>> m_all_bodies;              ///< list of boundary and internal rigid bodies
+    mutable std::vector<std::shared_ptr<ChLinkBase>> m_all_links;           ///< list of boundary and internal links
+    mutable std::vector<std::shared_ptr<ChPhysicsItem>> m_all_other_items;  ///< list of boundary and internal other physics objects
 
 #ifdef CHRONO_FEA
-    std::vector<std::shared_ptr<fea::ChMesh>> internal_meshlist;       ///< list of internal meshes
-    mutable std::vector<std::shared_ptr<fea::ChMesh>> meshlist_total;  ///< list of boundary and internal meshes
+    std::vector<std::shared_ptr<fea::ChMesh>> m_internal_meshes;     ///< list of internal meshes
+    mutable std::vector<std::shared_ptr<fea::ChMesh>> m_all_meshes;  ///< list of boundary and internal meshes
 #endif
 
     // MODAL:
-    std::unique_ptr<ChVariablesGenericDiagonalMass> modal_variables;  ///< variables for the modal coordinates
-    ChKRMBlock modal_Hblock;                                          ///< block of the modal K, R, M matrices for the solver
-    ChVectorDynamic<> modal_q;       ///< modal coordinates
-    ChVectorDynamic<> modal_q_dt;    ///< modal velocities
-    ChVectorDynamic<> modal_q_dtdt;  ///< modal accelerations
+    std::unique_ptr<ChVariablesGenericDiagonalMass> m_modal_variables;  ///< variables for the modal coordinates
+    ChKRMBlock m_modal_H_block;                                         ///< block of the modal K, R, M matrices for the solver
+    ChVectorDynamic<> m_modal_q;                                        ///< modal coordinates
+    ChVectorDynamic<> m_modal_q_dt;                                     ///< modal velocities
+    ChVectorDynamic<> m_modal_q_dtdt;                                   ///< modal accelerations
 
-    ChMatrixDynamic<> modal_M;          ///< tangent mass matrix in the modal reduced state
-    ChMatrixDynamic<> modal_K;          ///< tangent stiffness matrix in the modal reduced state
-    ChMatrixDynamic<> modal_R;          ///< tangent damping matrix in the modal reduced state
-    ChMatrixDynamic<> Psi;              ///< mode transformation matrix
-    ChMatrixDynamic<> Psi_S;            ///< static mode transformation matrix - corresponding to internal DOFs
-    ChMatrixDynamic<> Psi_D;            ///< dynamic mode transformation matrix - corresponding to internal DOFs
-    ChMatrixDynamic<> Psi_Cor;          ///< static correction mode - corresponding to internal DOFs
-    ChMatrixDynamic<> Psi_S_LambdaI;    ///< static mode transformation matrix - corresponding to internal Lagrange multipliers
-    ChMatrixDynamic<> Psi_D_LambdaI;    ///< dynamic mode transformation matrix - corresponding to internal Lagrange multipliers
-    ChMatrixDynamic<> Psi_Cor_LambdaI;  ///< static correction mode - corresponding to internal Lagrange multipliers
+    ChMatrixDynamic<> m_modal_M;          ///< tangent mass matrix in the modal reduced state
+    ChMatrixDynamic<> m_modal_K;          ///< tangent stiffness matrix in the modal reduced state
+    ChMatrixDynamic<> m_modal_R;          ///< tangent damping matrix in the modal reduced state
+    ChMatrixDynamic<> m_Psi;              ///< mode transformation matrix
+    ChMatrixDynamic<> m_Psi_S;            ///< static mode transformation matrix - corresponding to internal DOFs
+    ChMatrixDynamic<> m_Psi_D;            ///< dynamic mode transformation matrix - corresponding to internal DOFs
+    ChMatrixDynamic<> m_Psi_Cor;          ///< static correction mode - corresponding to internal DOFs
+    ChMatrixDynamic<> m_Psi_S_LambdaI;    ///< static mode transformation matrix - corresponding to internal Lagrange multipliers
+    ChMatrixDynamic<> m_Psi_D_LambdaI;    ///< dynamic mode transformation matrix - corresponding to internal Lagrange multipliers
+    ChMatrixDynamic<> m_Psi_Cor_LambdaI;  ///< static correction mode - corresponding to internal Lagrange multipliers
 
     std::shared_ptr<ChDirectSolverLS> m_solver_invKIIc;  ///< linear solver for K_IIc^{-1}
 
@@ -632,10 +632,10 @@ class ChApiModal ChCmsAssembly : public ChAssembly {
     ChVectorDynamic<double> m_modal_damping_ratios;         ///< damping ratios
 
     // floating frame of reference F
-    bool is_initialized = false;        ///< true if the initial configuration and the floating frame F are initialized
-    ChFrameMoving<> cog_frame;          ///< center of mass frame of reference
-    ChFrameMoving<> floating_frame_F0;  ///< floating frame of reference F in the initial undeformed configuration
-    ChFrameMoving<> floating_frame_F;   ///< floating frame of reference F in the deformed configuration
+    bool m_is_initialized = false;        ///< true if the initial configuration and the floating frame F are initialized
+    ChFrameMoving<> m_cog_frame;          ///< center of mass frame of reference
+    ChFrameMoving<> m_floating_frame_F0;  ///< floating frame of reference F in the initial undeformed configuration
+    ChFrameMoving<> m_floating_frame_F;   ///< floating frame of reference F in the deformed configuration
     ChVectorDynamic<> m_res_CF;  ///< residual of the six constraint equations on the floating frame F
     double m_tol_CF = 0;         ///< tolerance of the Newton-Raphson iteration for the floating frame F (0: set automatically)
 
@@ -643,57 +643,57 @@ class ChApiModal ChCmsAssembly : public ChAssembly {
     ChState m_full_state_x;   ///< full state snapshot of assembly in the deformed configuration
 
     // projection matrices
-    ChSparseMatrix U_locred;                 ///< rigid-body modes of the reduced modal assembly in the deformed configuration
-    ChSparseMatrix U_locred_0;               ///< rigid-body modes of the reduced modal assembly in the initial configuration
-    ChMatrixDynamic<> Q_0;                   ///< mapping matrix for the displacement of the floating frame F (constant)
-    ChMatrixDynamic<> P_parallel_0;          ///< parallel projector (constant)
-    ChMatrixDynamic<> P_perp_0;              ///< perpendicular projector (constant)
-    bool is_projection_initialized = false;  ///< true if the projection matrices are initialized
+    ChSparseMatrix m_U_locred;                 ///< rigid-body modes of the reduced modal assembly in the deformed configuration
+    ChSparseMatrix m_U_locred_0;               ///< rigid-body modes of the reduced modal assembly in the initial configuration
+    ChMatrixDynamic<> m_Q_0;                   ///< mapping matrix for the displacement of the floating frame F (constant)
+    ChMatrixDynamic<> m_P_parallel_0;          ///< parallel projector (constant)
+    ChMatrixDynamic<> m_P_perp_0;              ///< perpendicular projector (constant)
+    bool m_is_projection_initialized = false;  ///< true if the projection matrices are initialized
 
     // rigid-body modes in local frame F
-    ChSparseMatrix Uloc_B;  ///< rigid-body modes of the boundary part in the deformed configuration
-    ChSparseMatrix Uloc_I;  ///< rigid-body modes of the internal part in the deformed configuration
+    ChSparseMatrix m_Uloc_B;  ///< rigid-body modes of the boundary part in the deformed configuration
+    ChSparseMatrix m_Uloc_I;  ///< rigid-body modes of the internal part in the deformed configuration
 
     // corotational transformation matrices
-    ChMatrixDynamic<> P_F;  ///< rotation matrix for the floating frame F, = diag[R_F, I]
+    ChMatrixDynamic<> m_P_F;  ///< rotation matrix for the floating frame F, = diag[R_F, I]
 
     ChVectorDynamic<> m_full_forces_internal;  ///< external forces imposed on the internal items. These forces are
                                                ///< eventually transformed into modal forces and applied on the
                                                ///< reduced modal assembly.
 
     // full system matrices in the local floating frame of reference F
-    ChSparseMatrix full_M_loc;   ///< full mass matrix in the local frame F
-    ChSparseMatrix full_K_loc;   ///< full stiffness matrix in the local frame F
-    ChSparseMatrix full_R_loc;   ///< full damping matrix in the local frame F
-    ChSparseMatrix full_Cq_loc;  ///< full constraint Jacobian in the local frame F
+    ChSparseMatrix m_full_M_loc;   ///< full mass matrix in the local frame F
+    ChSparseMatrix m_full_K_loc;   ///< full stiffness matrix in the local frame F
+    ChSparseMatrix m_full_R_loc;   ///< full damping matrix in the local frame F
+    ChSparseMatrix m_full_Cq_loc;  ///< full constraint Jacobian in the local frame F
 
     // the extended K M R matrices for modal assembly with constraints
-    ChSparseMatrix full_K_loc_ext;  ///< [Kloc, CqIloc^T; CqIloc, 0]
-    ChSparseMatrix full_M_loc_ext;  ///< [Mloc, 0; 0, 0]
+    ChSparseMatrix m_full_K_loc_ext;  ///< [Kloc, CqIloc^T; CqIloc, 0]
+    ChSparseMatrix m_full_M_loc_ext;  ///< [Mloc, 0; 0, 0]
 
     // reduced system matrices in the local floating frame of reference F
-    ChMatrixDynamic<> M_red;  ///< Psi^T * full_M_loc_ext * Psi
-    ChMatrixDynamic<> K_red;  ///< Psi^T * full_K_loc_ext * Psi
-    ChMatrixDynamic<> R_red;  ///< Psi^T * full_R_loc_ext * Psi
+    ChMatrixDynamic<> m_M_red;  ///< Psi^T * full_M_loc_ext * Psi
+    ChMatrixDynamic<> m_K_red;  ///< Psi^T * full_K_loc_ext * Psi
+    ChMatrixDynamic<> m_R_red;  ///< Psi^T * full_R_loc_ext * Psi
 
     // cache the partitioned M, K block matrices for the sake of the computation of M_red, K_red
-    ChSparseMatrix M_BB_loc;  ///< boundary-boundary block of the local mass matrix
-    ChSparseMatrix M_BI_loc;  ///< boundary-internal block of the local mass matrix
-    ChSparseMatrix M_IB_loc;  ///< internal-boundary block of the local mass matrix
-    ChSparseMatrix M_II_loc;  ///< internal-internal block of the local mass matrix
-    ChSparseMatrix K_BB_loc;  ///< boundary-boundary block of the local stiffness matrix
-    ChSparseMatrix K_BI_loc;  ///< boundary-internal block of the local stiffness matrix
-    ChSparseMatrix K_IB_loc;  ///< internal-boundary block of the local stiffness matrix
-    ChSparseMatrix K_II_loc;  ///< internal-internal block of the local stiffness matrix
-    ChSparseMatrix Cq_IB_loc;  ///< block of the local constraint Jacobian (internal constraints, boundary coordinates)
-    ChSparseMatrix Cq_II_loc;  ///< block of the local constraint Jacobian (internal constraints, internal coordinates)
-    ChSparseMatrix Cq_I_loc;   ///< local constraint Jacobian of the internal constraints (all coordinates)
+    ChSparseMatrix m_M_BB_loc;   ///< boundary-boundary block of the local mass matrix
+    ChSparseMatrix m_M_BI_loc;   ///< boundary-internal block of the local mass matrix
+    ChSparseMatrix m_M_IB_loc;   ///< internal-boundary block of the local mass matrix
+    ChSparseMatrix m_M_II_loc;   ///< internal-internal block of the local mass matrix
+    ChSparseMatrix m_K_BB_loc;   ///< boundary-boundary block of the local stiffness matrix
+    ChSparseMatrix m_K_BI_loc;   ///< boundary-internal block of the local stiffness matrix
+    ChSparseMatrix m_K_IB_loc;   ///< internal-boundary block of the local stiffness matrix
+    ChSparseMatrix m_K_II_loc;   ///< internal-internal block of the local stiffness matrix
+    ChSparseMatrix m_Cq_IB_loc;  ///< block of the local constraint Jacobian (internal constraints, boundary coordinates)
+    ChSparseMatrix m_Cq_II_loc;  ///< block of the local constraint Jacobian (internal constraints, internal coordinates)
+    ChSparseMatrix m_Cq_I_loc;   ///< local constraint Jacobian of the internal constraints (all coordinates)
 
-    ChSparseMatrix MBI_PsiST_MII;  ///< intermediate matrix frequently used when SetUseStaticCorrection(true)
-    ChMatrixDynamic<> PTKredP;     ///< intermediate matrix, = P_perp_0^T * K_red * P_perp_0, which needs to be
-                                   ///< recomputed if the static correction is used
-    ChMatrixDynamic<> PTRredP;     ///< intermediate matrix, = P_perp_0^T * R_red * P_perp_0, which might need to be
-                                   ///< recomputed if the static correction is used
+    ChSparseMatrix m_MBI_PsiST_MII;  ///< intermediate matrix frequently used when SetUseStaticCorrection(true)
+    ChMatrixDynamic<> m_PTKredP;     ///< intermediate matrix, = P_perp_0^T * K_red * P_perp_0, which needs to be
+                                     ///< recomputed if the static correction is used
+    ChMatrixDynamic<> m_PTRredP;     ///< intermediate matrix, = P_perp_0^T * R_red * P_perp_0, which might need to be
+                                     ///< recomputed if the static correction is used
 
     ReductionType m_modal_reduction_type = ReductionType::CRAIG_BAMPTON;  ///< modal reduction method (default: Craig-Bampton)
 
@@ -803,11 +803,11 @@ void ChCmsAssembly::DoModalReduction(ChSparseMatrix& full_M,
         // Note: the gravity on boundary bodies (ChBody) cannot turn off via SetAutomaticGravity()!
         for (auto& mesh_boundary : meshlist)
             mesh_boundary->SetAutomaticGravity(false);
-        for (auto& mesh_internal : internal_meshlist)
+        for (auto& mesh_internal : m_internal_meshes)
             mesh_internal->SetAutomaticGravity(false);
     }
 
-    // recover the local M,K,Cq (full_M_loc, full_K_loc, full_Cq_loc) matrices
+    // recover the local M,K,Cq (m_full_M_loc, m_full_K_loc, m_full_Cq_loc) matrices
     // through rotating back to the local frame of F
     ComputeLocalFullKMCqMatrices(full_M, full_K, full_Cq);
 
@@ -823,10 +823,10 @@ void ChCmsAssembly::DoModalReduction(ChSparseMatrix& full_M,
             throw std::runtime_error("Herting reduction method requires at least six rigid-body modes.");
         }
 
-        ComputeModesExternalData(full_M_loc, full_K_loc, full_Cq_loc, modal_solver);
+        ComputeModesExternalData(m_full_M_loc, m_full_K_loc, m_full_Cq_loc, modal_solver);
 
     } else if (m_modal_reduction_type == ReductionType::CRAIG_BAMPTON) {
-        ComputeModesExternalData(M_II_loc, K_II_loc, Cq_II_loc, modal_solver);
+        ComputeModesExternalData(m_M_II_loc, m_K_II_loc, m_Cq_II_loc, modal_solver);
 
     } else {
         std::cerr << "Wrong modal reduction method requested." << std::endl;

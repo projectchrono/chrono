@@ -80,8 +80,8 @@ int ChGeneralizedEigenSolverKrylovSchur::Solve(const ChSparseMatrix& A,  ///< in
     m_timer_eigen_solver.start();
 
     ChKrylovSchurEig eigen_solver;
-    eigen_solver.SetMaxIterations(max_iterations);
-    eigen_solver.SetTolerance(tolerance);
+    eigen_solver.SetMaxIterations(m_max_iterations);
+    eigen_solver.SetTolerance(m_tolerance);
     bool converged = eigen_solver.Solve(op, v1, num_modes, m, eigvects, eigvals);
     int nconv = eigen_solver.GetNumConverged();
     int niter = eigen_solver.GetNumIterations();
@@ -95,7 +95,7 @@ int ChGeneralizedEigenSolverKrylovSchur::Solve(const ChSparseMatrix& A,  ///< in
         eigvals(i) = (1.0 / eigvals(i)) + sigma;
     }
 
-    if (sort_ritz_pairs)
+    if (m_sort_ritz_pairs)
         SortRitzPairs(eigvals, eigvects, [](const ChVectorDynamic<ScalarType>& eigv, int a, int b) {
             return std::abs(eigv(a)) < std::abs(eigv(b));
         });
@@ -108,7 +108,7 @@ int ChGeneralizedEigenSolverKrylovSchur::Solve(const ChSparseMatrix& A,  ///< in
 
     m_timer_solution_postprocessing.stop();
 
-    if (verbose) {
+    if (m_verbose) {
         if (!converged) {
             std::cout << "KrylovSchurEig FAILED." << std::endl;
             std::cout << " shift   = (" << sigma.real() << "," << sigma.imag() << ")" << std::endl;

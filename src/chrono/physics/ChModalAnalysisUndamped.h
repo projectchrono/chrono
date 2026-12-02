@@ -155,7 +155,7 @@ int ChModalAnalysisUndamped<EigenvalueSolverType>::Solve(const ChAssembly& assem
     // Find scaling factor for Cq
     // Be aware that A contains -K, not K
     double scaling = 1.0;
-    if (m_scaleCq) {
+    if (m_scale_Cq) {
         scaling = 0.0;
         for (int k = 0; k < A.outerSize(); ++k) {
             for (ChSparseMatrix::InnerIterator it(A, k); it; ++it) {
@@ -191,7 +191,7 @@ int ChModalAnalysisUndamped<EigenvalueSolverType>::Solve(const ChAssembly& assem
 
     std::list<std::pair<int, ScalarType>> eig_requests;
     for (int i = 0; i < m_freq_spans.size(); i++) {
-        eig_requests.push_back(std::make_pair(m_freq_spans[i].nmodes, GetShift(m_freq_spans[i].freq)));
+        eig_requests.push_back(std::make_pair(m_freq_spans[i].num_modes, GetShift(m_freq_spans[i].freq)));
     }
 
     m_timer_matrix_assembly.stop();
@@ -229,11 +229,11 @@ int ChModalAnalysisUndamped<EigenvalueSolverType>::Solve(const ChSparseMatrix& K
 
     ChSparseMatrix A(n_vars + n_constr, n_vars + n_constr);
     ChSparseMatrix B(n_vars + n_constr, n_vars + n_constr);
-    double scaling = m_solver->BuildUndampedSystem(M, K, Cq, A, B, m_scaleCq);
+    double scaling = m_solver->BuildUndampedSystem(M, K, Cq, A, B, m_scale_Cq);
 
     std::list<std::pair<int, ScalarType>> eig_requests;
     for (int i = 0; i < m_freq_spans.size(); i++) {
-        eig_requests.push_back(std::make_pair(m_freq_spans[i].nmodes, GetShift(m_freq_spans[i].freq)));
+        eig_requests.push_back(std::make_pair(m_freq_spans[i].num_modes, GetShift(m_freq_spans[i].freq)));
     }
 
     m_timer_matrix_assembly.stop();
