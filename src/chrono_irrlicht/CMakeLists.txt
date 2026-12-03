@@ -36,6 +36,7 @@ set(IRR_HEADER_FILES
   ChIrrSkyBoxSceneNode.h
   ChIrrGUI.h
   ChVisualSystemIrrlicht.h
+  ChModalVisualSystemIrrlicht.h
   ChIrrNodeModel.h
   ChIrrNodeShape.h
 )

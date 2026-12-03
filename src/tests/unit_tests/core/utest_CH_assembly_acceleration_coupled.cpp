@@ -41,23 +41,24 @@
 //                           with M = diag(m_c r^2, m_s), F = (-m_c g r cos th, 0),
 //                           J = (2 r x sin th, 2 x - 2 r cos th) and
 //                           gamma = -(2 xd^2 + 4 r xd thd sin th + 2 r x thd^2 cos th).
-//                           Probed through dead centre (th = 0, pi), where the slider
+//                           Probed through dead center (th = 0, pi), where the slider
 //                           stops contributing to the effective inertia.
 //
 // The exact generalized accelerations are mapped to body accelerations and compared
 // with GetPosDt2(). Accuracy is asserted for the direct sparse solver and the
-// Barzilai-Borwein solver, with the tolerance of utest_CH_assembly_acceleration (1e-3
-// for unit lengths, set by the central-difference floor of the quadratic-velocity
-// term), and neither may report ACCELERATION_INACCURATE. The default PSOR result is
+// Barzilai-Borwein solver, with the tolerance TOL (for unit lengths; their errors stay
+// below 1e-7), and neither may report ACCELERATION_INACCURATE. The exact accelerations
+// are evaluated at the initial velocities, which the velocity level of the assembly
+// keeps. The default PSOR result is
 // printed for the record, with the exit flag returned by DoAssembly and the iteration
 // count and error of the iterative solver's last solve. PSOR is also run with ten
 // times its default iteration limit. In the near-degenerate configurations (the light
-// cart at th = 0, and the heavy slider at either dead centre) default PSOR leaves
+// cart at th = 0, and the heavy slider at either dead center) default PSOR leaves
 // acceleration errors of several m/s^2, and DoAssembly must report them as
 // ACCELERATION_INACCURATE. With equal crank and slider masses PSOR stays accurate even
-// at dead centre, so those cases carry no expectation on PSOR. One smaller PSOR error (the heavy
+// at dead center, so those cases carry no expectation on PSOR. One smaller PSOR error (the heavy
 // slider at th = 0.3) falls below the default tolerance of the check; a separate test asserts
-// that the check catches it at a tolerance of 1e-3. Every run prints the check's own estimate.
+// that the check catches it at a tolerance of 1e-6. Every run prints the check's estimate.
 //
 // =============================================================================
 
@@ -83,7 +84,7 @@ namespace {
 
 const double G = 9.81;
 const double PI = 3.14159265358979323846;
-const double TOL = 1e-3;
+const double TOL = 1e-5;
 
 // Unit vector from pivot to mass, and unit tangent, for an angle from the downward vertical.
 ChVector3d Dir(double th) {
@@ -99,7 +100,7 @@ struct Outcome {
     AssemblyAnalysis::ExitFlag flag = AssemblyAnalysis::ExitFlag::SUCCESS;
     int iterations = -1, max_iterations = -1;                   // iterative solver only
     double solver_error = 0, solver_tolerance = 0;              // iterative solver only
-    double estimate = 0;  // the accuracy check's own estimate of the acceleration error (see Assemble)
+    double estimate = 0;                                        // estimate of the accuracy check (ChSystem::GetAssemblyAccelerationError)
 };
 
 // A solver choice: type, plus an iteration limit for the iterative solver (0 = default).
@@ -139,7 +140,7 @@ struct Mechanism {
         return b;
     }
 
-    // Massless rod between two body centres (a null body means the ground origin).
+    // Massless rod between two body centers (a null body means the ground origin).
     void AddRod(std::shared_ptr<ChBody> a, std::shared_ptr<ChBody> b) {
         auto link = chrono_types::make_shared<ChLinkDistance>();
         ChVector3d pa = a ? a->GetPos() : ChVector3d(0, 0, 0);
@@ -158,12 +159,7 @@ struct Mechanism {
     Outcome Assemble(const std::vector<ChVector3d>& exact) {
         Outcome out;
         out.flag = sys.DoAssembly(AssemblyAnalysis::Level::FULL);
-        // The estimate that DoAssembly compares with its tolerance: the largest constraint residual left by the
-        // acceleration-level solve, divided by the internal step of 1e-6 s.
-        for (auto* constr : sys.GetSystemDescriptor()->GetConstraints()) {
-            if (constr->IsActive())
-                out.estimate = std::max(out.estimate, std::abs(constr->Violation(constr->ComputeResidual())) / 1e-6);
-        }
+        out.estimate = sys.GetAssemblyAccelerationError();
         for (size_t i = 0; i < bodies.size(); i++)
             out.err = std::max(out.err, (bodies[i]->GetPosDt2() - exact[i]).Length());
         if (auto it = sys.GetSolver()->AsIterative()) {
@@ -297,6 +293,8 @@ const char* FlagName(AssemblyAnalysis::ExitFlag flag) {
             return "ACCELERATION_INACCURATE";
         case AssemblyAnalysis::ExitFlag::UNSUPPORTED_CONTACTS:
             return "UNSUPPORTED_CONTACTS";
+        case AssemblyAnalysis::ExitFlag::UNSUPPORTED_UNILATERAL:
+            return "UNSUPPORTED_UNILATERAL";
     }
     return "?";
 }
@@ -352,11 +350,11 @@ TEST(AssemblyAnalysisCoupled, cart_pole) {
     }
 }
 
-TEST(AssemblyAnalysisCoupled, slider_crank_through_dead_centre) {
+TEST(AssemblyAnalysisCoupled, slider_crank_through_dead_center) {
     for (double ratio : {3.0, 1.5}) {
         for (double mass_ratio : {1.0, 1e2}) {
             for (double th : {0.0, 0.3, 1.0, PI}) {
-                // A heavy slider at either dead centre leaves PSOR far from the solution.
+                // A heavy slider at either dead center leaves PSOR far from the solution.
                 Check(SliderCrank{ratio, mass_ratio, th, 4.0},
                       "slider-crank l/r=" + std::to_string(ratio) + " ms/mc=" + std::to_string(mass_ratio) + " th=" + std::to_string(th),
                       mass_ratio == 1e2 && (th == 0.0 || th == PI));
@@ -366,19 +364,17 @@ TEST(AssemblyAnalysisCoupled, slider_crank_through_dead_centre) {
 }
 
 TEST(AssemblyAnalysisCoupled, slider_crank_lower_tolerance) {
-    // At the default tolerance (1e-2), the check flags the five large PSOR errors above (3.2-16.2 m/s^2). A heavy
-    // slider at th = 0.3, ill-conditioned through the mass ratio rather than the geometry, leaves a sixth PSOR error
-    // of about 8.6e-3 m/s^2, which falls below the default tolerance. At 1e-3 the check catches it, while the direct
-    // and Barzilai-Borwein solves stay accurate and unflagged. The default-tolerance expectations above are unchanged.
+    // At the default tolerance (1e-4), the check flags the five large PSOR errors above (3.2-16.2 m/s^2, estimates of
+    // about 7e-3). A heavy slider at th = 0.3, ill-conditioned through the mass ratio rather than the geometry, leaves
+    // a sixth PSOR error of about 7e-3 m/s^2 (estimate about 1.3e-5), which falls below the default tolerance. At 1e-6
+    // the check catches it, while the direct and Barzilai-Borwein solves stay accurate and unflagged (estimates below
+    // 1e-10). The default-tolerance expectations above are unchanged.
     const SliderCrank c{3.0, 1e2, 0.3, 4.0};
-    const Solver solvers[] = {{ChSolver::Type::SPARSE_QR, 0, 1e-3},
-                              {ChSolver::Type::BARZILAIBORWEIN, 0, 1e-3},
-                              {ChSolver::Type::PSOR, 0, 1e-3}};
+    const Solver solvers[] = {{ChSolver::Type::SPARSE_QR, 0, 1e-6}, {ChSolver::Type::BARZILAIBORWEIN, 0, 1e-6}, {ChSolver::Type::PSOR, 0, 1e-6}};
     const char* names[] = {"SPARSE_QR ", "BB        ", "PSOR      "};
     for (int k = 0; k < 3; k++) {
         Outcome r = c.Run(solvers[k]);
-        std::cout << "slider-crank l/r=3 ms/mc=100 th=0.3 tol=1e-3  solver = " << names[k]
-                  << "  max |a err| = " << r.err << "  flag = " << FlagName(r.flag)
+        std::cout << "slider-crank l/r=3 ms/mc=100 th=0.3 tol=1e-6  solver = " << names[k] << "  max |a err| = " << r.err << "  flag = " << FlagName(r.flag)
                   << "  check estimate = " << r.estimate << std::endl;
         if (k <= 1) {
             EXPECT_LT(r.err, TOL) << names[k];

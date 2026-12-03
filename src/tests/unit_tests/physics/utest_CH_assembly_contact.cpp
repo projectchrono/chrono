@@ -14,10 +14,11 @@
 //
 // Tests for system assembly in the presence of contacts (issue #850).
 //
-// A 1 kg box (0.2 m cube) rests on a fixed ground box, with gravity along -Y.
-// The box is first settled with a short dynamics run, so that contacts are
-// present when DoAssembly() is called. Three cases are considered: resting,
-// sliding (horizontal velocity), and separating (upward velocity).
+// A box of unit mass (a cube of side 0.2) rests on a fixed ground box, with
+// gravity along -Y. In most tests, the box is first settled with a short dynamics
+// run, so that contacts are present when DoAssembly() is called. Three cases are
+// considered: resting, sliding (horizontal velocity), and separating (upward
+// velocity).
 //
 // - NSC: the assembly analysis does not support contacts (with its tiny internal
 //   step, the -C/dt stabilization drops resting contacts, and the contact rows
@@ -30,6 +31,13 @@
 //   Coulomb friction for the sliding box. SMC contact forces are evaluated at
 //   collision detection, so ComputeCollisions() is called after the velocity
 //   of the box is set.
+// - At startup, before any dynamics step, ComputeCollisions() finds the contacts
+//   (it initializes the system, which binds the collision models). DoAssembly()
+//   then returns UNSUPPORTED_CONTACTS at every level for an NSC system with the
+//   box on the ground, leaving the state unchanged, and an SMC system with the
+//   box at its resting position (taken from a settled run) gets the contact
+//   forces, a total normal force of m*g. Without a collision system,
+//   ComputeCollisions() finds no contacts.
 //
 // =============================================================================
 
@@ -231,4 +239,68 @@ TEST(AssemblyContact, SMC_contacts) {
                 break;
         }
     }
+}
+
+// At startup, ComputeCollisions() finds the NSC contacts (it initializes the system), so that assembly is not
+// performed, at any level, and the state is not modified. Away from the ground, the box assembles normally (free fall).
+TEST(AssemblyContact, NSC_contacts_at_startup) {
+    for (int level : {AssemblyAnalysis::Level::POSITION, AssemblyAnalysis::Level::VELOCITY, AssemblyAnalysis::Level::ACCELERATION, AssemblyAnalysis::Level::FULL}) {
+        BoxOnGround test(ChContactMethod::NSC);
+
+        ChVector3d pos = test.box->GetPos();
+        ChVector3d vel = test.box->GetPosDt();
+        ChVector3d acc = test.box->GetPosDt2();
+
+        unsigned int num_contacts = test.sys->ComputeCollisions();
+        auto flag = test.sys->DoAssembly(level);
+        std::cout << "NSC at startup, level " << level << ": contacts = " << num_contacts << "  flag = " << static_cast<int>(flag) << std::endl;
+        EXPECT_GT(num_contacts, 0u);
+        EXPECT_EQ(flag, AssemblyAnalysis::ExitFlag::UNSUPPORTED_CONTACTS);
+
+        EXPECT_EQ(test.box->GetPos(), pos);
+        EXPECT_EQ(test.box->GetPosDt(), vel);
+        EXPECT_EQ(test.box->GetPosDt2(), acc);
+    }
+
+    BoxOnGround test(ChContactMethod::NSC, 0.5);
+    EXPECT_EQ(test.sys->ComputeCollisions(), 0u);
+    auto flag = test.sys->DoAssembly(AssemblyAnalysis::Level::ACCELERATION);
+    EXPECT_EQ(flag, AssemblyAnalysis::ExitFlag::SUCCESS);
+    EXPECT_LT((test.box->GetPosDt2() - ChVector3d(0, -g, 0)).Length(), 1e-6);
+}
+
+// At startup, ComputeCollisions() finds the SMC contacts (it initializes the system), so that a box placed at its
+// resting position (taken from a settled run) gets the contact forces and no acceleration.
+TEST(AssemblyContact, SMC_contacts_at_startup) {
+    BoxOnGround settled(ChContactMethod::SMC);
+    settled.Settle();
+
+    BoxOnGround test(ChContactMethod::SMC);
+    test.box->SetPos(settled.box->GetPos());
+    test.box->SetRot(settled.box->GetRot());
+    EXPECT_GT(test.sys->ComputeCollisions(), 0u);
+
+    auto flag = test.sys->DoAssembly(AssemblyAnalysis::Level::ACCELERATION);
+    EXPECT_EQ(flag, AssemblyAnalysis::ExitFlag::SUCCESS);
+
+    auto reporter = chrono_types::make_shared<ContactReporter>();
+    test.sys->GetContactContainer()->ReportAllContacts(reporter);
+    ChVector3d acc = test.box->GetPosDt2();
+    std::cout << "SMC at startup: contacts = " << reporter->count << "  N = " << reporter->normal << "  a = " << acc << std::endl;
+
+    EXPECT_GT(reporter->count, 0);
+    EXPECT_NEAR(reporter->normal, mass * g, 0.02 * mass * g);
+    EXPECT_NEAR(acc.y(), reporter->normal / mass - g, 1e-6);
+}
+
+// Without a collision system, ComputeCollisions() finds no contacts, and assembly proceeds normally.
+TEST(AssemblyContact, no_collision_system) {
+    ChSystemNSC sys;
+    sys.SetGravitationalAcceleration(ChVector3d(0, -g, 0));
+    auto body = chrono_types::make_shared<ChBody>();
+    sys.AddBody(body);
+
+    EXPECT_EQ(sys.ComputeCollisions(), 0u);
+    EXPECT_EQ(sys.DoAssembly(AssemblyAnalysis::Level::ACCELERATION), AssemblyAnalysis::ExitFlag::SUCCESS);
+    EXPECT_LT((body->GetPosDt2() - ChVector3d(0, -g, 0)).Length(), 1e-6);
 }

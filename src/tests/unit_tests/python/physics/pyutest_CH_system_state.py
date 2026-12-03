@@ -68,7 +68,7 @@ def test_state_solve_acceleration():
     joint.Initialize(body, ground, chrono.ChFramed(chrono.ChVector3d(0, 0, 0), chrono.QuatFromAngleX(chrono.CH_PI_2)))
     sys.Add(joint)
     sys.Setup()
-    sys.DoAssembly(chrono.UpdateFlags_UPDATE_ALL)
+    sys.DoAssembly(chrono.FULL)
 
     x = chrono.ChState(sys.GetNumCoordsPosLevel(), sys)
     v = chrono.ChStateDelta(sys.GetNumCoordsVelLevel(), sys)

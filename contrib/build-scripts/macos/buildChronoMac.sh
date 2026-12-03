@@ -15,7 +15,6 @@
 #
 # The following libraries should *NOT* be installed by homebrew for compatibility reasons:
 #     - opencascade
-#     - spectra
 #
 # Tools:
 #     - gnuplot (optional)
@@ -64,7 +63,6 @@ VSG_INSTALL_DIR="$HOME/Packages/vsg"
 URDF_INSTALL_DIR="C:/Packages/urdf"
 
 CASCADE_INSTALL_DIR="/usr/local/include/opencascade"
-SPECTRA_INCLUDE_DIR="/usr/local/include"
 
 SWIG_EXE="swig"
 
@@ -107,7 +105,6 @@ cmake -G "${BUILDSYSTEM}" -B "${BUILD_DIR}" -S "${SOURCE_DIR}" \
       -DOpenCRG_INCLUDE_DIR:PATH=${CRG_INSTALL_DIR}/include \
       -DOpenCRG_LIBRARY:FILEPATH=${CRG_INSTALL_DIR}/lib/libOpenCRG.a \
       -DOpenCASCADE_DIR:PATH=${CASCADE_INSTALL_DIR}/lib/cmake/opencascade \
-      -DSpectra_INCLUDE_DIR:PATH=${SPECTRA_INCLUDE_DIR} \
       -Durdfdom_DIR:PATH=${URDF_INSTALL_DIR}/CMake \
       -Durdfdom_headers_DIR:PATH=${URDF_INSTALL_DIR}/CMake \
       -Dconsole_bridge_DIR:PATH=${URDF_INSTALL_DIR}/CMake \

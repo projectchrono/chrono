@@ -62,8 +62,6 @@ source_group("" FILES ${CE_VSG_BASE_FILES})
 set(CE_VSG_UTILS_FILES
     utils/ChDataUtilsVSG.cpp
     utils/ChDataUtilsVSG.h
-    utils/ChForceNetworkVSG.cpp
-    utils/ChForceNetworkVSG.h
     utils/ChInstancedShapesVSG.cpp
     utils/ChInstancedShapesVSG.h
     utils/ChShaderUtilsVSG.cpp
@@ -72,6 +70,14 @@ set(CE_VSG_UTILS_FILES
     utils/ChShapeBuilderVSG.h
 )
 source_group("utils" FILES ${CE_VSG_UTILS_FILES})
+
+set(CE_VSG_PLUGINS_FILES
+    plugins/ChForceNetworkVSG.cpp
+    plugins/ChForceNetworkVSG.h
+    plugins/ChModalVisualizationVSG.cpp
+    plugins/ChModalVisualizationVSG.h
+)
+source_group("plugins" FILES ${CE_VSG_PLUGINS_FILES})
 
 set(CE_VSG_IMPL_FILES
     impl/BaseGuiComponents.cpp
@@ -110,6 +116,7 @@ endif()
 add_library(Chrono_vsg
             ${CE_VSG_BASE_FILES}
             ${CE_VSG_UTILS_FILES}
+            ${CE_VSG_PLUGINS_FILES}
             ${CE_VSG_IMPL_FILES}
             ${CE_VSG_STB_FILES})
 add_library(Chrono::vsg ALIAS Chrono_vsg)

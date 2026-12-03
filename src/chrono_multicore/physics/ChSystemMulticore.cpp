@@ -450,7 +450,9 @@ void ChSystemMulticore::UpdateLinks() {
 
         link->InjectConstraints(*descriptor);
 
-        for (unsigned int j = 0; j < link->GetNumConstraintsBilateral(); j++)
+        // One type entry for each constraint injected above, unilateral ones included: Chrono::Multicore solves every
+        // link constraint as a bilateral one.
+        for (unsigned int j = 0; j < link->GetNumConstraints(); j++)
             data_manager->host_data.bilateral_type.push_back(BilateralType::BODY_BODY);
     }
 }

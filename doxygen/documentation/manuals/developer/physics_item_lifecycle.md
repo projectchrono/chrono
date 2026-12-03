@@ -14,7 +14,7 @@ Several unrelated functions in Chrono have "initialize" or "setup" in their name
 - **Reference configuration**: the stress-free configuration of an item, for example the undeformed shape of an FEA element. Elements record it from the current node positions when they are initialized.
 - **Initial conditions**: the values of an item's coordinates (positions, velocities) and internal states at the start of the simulation.
 - **Internal state**: data an item carries from step to step that is not part of the system state vectors, for example the plastic strains of a ChElementBeamIGA.
-- **Item**: a ChPhysicsItem. **Container**: an item that owns other items or sub-objects: ChAssembly (and ChModalAssembly), ChMesh (nodes and elements), ChFEModel, ChPeridynamics.
+- **Item**: a ChPhysicsItem. **Container**: an item that owns other items or sub-objects: ChAssembly (and ChCmsAssembly), ChMesh (nodes and elements), ChFEModel, ChPeridynamics.
 
 # Overview {#lifecycle_overview}
 
@@ -78,12 +78,12 @@ void ChSystem::InitializeItems() {
 }
 ~~~
 
-  `m_items_pending` avoids walking the item tree on every step. `ChAssembly::Add*()` (and `FlushBatch()` through them), `ChModalAssembly::AddInternal*()`, `ChMesh::AddNode()`, `ChMesh::AddElement()` and `ResetInitialization()` set it, the latter two through the protected helper `ChPhysicsItem::SetInitializationPending()`.
+  `m_items_pending` avoids walking the item tree on every step. `ChAssembly::Add*()` (and `FlushBatch()` through them) set it directly. `ChCmsAssembly::AddInternal*()`, `ChMesh::AddNode()`, `ChMesh::AddElement()` and `ResetInitialization()` set it through the protected helper `ChPhysicsItem::SetInitializationPending()`.
 
 - Code that needs initialized items calls a wrapper, never a raw hook:
   - `ChSystem::Setup()` calls `InitializeItems()` first (but not the one-time system work, which is in `Initialize()`).
   - `ChMesh::ComputeMassProperties()` runs phase 1 on the mesh (only nodes and elements not yet initialized run their hooks).
-  - `ChModalAssembly::GetSubassemblyMatrices()` and `DoModalReduction()` run both phases on the modal assembly (`ChModalAssembly::InitializeItems()`).
+  - `ChCmsAssembly::GetSubassemblyMatrices()` and `DoModalReduction()` run both phases on the modal assembly (`ChCmsAssembly::InitializeItems()`).
   - Checkpoint loading calls `ChSystem::Setup()`, which initializes items first (see [Checkpoints](@ref lifecycle_checkpoint)).
   - The beam extruders (`ChExtruderBeamEuler`, `ChExtruderBeamIGA`) call `SetupInitial(ChSystem*)` directly on elements they create or modify during a simulation. A new element is initialized again by its mesh at the next step; an existing element whose knots changed keeps the reference the extruder recorded.
 
@@ -97,7 +97,7 @@ void ChSystem::InitializeItems() {
 Containers forward through `InitializeChildren(phase)`:
 
 - **ChAssembly**: all its lists (bodies, shafts, links, meshes, other items). The order between items is not part of the contract.
-- **ChModalAssembly**: ChAssembly's lists, then its internal lists.
+- **ChCmsAssembly**: ChAssembly's lists, then its internal lists.
 - **ChMesh**: nodes, then elements. FEA nodes and elements are not physics items, so ChNodeFEAbase and ChElementBase each have their own initialization flag (private, accessed by ChMesh as a friend), and ChMesh calls their `SetupInitial(ChSystem*)` only if the flag is not set. A node or element added to an initialized mesh is therefore initialized alone, and the other elements keep their reference configuration. Fixed nodes are initialized like any other node.
 - **ChFEModel** (multiphysics) sets up its data maps and initializes its elements in its own `SetupInitial()`.
 - **ChPeridynamics** sets up its nodes and materials in its own `SetupInitial()`, which recomputes its data from scratch. `ChPeridynamics::SetupInitialBonds()` calls it again after collision detection has created the bonds.
@@ -212,7 +212,7 @@ Because phase 2 runs before the state is loaded, an item must not assume that th
 - ChPhysicsItem has virtual `SaveInternalState(ChCheckpointWriter&) const` and `LoadInternalState(ChCheckpointReader&)`, empty by default. Overrides call the parent first.
 - ChCheckpointWriter accepts numbers (integral values are stored exactly), ChVector3d, ChQuaterniond, `std::vector<double>`, Eigen matrices and vectors (with their dimensions), opaque byte sequences, and nested blocks. ChCheckpointReader reads them back in the same order; every read checks the type of the next entry and throws on a mismatch or on missing data, and the caller checks that a block was read completely. The ASCII format writes a block as one line of space-separated entries, with byte sequences as hexadecimal tokens.
 - Containers write their children's blocks with `ChCheckpointWriter::WriteIndexedBlocks()`: each non-empty child block is tagged with the child's index, and loading checks the index range and that each child consumes its whole block.
-- ChAssembly forwards the calls to all its items (ChModalAssembly also to its internal items). ChMesh writes its numbers of nodes, elements and fixed nodes (checked when loading), then the blocks of its nodes and elements; ChNodeFEAbase and ChElementBase have the same optional virtuals.
+- ChAssembly forwards the calls to all its items (ChCmsAssembly also to its internal items). ChMesh writes its numbers of nodes, elements and fixed nodes (checked when loading), then the blocks of its nodes and elements; ChNodeFEAbase and ChElementBase have the same optional virtuals.
 - ChTimestepper has the same pair of virtual functions for the integrator's own state; ChTimestepperImplicit saves its step size control state.
 - Items and nodes with internal state: ChBody and ChNodeFEAxyzrot (quaternion derivatives), ChLinkRSDA and ChLinkMotorRotation (rotation angle including full turns), ChLinkLockGear and ChLinkLockPulley (total rotations of both wheels, the gear phase, and the marker positions and other data set at updates of visual assets; for a gear, also the reaction force that determines its marker orientation).
 - Elements with internal state: ChElementBeamIGA (plasticity data at the integration points, through `ChBeamMaterialInternalData::SaveCheckpoint()`/`LoadCheckpoint()`), ChElementHexaANCF_3813_9 (plastic strains and hardening parameters), ChElementHexaANCF_3813 and ChElementShellANCF_3423 (enhanced assumed strain parameters, the starting guess of the next evaluation).
@@ -224,7 +224,7 @@ Because phase 2 runs before the state is loaded, an item must not assume that th
 - The default is false, on ChPhysicsItem, ChElementBase, ChNodeFEAbase and ChLoadBase. A class opts in by returning true once it saves all of its internal state; a class derived from one that returns true and adds state of its own must save it or return false.
 - Containers return true only if all their children do: ChAssembly (items), ChMesh (nodes and elements), ChLoadContainer (loads). `ChSystem::SupportsCheckpoint()` also checks the contact container.
 - Classes that return true: ChBody (and derived bodies), ChShaft, the shaft couples and shaft-body constraints, gearboxes, planetary gears and torque converters, all links (ChLinkBase and derived), ChFeeder, ChLoadHydrodynamics, the NSC and SMC contact containers, ChElementGeneric (all elements), the nodes ChNodeFEAxyz (and derived), ChNodeFEAxyzrot, ChNodeFEAcurv and ChNodeFEAfieldXYZ, and the loads ChLoad, the body, node and shaft loads, ChLoadBodyMesh and ChLoadContactSurfaceMesh.
-- Conditional: a ChBody returns false if it can be put to sleep (it is not fixed, and sleeping is allowed both for the body and for the system), since sleeping bodies are excluded from the state vectors and the sleeping state is not saved. A ChLinkLock returns false while one of its limits is active, since the multipliers of the limit constraints are not part of the state vectors. A reduced ChModalAssembly returns false (its floating frame and modal data are not saved).
+- Conditional: a ChBody returns false if it can be put to sleep (it is not fixed, and sleeping is allowed both for the body and for the system), since sleeping bodies are excluded from the state vectors and the sleeping state is not saved. A ChLinkLock returns false while one of its limits is active, since the multipliers of the limit constraints are not part of the state vectors. A reduced ChCmsAssembly returns false (its floating frame and modal data are not saved).
 - Classes that return false because of internal state that is not saved: ChShaftsFreewheel (ratchet state), ChLinkLockLinActuator, ChLinkLockClearance and ChLinkMateRackPinion (marker or contact frames that depend on previous updates), the plastic bushing loads (plastic deformation), ChNodeFEAxyzP (accelerations not gathered), ChExternalFmu (state of the FMU itself), ChHydraulicActuator2 and ChHydraulicActuator3, ChConveyor, ChParticleCloud, ChPeridynamics, the multiphysics fields and models (`fea/multiphysics`), the Chrono::Multicore particle and contact containers, and the Chrono::Vehicle SCM terrain.
 - Base classes meant for user derivation keep the default false, so that a derived class decides for itself: ChExternalDynamicsODE, ChExternalDynamicsDAE, ChLoadCustom, ChLoadCustomMultiple and ChTrackCustomContact.
 

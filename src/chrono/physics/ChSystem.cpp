@@ -56,7 +56,8 @@ ChSystem::ChSystem(const std::string& name)
       ch_time(0),
       m_RTF(0),
       step(0.04),
-      assembly_acc_tol(1e-2),
+      assembly_acc_tol(1e-4),
+      assembly_acc_error(0),
       use_sleeping(false),
       max_penetration_recovery_speed(0.6),
       stepcount(0),
@@ -101,6 +102,7 @@ ChSystem::ChSystem(const ChSystem& other) : m_RTF(0), collision_system(nullptr),
     ch_time = other.ch_time;
     step = other.step;
     assembly_acc_tol = other.assembly_acc_tol;
+    assembly_acc_error = other.assembly_acc_error;
     stepcount = other.stepcount;
     solvecount = other.solvecount;
     setupcount = other.setupcount;
@@ -1273,6 +1275,18 @@ void ChSystem::LoadConstraint_Ct(ChVectorDynamic<>& Qc, const double c, const do
     contact_container->IntLoadConstraint_Ct(displ_L + contact_container->GetOffset_L(), Qc, c, c_vel);
 }
 
+// Increment a vector Qc with the product of the constraint Jacobian and a vector w:
+//    Qc += c*Cq*w
+void ChSystem::LoadConstraint_Cqv(ChVectorDynamic<>& Qc, const ChVectorDynamic<>& w, const double c) {
+    // The descriptor numbers the active variables and constraints in the order of the state and constraint vectors
+    LoadConstraintJacobians();
+    descriptor->FromVectorToVariables(w);
+    for (const auto& constr : descriptor->GetConstraints()) {
+        if (constr->IsActive())
+            Qc(constr->GetOffset()) += c * constr->ComputeJacobianTimesState();
+    }
+}
+
 // -----------------------------------------------------------------------------
 //   COLLISION OPERATIONS
 // -----------------------------------------------------------------------------
@@ -1283,6 +1297,13 @@ unsigned int ChSystem::GetNumContacts() const {
 
 unsigned int ChSystem::ComputeCollisions() {
     CH_PROFILE("ComputeCollisions");
+
+    // Initialize the system first, as the analysis functions do: collision detection needs initialized items, and the
+    // collision models are bound to the collision system at the first initialization.
+    Initialize();
+
+    if (!collision_system)
+        return 0;
 
     timer_collision.start();
 
@@ -1711,8 +1732,120 @@ bool ChSystem::DoFrameDynamics(double frame_time, double step_size) {
 // System assembly
 // -----------------------------------------------------------------------------
 
+double ChSystem::ComputeAssemblyAccelerationError(bool direct, double dt) {
+    const auto& constraints = descriptor->GetConstraints();
+    const auto& variables = descriptor->GetVariables();
+    unsigned int n_q = descriptor->CountActiveVariables();
+    unsigned int n_c = descriptor->CountActiveConstraints();
+    if (n_c == 0)
+        return 0;
+
+    // Residuals c of the acceleration-level constraint equations Cq a + b = 0, and their violations r (r = c for a
+    // bilateral constraint). If the accelerations come from the linearized step of the assembly analysis (direct =
+    // false), the descriptor holds that step, whose residuals divided by dt are c. The accelerations, applied forces, and
+    // reactions of the acceleration level then replace the data of that step in the descriptor, through the system state
+    // vectors, and the bias follows from b = c - Cq a. In both cases, the descriptor ends up holding the
+    // acceleration-level problem and its solution.
+    ChVectorDynamic<> c(n_c);
+    ChVectorDynamic<> r(n_c);
+    for (const auto& constr : constraints) {
+        if (constr->IsActive()) {
+            c(constr->GetOffset()) = constr->ComputeResidual();
+            r(constr->GetOffset()) = constr->Violation(c(constr->GetOffset()));
+        }
+    }
+    if (!direct) {
+        c /= dt;
+        r /= dt;
+        ChStateDelta A;
+        ChVectorDynamic<> F;
+        ChVectorDynamic<> L;
+        ChVectorDynamic<> Qc;
+        A.setZero(GetNumCoordsVelLevel(), this);
+        F.setZero(GetNumCoordsVelLevel());
+        L.setZero(GetNumConstraints());
+        Qc.setZero(GetNumConstraints());
+        StateGatherAcceleration(A);
+        StateGatherReactions(L);
+        LoadResidual_F(F, 1.0);
+        IntToDescriptor(0, A, F, 0, L, Qc);
+    }
+    ChVectorDynamic<> Cqa(n_c);
+    ChVectorDynamic<> b(n_c);
+    ChVectorDynamic<> l_abs(n_c);
+    for (const auto& constr : constraints) {
+        if (!constr->IsActive())
+            continue;
+        unsigned int i = constr->GetOffset();
+        Cqa(i) = constr->ComputeJacobianTimesState();
+        if (!direct)
+            constr->SetRightHandSide(c(i) - Cqa(i));
+        b(i) = constr->GetRightHandSide();
+        l_abs(i) = std::abs(constr->GetLagrangeMultiplier());
+    }
+
+    // Gross generalized forces on the variables: the magnitudes of the applied forces plus those of each reaction.
+    ChSparseMatrix Cq;
+    Cq.resize(n_c, n_q);
+    Cq.setZeroValues();
+    descriptor->PasteConstraintsJacobianMatrixInto(Cq);
+    Cq.makeCompressed();
+    ChSparseMatrix Cq_abs = Cq.cwiseAbs();
+    ChVectorDynamic<> f;
+    descriptor->BuildFbVector(f);
+    ChVectorDynamic<> F_gross = f.cwiseAbs() + Cq_abs.transpose() * l_abs;
+
+    // Diagonal D of the mass matrix (variables and KRM blocks, as loaded for the last solve) and, for each variable v,
+    // the squared norm of its gross forces F_v in the metric of D^-1.
+    ChVectorDynamic<> D;
+    descriptor->BuildDiagonalVectorUpper(D);
+    std::vector<size_t> var_index(n_q);
+    std::vector<double> F_norm2;
+    for (const auto& var : variables) {
+        if (!var->IsActive())
+            continue;
+        double sum = 0;
+        for (unsigned int k = var->GetOffset(); k < var->GetOffset() + var->GetDOF(); k++) {
+            var_index[k] = F_norm2.size();
+            if (D(k) > 0)
+                sum += F_gross(k) * F_gross(k) / D(k);
+        }
+        F_norm2.push_back(sum);
+    }
+
+    // Scale of the terms of each equation: |Cq_i a|, |b_i| and, for each variable v of the row, the bound |Cq_iv| |F_v|
+    // (same metric) on the acceleration along the row that the gross forces on v can produce. This bound does not
+    // vanish for a row that carries no load, whose terms (and residual) are otherwise at roundoff level.
+    double error = 0;
+    for (unsigned int i = 0; i < n_c; i++) {
+        double sigma = 0;
+        double g = 0;
+        size_t v = F_norm2.size();
+        for (ChSparseMatrix::InnerIterator it(Cq, i); it; ++it) {
+            auto k = it.col();
+            if (var_index[k] != v) {
+                if (v < F_norm2.size())
+                    sigma += std::sqrt(g * F_norm2[v]);
+                v = var_index[k];
+                g = 0;
+            }
+            if (D(k) > 0)
+                g += it.value() * it.value() / D(k);
+        }
+        if (v < F_norm2.size())
+            sigma += std::sqrt(g * F_norm2[v]);
+        double scale = std::abs(Cqa(i)) + std::abs(b(i)) + sigma;
+        if (scale > 0)
+            error = std::max(error, std::abs(r(i)) / scale);
+    }
+
+    return error;
+}
+
 AssemblyAnalysis::ExitFlag ChSystem::DoAssembly(int action, int max_num_iterationsNR, double abstol_residualNR, double reltol_updateNR, double abstol_updateNR) {
     Initialize();
+
+    assembly_acc_error = 0;
 
     // NSC contacts (present only after a dynamics step or an explicit call to ComputeCollisions) are not supported:
     // the contact rows corrupt the position, velocity, and acceleration levels alike (see issue #850). Leave the
@@ -1731,6 +1864,27 @@ AssemblyAnalysis::ExitFlag ChSystem::DoAssembly(int action, int max_num_iteratio
     // Prepare lists of variables and constraints
     DescriptorPrepareInject();
 
+    // Whether a unilateral constraint acts is decided at velocity level. Without the velocity level, the acceleration
+    // level would treat an open unilateral constraint as closed (see ChAssemblyAnalysis): leave the system state
+    // untouched and report it.
+    bool has_unilateral = false;
+    for (const auto& constr : descriptor->GetConstraints()) {
+        if (constr->IsActive() && constr->GetMode() != ChConstraint::Mode::LOCK) {
+            has_unilateral = true;
+            break;
+        }
+    }
+    bool with_velocity = action & AssemblyAnalysis::Level::VELOCITY;
+    bool with_acceleration = action & AssemblyAnalysis::Level::ACCELERATION;
+    if (with_acceleration && !with_velocity && has_unilateral)
+        return AssemblyAnalysis::ExitFlag::UNSUPPORTED_UNILATERAL;
+
+    // Without unilateral constraints, the accelerations and reactions come directly from the acceleration-level
+    // equations at the state left by the other levels, so that the residual of an iterative solver is not amplified.
+    // With unilateral constraints, they come from the linearized step that follows the velocity level in the analysis,
+    // which decides the active set at velocity level (see ChAssemblyAnalysis).
+    bool direct_acceleration = with_acceleration && !has_unilateral;
+
     ChAssemblyAnalysis assembling(*this);
     assembling.SetMaxAssemblyIters(max_num_iterationsNR);
 
@@ -1743,18 +1897,20 @@ AssemblyAnalysis::ExitFlag ChSystem::DoAssembly(int action, int max_num_iteratio
     assembling.SetAbsToleranceResidual(abstol_residualNR);
     assembling.SetRelToleranceUpdate(reltol_updateNR);
     assembling.SetAbsToleranceUpdate(abstol_updateNR);
-    AssemblyAnalysis::ExitFlag exit_flag = assembling.AssemblyAnalysis(action, step);
+    AssemblyAnalysis::ExitFlag exit_flag;
+    if (direct_acceleration && with_velocity) {
+        // The acceleration level alone, after the other levels.
+        exit_flag = assembling.AssemblyAnalysis(action & ~AssemblyAnalysis::Level::ACCELERATION, step);
+        if (assembling.AssemblyAnalysis(AssemblyAnalysis::Level::ACCELERATION, step) == AssemblyAnalysis::ExitFlag::NOT_CONVERGED)
+            exit_flag = AssemblyAnalysis::ExitFlag::NOT_CONVERGED;
+    } else {
+        exit_flag = assembling.AssemblyAnalysis(action, step);
+    }
 
-    // Check the accuracy of the acceleration-level solve. The accelerations are a velocity increment over the
-    // internal step, so a constraint residual left by the solver results in an acceleration error of about
-    // residual/step. The descriptor still holds the unknowns of that (last) solve.
-    if ((action & AssemblyAnalysis::Level::ACCELERATION) && exit_flag != AssemblyAnalysis::ExitFlag::NOT_CONVERGED) {
-        double max_violation = 0;
-        for (const auto& constr : descriptor->GetConstraints()) {
-            if (constr->IsActive())
-                max_violation = std::max(max_violation, std::abs(constr->Violation(constr->ComputeResidual())));
-        }
-        if (max_violation / step > assembly_acc_tol)
+    // Check the accuracy of the acceleration-level solve (see SetAssemblyAccelerationTolerance()).
+    if (with_acceleration && exit_flag != AssemblyAnalysis::ExitFlag::NOT_CONVERGED) {
+        assembly_acc_error = ComputeAssemblyAccelerationError(direct_acceleration, step);
+        if (assembly_acc_error > assembly_acc_tol)
             exit_flag = AssemblyAnalysis::ExitFlag::ACCELERATION_INACCURATE;
     }
 

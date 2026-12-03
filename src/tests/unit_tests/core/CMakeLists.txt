@@ -19,6 +19,11 @@ SET(TESTS
     utest_CH_openmp
 )
 
+# The eigensolver test builds its models with FEA beams
+if(CH_ENABLE_MODULE_FEA)
+    list(APPEND TESTS utest_CH_eigensolver)
+endif()
+
 SET(LIBS Chrono_core)
 
 MESSAGE(STATUS "Add unit test programs for CORE module")
