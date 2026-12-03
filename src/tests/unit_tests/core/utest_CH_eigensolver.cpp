@@ -38,6 +38,7 @@
 #include <iomanip>
 #include <list>
 #include <set>
+#include <stdexcept>
 
 #include "gtest/gtest.h"
 
@@ -945,4 +946,25 @@ TEST(ChModalAnalysisDamped, free_beam_returns_requested_modes) {
         EXPECT_NEAR(damping_ratios(i), 0, 1e-6);
     }
     EXPECT_EQ(NumIndependentModes(eigvects), 10);
+}
+
+template <typename EigsolverType>
+void CheckFreeBeamNearZeroThrows() {
+    // At the default base frequency of the undamped analysis, almost zero, the shifted stiffness matrix of a free
+    // structure is singular: the factorization fails, and the analysis must throw.
+    ChSystemNSC sys;
+    auto assembly = BuildFreeBeam(sys, 0.02, 0.02);
+    ChModalAnalysisUndamped<EigsolverType> modal_solver(10);
+    ChMatrixDynamic<typename EigsolverType::ScalarType> eigvects;
+    ChVectorDynamic<typename EigsolverType::ScalarType> eigvals;
+    ChVectorDynamic<double> freq;
+    EXPECT_THROW(modal_solver.Solve(*assembly, eigvects, eigvals, freq), std::invalid_argument);
+}
+
+TEST(ChModalAnalysisUndamped, free_beam_near_zero_throws_ChGeneralizedEigenSolverLanczos) {
+    CheckFreeBeamNearZeroThrows<ChGeneralizedEigenSolverLanczos>();
+}
+
+TEST(ChModalAnalysisUndamped, free_beam_near_zero_throws_ChGeneralizedEigenSolverKrylovSchur) {
+    CheckFreeBeamNearZeroThrows<ChGeneralizedEigenSolverKrylovSchur>();
 }

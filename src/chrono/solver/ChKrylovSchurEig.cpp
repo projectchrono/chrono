@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numeric>
+#include <stdexcept>
 #include <vector>
 
 #include <Eigen/Core>
@@ -36,7 +37,8 @@ ChKrylovSchurEig::ShiftInvertOperator::ShiftInvertOperator(const ChSparseMatrix&
                                                            std::shared_ptr<ChDirectSolverLScomplex> linear_solver)
     : m_B(Bs.cast<std::complex<double>>()), m_linear_solver(linear_solver) {
     m_linear_solver->A() = As.cast<std::complex<double>>() - sigma * Bs.cast<std::complex<double>>();
-    m_linear_solver->Setup();  // factorize
+    if (!m_linear_solver->Setup())  // factorize
+        throw std::invalid_argument("ChKrylovSchurEig: factorization failed with the given shift");
 }
 
 void ChKrylovSchurEig::ShiftInvertOperator::Apply(const ChVectorDynamic<std::complex<double>>& x, ChVectorDynamic<std::complex<double>>& y) {

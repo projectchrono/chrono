@@ -56,6 +56,7 @@ class ChApi ChKrylovSchurEig {
     class ChApi ShiftInvertOperator : public Operator {
       public:
         /// Construct the operator and factorize As - sigma*Bs with the given direct solver.
+        /// Throws std::invalid_argument if the factorization fails, as when sigma is an eigenvalue or almost one.
         ShiftInvertOperator(const ChSparseMatrix& As,                               ///< matrix As
                             const ChSparseMatrix& Bs,                               ///< matrix Bs
                             std::complex<double> sigma,                             ///< shift
