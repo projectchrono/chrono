@@ -49,6 +49,10 @@ class settings_container;
 /// @{
 
 /// Base class for Chrono::Multicore systems.
+/// Chrono::Multicore solves every constraint of a link as a bilateral (equality) constraint, so unilateral link
+/// constraints are not supported: a ChLinkDistance in one of its unilateral modes is held at its distance, as in its
+/// bilateral mode, and the limits of a ChLinkLock joint, once enabled, are enforced as equalities instead of bounds.
+/// Contacts, which Chrono::Multicore handles separately, are not affected.
 class CH_MULTICORE_API ChSystemMulticore : public ChSystem {
   public:
     ChSystemMulticore(const std::string& name = "");
