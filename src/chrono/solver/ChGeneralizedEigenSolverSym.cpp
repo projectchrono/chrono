@@ -130,7 +130,6 @@ int ChGeneralizedEigenSolverLanczos::Solve(const ChSparseMatrix& A,
             std::cout << " nconv  = " << nconv << std::endl;
             std::cout << " niter  = " << eigen_solver.num_iterations() << std::endl;
             std::cout << " nops   = " << eigen_solver.num_operations() << std::endl;
-            return false;
         } else {
             std::cout << "Lanczos eigenvalue solver successful." << std::endl;
             std::cout << " nconv   = " << nconv << std::endl;

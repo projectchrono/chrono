@@ -682,6 +682,57 @@ TEST(ChGeneralizedEigenSolverKrylovSchur, UnsymKRMCq_multifreq) {
     ASSERT_NEAR(max_residual_CHRONO, 0, tolerance) << "Residuals exceeding threshold" << std::endl;
 }
 
+// ---- Unconverged solves ----
+
+TEST(ChGeneralizedEigenSolverKrylovSchur, unconverged_solve_returns_converged_pairs) {
+    // Stopped after one restart, a Krylov-Schur solve for the 14 eigenvalues of the UnsymKRMCq_multifreq problem closest
+    // to 0.9 has converged only some of them. It must return those only, as many as it reports, so that SolveEigenProblem
+    // keeps accurate modes only. Over many start vectors, the largest residual of a solve stays below 2e-7 with converged
+    // eigenpairs only, and exceeds 1e-4 when unconverged ones are mixed in.
+    std::string refname = "UnsymKRMCq_multifreq";
+
+    ChSparseMatrix M;
+    ChSparseMatrix K;
+    ChSparseMatrix R;
+    ChSparseMatrix Cq;
+
+    std::ifstream stream_M(utils::GetValidationDataFile(ref_dir + refname + "/" + refname + "_M.txt"));
+    std::ifstream stream_R(utils::GetValidationDataFile(ref_dir + refname + "/" + refname + "_R.txt"));
+    std::ifstream stream_K(utils::GetValidationDataFile(ref_dir + refname + "/" + refname + "_K.txt"));
+    std::ifstream stream_Cq(utils::GetValidationDataFile(ref_dir + refname + "/" + refname + "_Cq.txt"));
+
+    fast_matrix_market::read_matrix_market_eigen(stream_M, M);
+    fast_matrix_market::read_matrix_market_eigen(stream_K, K);
+    fast_matrix_market::read_matrix_market_eigen(stream_R, R);
+    fast_matrix_market::read_matrix_market_eigen(stream_Cq, Cq);
+
+    ChSparseMatrix A, B;
+    ChGeneralizedEigenSolverBase<std::complex<double>>::BuildDampedSystem(M, R, K, Cq, A, B, true);
+
+    const double residual_tolerance = 1e-5;
+
+    ChGeneralizedEigenSolverKrylovSchur eigen_solver;
+    eigen_solver.SetMaxIterations(1);
+
+    ChMatrixDynamic<std::complex<double>> eigvects;
+    ChVectorDynamic<std::complex<double>> eigvals;
+    int num_converged = eigen_solver.Solve(A, B, eigvects, eigvals, 14, std::complex<double>(0.9, 0));
+    ASSERT_LT(num_converged, 14) << "The solve converged in one restart, so it does not test an unconverged solve.";
+    ASSERT_EQ(eigvals.size(), num_converged);
+    ASSERT_EQ(eigvects.cols(), num_converged);
+    EXPECT_LT(eigen_solver.GetMaxResidual(A, B, eigvects, eigvals), residual_tolerance);
+
+    std::list<std::pair<int, std::complex<double>>> eig_requests = {{3, std::complex<double>(0.1, 0)}, {7, std::complex<double>(0.9, 0)}};
+    SolveEigenProblem(eigen_solver, A, B, eigvects, eigvals, eig_requests);
+    EXPECT_LT(eigen_solver.GetMaxResidual(A, B, eigvects, eigvals), residual_tolerance);
+
+    // without any restart, nothing has converged and nothing is returned
+    eigen_solver.SetMaxIterations(0);
+    EXPECT_EQ(eigen_solver.Solve(A, B, eigvects, eigvals, 14, std::complex<double>(0.9, 0)), 0);
+    EXPECT_EQ(eigvals.size(), 0);
+    EXPECT_EQ(eigvects.cols(), 0);
+}
+
 template <typename EigsolverType>
 void ExecuteModalAnalysisUndamped() {
     ChSystemNSC sys;

@@ -35,11 +35,10 @@ class ChApi ChGeneralizedEigenSolverSym : public ChGeneralizedEigenSolverBase<do
     ChGeneralizedEigenSolverSym() {}
     virtual ~ChGeneralizedEigenSolverSym() {};
 
-    /// Solve the generalized eigenvalue problem A*eigvects = B*eigvects*diag(eigvals)
-    /// A and B are expected to be symmetric and real
-    /// 'eigvects' will be resized to [A.rows() x num_modes]
-    /// 'eigvals' will be resized to [num_modes]
-    /// the number of converged eigenvalues is returned.
+    /// Solve the generalized eigenvalue problem A*eigvects = B*eigvects*diag(eigvals).
+    /// A and B are real and symmetric. Only the converged eigenpairs are returned: 'eigvects' is resized to
+    /// [A.rows() x nconv] and 'eigvals' to [nconv], where nconv <= num_modes is the number of converged eigenvalues.
+    /// Returns nconv.
     virtual int Solve(const ChSparseMatrix& A,
                       const ChSparseMatrix& B,
                       ChMatrixDynamic<ScalarType>& eigvects,
@@ -64,11 +63,10 @@ class ChApi ChGeneralizedEigenSolverLanczos : public ChGeneralizedEigenSolverSym
     ChGeneralizedEigenSolverLanczos() {}
     virtual ~ChGeneralizedEigenSolverLanczos() {};
 
-    /// Solve the generalized eigenvalue problem A*eigvects = B*eigvects*diag(eigvals)
-    /// A and B are expected to be symmetric and real
-    /// 'eigvects' will be resized to [A.rows() x num_modes]
-    /// 'eigvals' will be resized to [num_modes]
-    /// the number of converged eigenvalues is returned.
+    /// Solve the generalized eigenvalue problem A*eigvects = B*eigvects*diag(eigvals).
+    /// A and B are real and symmetric. Only the converged eigenpairs are returned: 'eigvects' is resized to
+    /// [A.rows() x nconv] and 'eigvals' to [nconv], where nconv <= num_modes is the number of converged eigenvalues.
+    /// Returns nconv.
     virtual int Solve(const ChSparseMatrix& A,
                       const ChSparseMatrix& B,
                       ChMatrixDynamic<ScalarType>& eigvects,

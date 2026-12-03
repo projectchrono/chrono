@@ -240,10 +240,17 @@ bool ChKrylovSchurEig::Solve(Operator& op,
     ChMatrixDynamic<std::complex<double>> H;  // Hessenberg matrix
     bool converged = RunKrylovSchur(Q, H, m_num_converged, m_num_iterations, op, v0, (int)v0.size(), num_eigs, subspace_size, m_max_iterations, m_tolerance);
 
-    // eigenpairs of A from those of the leading block of H
-    Eigen::ComplexEigenSolver<ChMatrixDynamic<std::complex<double>>> es(H.topLeftCorner(num_eigs, num_eigs), true);
+    // Converged eigenpairs of A, from those of the leading block of H. The block is upper triangular with the converged
+    // eigenvalues first on its diagonal, so the eigenpairs of its leading nconv x nconv block are the converged ones.
+    int nconv = m_num_converged;
+    if (nconv == 0) {
+        eigvals.resize(0);
+        eigvects.resize(v0.size(), 0);
+        return converged;
+    }
+    Eigen::ComplexEigenSolver<ChMatrixDynamic<std::complex<double>>> es(H.topLeftCorner(nconv, nconv), true);
     eigvals = es.eigenvalues();
-    eigvects = Q.leftCols(num_eigs) * es.eigenvectors();
+    eigvects = Q.leftCols(nconv) * es.eigenvectors();
 
     return converged;
 }
