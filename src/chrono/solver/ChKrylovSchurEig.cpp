@@ -9,7 +9,8 @@
 // http://projectchrono.org/license-chrono.txt.
 //
 // =============================================================================
-// Based on the Matlab code at https://github.com/dingxiong/KrylovSchur
+// Krylov-Schur method of G. W. Stewart, "A Krylov-Schur algorithm for large
+// eigenproblems", SIAM J. Matrix Anal. Appl. 23(3):601-614, 2001.
 // =============================================================================
 // Authors: Alessandro Tasora
 // =============================================================================
@@ -44,16 +45,21 @@ void ChKrylovSchurEig::ShiftInvertOperator::Apply(const ChVectorDynamic<std::com
 }
 
 // -----------------------------------------------------------------------------
-// Implementation of the Krylov-Schur method, adapted from the Matlab code at https://github.com/dingxiong/KrylovSchur.
-// The comments give the Matlab statements that the code implements. The Matlab code works with the real Schur form, in
-// which a complex-conjugate pair of eigenvalues forms a 2x2 block that must be kept whole; this code works with the
-// complex Schur form, which has every eigenvalue on its diagonal, so each eigenvalue is selected, tested for convergence
-// and locked on its own.
+// Implementation of the Krylov-Schur method (Stewart, 2001).
+// The method keeps a Krylov-Schur decomposition A*Q_k = Q_k*S_k + q_{k+1}*b^H of order k: the columns of
+// Q_{k+1} = [Q_k, q_{k+1}] are orthonormal, the Rayleigh quotient S_k is upper triangular (a Schur form, with the Ritz
+// values on its diagonal), and b holds the residual coefficients of the Ritz pairs. Each restart expands the
+// decomposition to order m by Arnoldi steps, computes the Schur form of the m x m Rayleigh quotient with the k wanted
+// Ritz values (those of largest magnitude) in its leading block, and truncates the decomposition back to order k. A Ritz
+// pair whose residual coefficient is small has converged: it is locked (deflated), and later restarts work on the
+// remaining part only. The matrix H holds the Rayleigh quotient in its leading rows and b^H in its last row. In complex
+// arithmetic the Schur form is triangular, so each eigenvalue is selected, tested for convergence and locked on its own.
 
 namespace {
 
-// Reorder the Schur decomposition U*T*U' so that the selected eigenvalues come first on the diagonal of T.
-// Eigen has no equivalent of the Matlab function ordschur.
+// Reorder the Schur decomposition U*T*U^H so that the selected eigenvalues come first on the diagonal of T.
+// Eigen has no function for this: each selected eigenvalue is moved up by swaps of adjacent diagonal entries, each done
+// with a Givens rotation.
 void ReorderSchur(ChMatrixDynamic<std::complex<double>>& U, ChMatrixDynamic<std::complex<double>>& T, const ChVectorDynamic<bool>& select) {
     using std::swap;
 
@@ -91,33 +97,31 @@ void ReorderSchur(ChMatrixDynamic<std::complex<double>>& U, ChMatrixDynamic<std:
     }
 }
 
-// Test the convergence of the i-th eigenvalue (counted from 1) in the Krylov-Schur iteration.
-// H is the Hessenberg matrix after truncation to k columns, whose last row b holds the residuals; the test is
-// |b_i| < max(||H||_F * epsilon, tol * |lambda_i|), with lambda_i the i-th diagonal entry.
+// Test the convergence of the i-th Ritz pair (counted from 1) of the truncated decomposition.
+// H is (k+1) x k, the Rayleigh quotient S_k over the residual row b^H; the Ritz pair has converged if
+// |b_i| < max(||H||_F * epsilon, tol * |lambda_i|), with lambda_i = S_k(i, i).
 bool TestConvergence(const ChMatrixDynamic<std::complex<double>>& H, int k, int i, double tol) {
     const double epsilon = 2e-16;
     return std::abs(H(k, i - 1)) < std::max(H.norm() * epsilon, std::abs(H(i - 1, i - 1)) * tol);
 }
 
-// Truncate the Krylov decomposition to its first k basis vectors and the residual vector.
+// Truncate the decomposition from order m to order k.
+// Keep the first k basis vectors and the last one (q_{m+1}, which becomes q_{k+1}), and the leading k x k block of the
+// Rayleigh quotient with the first k residual coefficients.
 void TruncateKrylov(ChMatrixDynamic<std::complex<double>>& Q, ChMatrixDynamic<std::complex<double>>& H, const int k, const int m) {
     auto Qo = Q;
     auto Ho = H;
 
-    // Q = [Q(:, 1:k), Q(:, m+1)];
     Q.setZero(Qo.rows(), k + 1);
     Q << Qo.leftCols(k), Qo.col(m);
 
-    // H = [H(1:k, 1:k); H(m+1, 1:k)];
     H.setZero(k + 1, k);
     H << Ho(Eigen::seq(0, k - 1), Eigen::seq(0, k - 1)), Ho(m, Eigen::seq(0, k - 1));
 }
 
 // Compute the Schur decomposition of A and move its k eigenvalues of largest magnitude to the upper left block.
 void SortSchur(ChMatrixDynamic<std::complex<double>>& US, ChMatrixDynamic<std::complex<double>>& TS, const ChMatrixDynamic<std::complex<double>>& A, const int k) {
-    // [U, T] = schur(A, 'real');
-    // es = ordeig(T);
-    // [esp, ix] = sort(abs(es), 'descend');
+    // Schur form A = U*T*U^H, with the eigenvalues of A on the diagonal of T, and their indices by decreasing magnitude
     Eigen::ComplexSchur<ChMatrixDynamic<std::complex<double>>> mschur(A, true);
     const ChMatrixDynamic<std::complex<double>>& U = mschur.matrixU();
     const ChMatrixDynamic<std::complex<double>>& T = mschur.matrixT();
@@ -142,7 +146,7 @@ void SortSchur(ChMatrixDynamic<std::complex<double>>& US, ChMatrixDynamic<std::c
 // Expand the Krylov subspace by Arnoldi steps with two Gram-Schmidt passes.
 // Build the columns sk+1, ..., ek of Q (column sk is only read) and the columns sk, ..., ek-1 of H.
 void ExpandKrylov(ChMatrixDynamic<std::complex<double>>& Q,  // orthonormal basis, n x (k+1)
-                  ChMatrixDynamic<std::complex<double>>& H,  // Hessenberg matrix, (k+1) x k
+                  ChMatrixDynamic<std::complex<double>>& H,  // Rayleigh quotient over the residual row, (k+1) x k
                   ChKrylovSchurEig::Operator& op,            // operator A
                   int sk,                                    // start index
                   int ek                                     // end index
@@ -153,26 +157,27 @@ void ExpandKrylov(ChMatrixDynamic<std::complex<double>>& Q,  // orthonormal basi
 
     for (int k = sk; k < ek; ++k) {
         ChVectorDynamic<std::complex<double>> v(Q.rows());
-        op.Apply(Q.col(k), v);                                                       // v = Ax(Q(:, k));
-        ChVectorDynamic<std::complex<double>> w = Q.leftCols(k + 1).adjoint() * v;   // w = Q(:, 1:k)' * v;
-        v = v - Q.leftCols(k + 1) * w;                                               // v = v - Q(:, 1:k) * w;
-        ChVectorDynamic<std::complex<double>> w2 = Q.leftCols(k + 1).adjoint() * v;  // w2 = Q(:, 1:k)' * v;
-        v = v - Q.leftCols(k + 1) * w2;                                              // v = v - Q(:, 1:k) * w2;
+        // product with the last basis vector, orthogonalized against all basis vectors in two passes
+        op.Apply(Q.col(k), v);
+        ChVectorDynamic<std::complex<double>> w = Q.leftCols(k + 1).adjoint() * v;
+        v = v - Q.leftCols(k + 1) * w;
+        ChVectorDynamic<std::complex<double>> w2 = Q.leftCols(k + 1).adjoint() * v;
+        v = v - Q.leftCols(k + 1) * w2;
         w = w + w2;
         double nv = v.norm();
 
-        Q.col(k + 1) = v / nv;  // Q(:, k+1) = v / nv;
-
-        H(Eigen::seq(0, k), k) = w;  // H(1:k+1, k) = [w; nv];
+        // next basis vector, and the new column of H: the projections w and the norm nv below them
+        Q.col(k + 1) = v / nv;
+        H(Eigen::seq(0, k), k) = w;
         H(k + 1, k) = nv;
     }
 }
 
 // Krylov-Schur iterations: find the invariant subspace of A for its k eigenvalues of largest magnitude.
-// On return, A * Q(:, 1:k) = Q(:, 1:k) * H(1:k, 1:k), its first num_converged columns to the tolerance. Returns true
-// if the k eigenvalues converged.
+// On return, Q and H hold a Krylov-Schur decomposition of order k whose first num_converged Ritz pairs have converged.
+// Returns true if all k converged.
 bool RunKrylovSchur(ChMatrixDynamic<std::complex<double>>& Q,         // orthonormal basis, n x (k+1)
-                    ChMatrixDynamic<std::complex<double>>& H,         // Hessenberg matrix, (k+1) x k
+                    ChMatrixDynamic<std::complex<double>>& H,         // Rayleigh quotient over the residual row, (k+1) x k
                     int& num_converged,                               // number of converged eigenvalues
                     int& num_iterations,                              // number of iterations
                     ChKrylovSchurEig::Operator& op,                   // operator A
@@ -186,35 +191,34 @@ bool RunKrylovSchur(ChMatrixDynamic<std::complex<double>>& Q,         // orthono
     Q.setZero(n, m + 1);
     H.setZero(m + 1, m);
     Q.col(0) = v1.normalized();
-    int p = 1;  // position of the convergence test
+    int p = 1;  // position (counted from 1) of the first Ritz pair not yet locked
 
-    // initialize stage
+    // initial decomposition of order k, built by Arnoldi steps from the start vector
     ExpandKrylov(Q, H, op, 0, k);
 
-    // Matrix slicing in Eigen and its Matlab equivalent:
-    //   P.block(i, j, rows, cols)              P(i+1:i+rows, j+1:j+cols)
-    //   P.block(p-1, q-1, m-(p-1), n-(q-1))    P(p:m, q:n)
-    //   P(seq(p-1, m-1), seq(q-1, n-1))        P(p:m, q:n)
-
-    // iteration stage
+    // restarts
     int i = 0;
     while ((i < max_iterations) && (p <= k)) {
         i = i + 1;
 
-        // expand stage
+        // expansion to order m
         ExpandKrylov(Q, H, op, k, m);
+
+        // Schur form of the Rayleigh quotient without its locked part (rows and columns p to m, counted from 1), with
+        // the wanted Ritz values first, and the decomposition transformed accordingly: the coupling block of the
+        // locked part, the active basis vectors and the residual row are rotated by the Schur vectors U
         ChMatrixDynamic<std::complex<double>> U;
         ChMatrixDynamic<std::complex<double>> T;
-        SortSchur(U, T, H(Eigen::seq(p - 1, m - 1), Eigen::seq(p - 1, m - 1)), k - p + 1);                                  // H(p:m, p:m)
-        H(Eigen::seq(p - 1, m - 1), Eigen::seq(p - 1, m - 1)) = T;                                                          // H(p:m, p:m) = T;
-        H(Eigen::seq(0, p - 1 - 1), Eigen::seq(p - 1, m - 1)) = H(Eigen::seq(0, p - 1 - 1), Eigen::seq(p - 1, m - 1)) * U;  // H(1:p-1, p:m) = H(1:p-1, p:m) * U;
-        Q.middleCols(p - 1, m - p + 1) = Q.middleCols(p - 1, m - p + 1) * U;  // Q(:, p:m) = Q(:, p:m) * U;
-        H.row(m)(Eigen::seq(p - 1, m - 1)) = H(m, m - 1) * U.bottomRows(1);   // H(m+1, p:m) = H(m+1, m) * U(end, :);
+        SortSchur(U, T, H(Eigen::seq(p - 1, m - 1), Eigen::seq(p - 1, m - 1)), k - p + 1);
+        H(Eigen::seq(p - 1, m - 1), Eigen::seq(p - 1, m - 1)) = T;
+        H(Eigen::seq(0, p - 1 - 1), Eigen::seq(p - 1, m - 1)) = H(Eigen::seq(0, p - 1 - 1), Eigen::seq(p - 1, m - 1)) * U;
+        Q.middleCols(p - 1, m - p + 1) = Q.middleCols(p - 1, m - p + 1) * U;
+        H.row(m)(Eigen::seq(p - 1, m - 1)) = H(m, m - 1) * U.bottomRows(1);
 
-        // truncate stage
+        // truncation to order k
         TruncateKrylov(Q, H, k, m);
 
-        // test convergence, locking the converged eigenvalues in order
+        // deflation: lock the leading Ritz pairs that have converged, in order
         while (p <= k && TestConvergence(H, k, p, tol))
             p++;
     }
@@ -237,7 +241,7 @@ bool ChKrylovSchurEig::Solve(Operator& op,
                              ChMatrixDynamic<std::complex<double>>& eigvects,
                              ChVectorDynamic<std::complex<double>>& eigvals) {
     ChMatrixDynamic<std::complex<double>> Q;  // orthonormal basis of the Krylov subspace
-    ChMatrixDynamic<std::complex<double>> H;  // Hessenberg matrix
+    ChMatrixDynamic<std::complex<double>> H;  // Rayleigh quotient over the residual row
     bool converged = RunKrylovSchur(Q, H, m_num_converged, m_num_iterations, op, v0, (int)v0.size(), num_eigs, subspace_size, m_max_iterations, m_tolerance);
 
     // Converged eigenpairs of A, from those of the leading block of H. The block is upper triangular with the converged

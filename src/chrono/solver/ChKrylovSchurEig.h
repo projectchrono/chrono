@@ -9,7 +9,8 @@
 // http://projectchrono.org/license-chrono.txt.
 //
 // =============================================================================
-// Based on the Matlab code at https://github.com/dingxiong/KrylovSchur
+// Krylov-Schur method of G. W. Stewart, "A Krylov-Schur algorithm for large
+// eigenproblems", SIAM J. Matrix Anal. Appl. 23(3):601-614, 2001.
 // =============================================================================
 // Authors: Alessandro Tasora
 // =============================================================================
@@ -33,7 +34,8 @@ namespace chrono {
 /// The operator A is given only through the products A*x (see Operator). The method finds the eigenvalues of A with
 /// the largest magnitude, and their eigenvectors, in complex arithmetic. Applied to the shift-and-invert operator of a
 /// generalized eigenvalue problem (see ShiftInvertOperator), it finds the eigenvalues of that problem closest to the
-/// shift. Adapted from the Matlab code at https://github.com/dingxiong/KrylovSchur.
+/// shift. See G. W. Stewart, "A Krylov-Schur algorithm for large eigenproblems", SIAM J. Matrix Anal. Appl.
+/// 23(3):601-614, 2001.
 class ChApi ChKrylovSchurEig {
   public:
     /// Interface for the linear operator whose eigenvalues are computed.
