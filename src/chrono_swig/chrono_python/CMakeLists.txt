@@ -243,6 +243,7 @@ endif()
 
 # Disable additional warnings for generated C++ code TODO: are they all really needed for all targets?
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+   target_compile_options(${CHPY_CORE} PRIVATE "-fno-strict-aliasing")
 elseif(MSVC)
    target_compile_options(${CHPY_CORE} PRIVATE "/wd4189")  # local variable is initialized but not referenced
    target_compile_options(${CHPY_CORE} PRIVATE "/wd4275")  # non-DLL-interface class used as base for DLL-interface class
@@ -316,6 +317,7 @@ if(CH_ENABLE_MODULE_FEA)
   
   # Disable additional warnings for generated C++ code TODO: are they all really needed for all targets?
   if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    target_compile_options(${CHPY_FEA} PRIVATE "-fno-strict-aliasing")
   elseif(MSVC)
     target_compile_options(${CHPY_FEA} PRIVATE "/wd4189")  # local variable is initialized but not referenced
     target_compile_options(${CHPY_FEA} PRIVATE "/wd4275")  # non-DLL-interface class used as base for DLL-interface class
@@ -408,6 +410,7 @@ if(CH_ENABLE_MODULE_POSTPROCESS)
 
   # Disable additional warnings for generated C++ code TODO: are they all really needed for all targets?
   if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    target_compile_options(${CHPY_POSTPROCESS} PRIVATE "-fno-strict-aliasing")
   elseif(MSVC)
     target_compile_options(${CHPY_POSTPROCESS} PRIVATE "/wd4189")  # local variable is initialized but not referenced
     target_compile_options(${CHPY_POSTPROCESS} PRIVATE "/wd4275")  # non-DLL-interface class used as base for DLL-interface class
@@ -483,6 +486,7 @@ if(CH_ENABLE_MODULE_VSG)
 
   # Disable additional warnings for generated C++ code TODO: are they all really needed for all targets?
   if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    target_compile_options(${CHPY_VSG} PRIVATE "-fno-strict-aliasing")
   elseif(MSVC)
     target_compile_options(${CHPY_VSG} PRIVATE "/wd4189")  # local variable is initialized but not referenced
     target_compile_options(${CHPY_VSG} PRIVATE "/wd4275")  # non-DLL-interface class used as base for DLL-interface class
@@ -570,6 +574,7 @@ if(CH_ENABLE_MODULE_FSI_SPH)
 
     # Disable additional warnings for generated C++ code TODO: are they all really needed for all targets?
   if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    target_compile_options(${CHPY_FSI} PRIVATE "-fno-strict-aliasing")
   elseif(MSVC)
     target_compile_options(${CHPY_FSI} PRIVATE "/wd4189")  # local variable is initialized but not referenced
     target_compile_options(${CHPY_FSI} PRIVATE "/wd4275")  # non-DLL-interface class used as base for DLL-interface class
@@ -652,6 +657,7 @@ if(CH_ENABLE_MODULE_IRRLICHT)
 
   # Disable additional warnings for generated C++ code TODO: are they all really needed for all targets?
   if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    target_compile_options(${CHPY_IRRLICHT} PRIVATE "-fno-strict-aliasing")
   elseif(MSVC)
     target_compile_options(${CHPY_IRRLICHT} PRIVATE "/wd4189")  # local variable is initialized but not referenced
     target_compile_options(${CHPY_IRRLICHT} PRIVATE "/wd4275")  # non-DLL-interface class used as base for DLL-interface class
@@ -729,6 +735,7 @@ if(CH_ENABLE_MODULE_PARDISO_MKL)
 
   # Disable additional warnings for generated C++ code TODO: are they all really needed for all targets?
   if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    target_compile_options(${CHPY_MKL} PRIVATE "-fno-strict-aliasing")
   elseif(MSVC)
     target_compile_options(${CHPY_MKL} PRIVATE "/wd4189")  # local variable is initialized but not referenced
     target_compile_options(${CHPY_MKL} PRIVATE "/wd4275")  # non-DLL-interface class used as base for DLL-interface class
@@ -808,6 +815,7 @@ if(CH_ENABLE_MODULE_CASCADE)
 
   # Disable additional warnings for generated C++ code TODO: are they all really needed for all targets?
   if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    target_compile_options(cascade PRIVATE "-fno-strict-aliasing")
   elseif(MSVC)
     target_compile_options(cascade PRIVATE "/wd4189")  # local variable is initialized but not referenced
     target_compile_options(cascade PRIVATE "/wd4275")  # non-DLL-interface class used as base for DLL-interface class
@@ -905,6 +913,7 @@ if(CH_ENABLE_MODULE_VEHICLE AND CH_ENABLE_MODULE_VEHICLE_MODELS)
 
   # Disable additional warnings for generated C++ code TODO: are they all really needed for all targets?
   if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    target_compile_options(${CHPY_VEHICLE} PRIVATE "-fno-strict-aliasing")
   elseif(MSVC)
     target_compile_options(${CHPY_VEHICLE} PRIVATE "/wd4189")  # local variable is initialized but not referenced
     target_compile_options(${CHPY_VEHICLE} PRIVATE "/wd4275")  # non-DLL-interface class used as base for DLL-interface class
@@ -994,6 +1003,7 @@ if(CH_ENABLE_MODULE_SENSOR)
 
   # Disable additional warnings for generated C++ code TODO: are they all really needed for all targets?
   if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    target_compile_options(${CHPY_SENSOR} PRIVATE "-fno-strict-aliasing")
   elseif(MSVC)
     target_compile_options(${CHPY_SENSOR} PRIVATE "/wd4189")  # local variable is initialized but not referenced
     target_compile_options(${CHPY_SENSOR} PRIVATE "/wd4275")  # non-DLL-interface class used as base for DLL-interface class
@@ -1075,6 +1085,7 @@ if(CH_ENABLE_MODULE_ROBOT_MODELS)
 
   # Disable additional warnings for generated C++ code TODO: are they all really needed for all targets?
   if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    target_compile_options(${CHPY_RS} PRIVATE "-fno-strict-aliasing")
   elseif(MSVC)
     target_compile_options(${CHPY_RS} PRIVATE "/wd4189")  # local variable is initialized but not referenced
     target_compile_options(${CHPY_RS} PRIVATE "/wd4275")  # non-DLL-interface class used as base for DLL-interface class
@@ -1149,6 +1160,7 @@ if(CH_ENABLE_MODULE_PARSERS AND CH_USE_URDF)
 
   # Disable additional warnings for generated C++ code TODO: are they all really needed for all targets?
   if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    target_compile_options(parsers PRIVATE "-fno-strict-aliasing")
   elseif(MSVC)
     target_compile_options(parsers PRIVATE "/wd4189")  # local variable is initialized but not referenced
     target_compile_options(parsers PRIVATE "/wd4275")  # non-DLL-interface class used as base for DLL-interface class
@@ -1249,6 +1261,7 @@ if(CH_ENABLE_MODULE_ROS)
 
   # Disable additional warnings for generated C++ code TODO: are they all really needed for all targets?
   if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    target_compile_options(ros PRIVATE "-fno-strict-aliasing")
   elseif(MSVC)
     target_compile_options(ros PRIVATE "/wd4189")  # local variable is initialized but not referenced
     target_compile_options(ros PRIVATE "/wd4275")  # non-DLL-interface class used as base for DLL-interface class
