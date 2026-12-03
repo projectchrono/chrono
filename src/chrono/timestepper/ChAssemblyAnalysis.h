@@ -46,11 +46,16 @@ enum class ExitFlag {
 
 /// Class for assembly analysis.
 /// Assembly is performed by satisfying constraints at a position, velocity, and acceleration levels.
-/// Assembly at position level involves solving a non-linear problem. Assembly at velocity level is
-/// performed by taking a small linearized integration step. With it, consistent accelerations and reactions are
-/// obtained from a second such step whose constraint right-hand side carries the quadratic-velocity
-/// term, so that the acceleration-level constraint equations, including that term, are satisfied while
-/// unilateral constraints and frictional contacts keep their velocity-level (DVI) treatment. The
+/// Assembly at position level involves solving a non-linear problem. Assembly at velocity level projects the
+/// velocities onto the velocity-level constraints, with the mass matrix as metric: a consistent velocity is kept,
+/// position-level constraint violations are not turned into velocities, and the states that items keep at velocity
+/// level without any constraint on them (e.g., the integrated angle of a speed motor or the states of an ODE item) are
+/// not changed. A unilateral constraint stays inactive while it is open (unless it would close within the step dt
+/// passed to AssemblyAnalysis()); a closed or violated one only stops the approach. With the velocity level,
+/// consistent accelerations and reactions are obtained from a linearized step of size dt from the projected velocities,
+/// whose constraint right-hand side carries the quadratic-velocity term, so that the acceleration-level constraint
+/// equations, including that term, are satisfied while unilateral constraints and frictional contacts keep their
+/// velocity-level (DVI) treatment. The
 /// quadratic-velocity term, the bias b of the acceleration-level constraint equations Cq a + b = 0, is obtained
 /// by central differences of the velocity residual Cq v + Ct (step 1e-6, see
 /// ChIntegrableIIorder::LoadConstraint_Bias), with a roundoff error of about 1e-10 times the magnitude of Cq v and Ct.
@@ -87,9 +92,9 @@ class ChApi ChAssemblyAnalysis {
     /// Perform the assembly analysis.
     /// Assembly is performed by satisfying constraints at position, velocity, and acceleration levels.
     /// Assembly at position level involves solving a non-linear problem.
-    /// Assembly at velocity level is performed by taking a small integration step.
-    /// With the velocity level, consistent accelerations and reactions are obtained from a second linearized step that
-    /// includes the quadratic-velocity term b, so that Cq a + b = 0 holds (see the class description).
+    /// Assembly at velocity level projects the velocities onto the velocity-level constraints.
+    /// With the velocity level, consistent accelerations and reactions are obtained from a linearized step of size dt
+    /// that includes the quadratic-velocity term b, so that Cq a + b = 0 holds (see the class description).
     /// Without it, they are computed at the current state, and the velocities are kept.
     AssemblyAnalysis::ExitFlag AssemblyAnalysis(int action, double dt = 1e-7);
 

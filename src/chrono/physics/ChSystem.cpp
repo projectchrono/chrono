@@ -1741,11 +1741,11 @@ double ChSystem::ComputeAssemblyAccelerationError(bool keep_velocities, double d
         return 0;
 
     // Residuals c of the acceleration-level constraint equations Cq a + b = 0, and their violations r (r = c for a
-    // bilateral constraint). With the velocity level, the descriptor holds the second velocity-level step of the
-    // assembly analysis, whose residuals divided by dt are c. The accelerations, applied forces, and reactions of the
-    // acceleration level then replace the data of that step in the descriptor, through the system state vectors, and
-    // the bias follows from b = c - Cq a. In both cases, the descriptor ends up holding the acceleration-level problem
-    // and its solution.
+    // bilateral constraint). With the velocity level, the descriptor holds the linearized step of the assembly analysis
+    // that gave the accelerations, whose residuals divided by dt are c. The accelerations, applied forces, and reactions
+    // of the acceleration level then replace the data of that step in the descriptor, through the system state vectors,
+    // and the bias follows from b = c - Cq a. In both cases, the descriptor ends up holding the acceleration-level
+    // problem and its solution.
     ChVectorDynamic<> c(n_c);
     ChVectorDynamic<> r(n_c);
     for (const auto& constr : constraints) {

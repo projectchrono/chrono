@@ -33,6 +33,12 @@
 // velocities and solves the acceleration-level equations at the current state, where
 // the residual of the linear solver is not amplified.
 //
+// The VELOCITY level projects the velocities onto the velocity-level constraints. It
+// keeps a consistent velocity, does not turn a position-level constraint violation
+// into a velocity, leaves alone the states that items keep at velocity level without
+// a constraint on them (the integrated angle of a speed motor, the states of an ODE
+// item), and keeps a unilateral constraint inactive while it is open.
+//
 // The accuracy check of DoAssembly compares each acceleration-level constraint residual
 // with the terms of its own equation. Its estimate must be the same for a model built in
 // meters and in millimeters, and it must stay at roundoff level for exact solves of rows
@@ -53,6 +59,7 @@
 #include "chrono/functions/ChFunctionRamp.h"
 #include "chrono/functions/ChFunctionSine.h"
 #include "chrono/physics/ChBody.h"
+#include "chrono/physics/ChExternalDynamicsODE.h"
 #include "chrono/physics/ChLinkDistance.h"
 #include "chrono/physics/ChLinkLock.h"
 #include "chrono/physics/ChLinkMate.h"
@@ -128,8 +135,8 @@ PendulumResult RunPendulum(double omega, double L, ChSolver::Type solver, int ac
     EXPECT_NE(flag, AssemblyAnalysis::ExitFlag::NOT_CONVERGED);
     EXPECT_NE(flag, AssemblyAnalysis::ExitFlag::ACCELERATION_INACCURATE);
 
-    // Compare with the closed form at the published velocity. With the velocity level, the velocity-level step changes
-    // a consistent velocity by about dt * a (dt = 1e-6), which changes the quadratic-velocity term by about 1e-5 omega.
+    // Compare with the closed form at the published velocity (the velocity level keeps the consistent initial velocity,
+    // see vel_drift).
     ChVector3d v_after = p.bob->GetPosDt();
     ChVector3d d = p.bob->GetPosDt2() - p.ExactAcc(v_after);
     PendulumResult r;
@@ -232,14 +239,17 @@ class DampedParticle : public ChIntegrableIIorder {
 }  // namespace
 
 TEST(AssemblyAnalysis, acceleration_level_includes_quadratic_velocity_term) {
-    // The old velocity-increment path was off by omega^2 L along the rod (up to 9 m/s^2 at L = 1).
+    // The old velocity-increment path was off by omega^2 L along the rod (up to 9 m/s^2 at L = 1). The velocity level
+    // keeps the consistent initial velocity.
     for (double L : {1.0, 100.0}) {
         for (ChSolver::Type solver : {ChSolver::Type::BARZILAIBORWEIN, ChSolver::Type::SPARSE_QR}) {
             const double tol = 1e-6;  // the solver residual is amplified by 1/dt (see file header)
             for (double omega : {0.0, 1.0, 2.0, 3.0}) {
                 PendulumResult r = RunPendulum(omega, L, solver, AssemblyAnalysis::Level::FULL);
-                std::cout << "L = " << L << "  solver = " << (solver == ChSolver::Type::SPARSE_QR ? "SPARSE_QR" : "BB       ") << "  omega = " << omega << "  |a err| = " << r.acc_err
-                          << "  radial = " << r.acc_err_radial << "  |F err| = " << r.react_err << "  |alpha| = " << r.angacc << std::endl;
+                std::cout << "L = " << L << "  solver = " << (solver == ChSolver::Type::SPARSE_QR ? "SPARSE_QR" : "BB       ") << "  omega = " << omega
+                          << "  |a err| = " << r.acc_err << "  radial = " << r.acc_err_radial << "  |F err| = " << r.react_err << "  |alpha| = " << r.angacc
+                          << "  |v drift| = " << r.vel_drift << std::endl;
+                EXPECT_LT(r.vel_drift, 1e-10) << "L = " << L << " omega = " << omega;
                 EXPECT_LT(r.acc_err, tol) << "L = " << L << " omega = " << omega;
                 EXPECT_LT(r.react_err, tol) << "L = " << L << " omega = " << omega;
                 EXPECT_LT(r.angacc, 1e-9) << "L = " << L << " omega = " << omega;
@@ -312,10 +322,10 @@ TEST(AssemblyAnalysis, acceleration_only_action_refuses_unilateral_constraints) 
 TEST(AssemblyAnalysis, acceleration_follows_speed_motor_command) {
     // A rotor driven by a ChLinkMotorRotationSpeed with speed w(t) = w0 + k t, spinning at w(t0) at time t0. The command
     // enters the constraint only through Ct, so the angular acceleration k comes from the time derivative of the
-    // velocity residual, with and without the velocity level. The motor torque is then Izz k. With the velocity level,
-    // the angle-drift avoidance of the motor is off: the velocity-level step advances the integrated angle (kept in the
-    // velocity of the motor's internal variable) but not the rotor, and the resulting violation of the angle
-    // constraint, about w dt, would become an angular acceleration of about w/dt.
+    // velocity residual, with and without the velocity level. The motor torque is then Izz k. With the angle-drift
+    // avoidance of the motor (the default), the angle constraint uses the integrated angle, kept in the velocity of the
+    // motor's internal variable, which the velocity level must leave alone: advancing it by w dt without the rotor would
+    // violate the angle constraint by w dt and give an angular acceleration of about w/dt.
     const double w0 = 2.0;
     const double k = 0.5;
     const double t0 = 0.3;
@@ -325,7 +335,8 @@ TEST(AssemblyAnalysis, acceleration_follows_speed_motor_command) {
         int action;
         bool avoid_drift;
     };
-    for (Case c : {Case{AssemblyAnalysis::Level::ACCELERATION, true}, Case{AssemblyAnalysis::Level::FULL, false}}) {
+    for (Case c : {Case{AssemblyAnalysis::Level::ACCELERATION, true}, Case{AssemblyAnalysis::Level::ACCELERATION, false}, Case{AssemblyAnalysis::Level::FULL, true},
+                   Case{AssemblyAnalysis::Level::FULL, false}}) {
         const int action = c.action;
         ChSystemNSC sys;
         sys.SetGravitationalAcceleration(ChVector3d(0, 0, 0));
@@ -348,11 +359,87 @@ TEST(AssemblyAnalysis, acceleration_follows_speed_motor_command) {
         auto flag = sys.DoAssembly(action);
         std::cout << "speed motor, avoid drift = " << c.avoid_drift << ", action = " << action << ": alpha = " << rotor->GetAngAccParent()
                   << "  torque = " << motor->GetMotorTorque() << std::endl;
-        EXPECT_NE(flag, AssemblyAnalysis::ExitFlag::NOT_CONVERGED) << "action = " << action;
-        EXPECT_NE(flag, AssemblyAnalysis::ExitFlag::ACCELERATION_INACCURATE) << "action = " << action;
-        EXPECT_LT((rotor->GetAngAccParent() - ChVector3d(0, 0, k)).Length(), tol) << "action = " << action;
-        EXPECT_LT(rotor->GetPosDt2().Length(), 1e-9) << "action = " << action;
-        EXPECT_NEAR(motor->GetMotorTorque(), Izz * k, tol) << "action = " << action;
+        EXPECT_NE(flag, AssemblyAnalysis::ExitFlag::NOT_CONVERGED) << "action = " << action << " avoid drift = " << c.avoid_drift;
+        EXPECT_NE(flag, AssemblyAnalysis::ExitFlag::ACCELERATION_INACCURATE) << "action = " << action << " avoid drift = " << c.avoid_drift;
+        EXPECT_LT((rotor->GetAngAccParent() - ChVector3d(0, 0, k)).Length(), tol) << "action = " << action << " avoid drift = " << c.avoid_drift;
+        EXPECT_LT(rotor->GetPosDt2().Length(), 1e-9) << "action = " << action << " avoid drift = " << c.avoid_drift;
+        EXPECT_NEAR(motor->GetMotorTorque(), Izz * k, tol) << "action = " << action << " avoid drift = " << c.avoid_drift;
+    }
+}
+
+TEST(AssemblyAnalysis, velocity_level_projects_the_velocities) {
+    // The bob is off the circle (the distance constraint is violated by 1e-3) and its velocity has a radial component.
+    // The velocity level alone keeps the position and removes the radial component, the smallest velocity change in the
+    // metric of the mass matrix that satisfies the velocity-level constraint. The position-level violation must not
+    // become a velocity (C/dt would be 1e3 here).
+    Pendulum p(0.0, 1.0, ChSolver::Type::SPARSE_QR);
+    const ChVector3d that(std::cos(theta), std::sin(theta), 0);
+    const ChVector3d pos = p.phat * 1.001;
+    const ChVector3d vel_t = that * 2.0;
+    p.bob->SetPos(pos);
+    p.bob->SetPosDt(vel_t + p.phat * 0.5);
+
+    auto flag = p.sys.DoAssembly(AssemblyAnalysis::Level::VELOCITY);
+    std::cout << "velocity level with a position error: |v - v_t| = " << (p.bob->GetPosDt() - vel_t).Length() << std::endl;
+    EXPECT_EQ(flag, AssemblyAnalysis::ExitFlag::SUCCESS);
+    EXPECT_EQ((p.bob->GetPos() - pos).Length(), 0.0);
+    EXPECT_LT((p.bob->GetPosDt() - vel_t).Length(), 1e-12);
+    EXPECT_LT(p.bob->GetAngVelParent().Length(), 1e-12);
+}
+
+namespace {
+
+// First-order ODE item y' = 2, y(0) = 1, whose state is kept in the velocity part of the system state.
+class ConstantRateODE : public ChExternalDynamicsODE {
+  public:
+    virtual ConstantRateODE* Clone() const override { return new ConstantRateODE(*this); }
+    virtual unsigned int GetNumStates() const override { return 1; }
+
+  private:
+    virtual void SetInitialConditions(ChVectorDynamic<>& y0) override { y0(0) = 1.0; }
+    virtual void CalculateRHS(double time, const ChVectorDynamic<>& y, ChVectorDynamic<>& rhs) override { rhs(0) = 2.0; }
+};
+
+}  // namespace
+
+TEST(AssemblyAnalysis, velocity_level_keeps_states_without_constraints) {
+    // The full assembly must leave the state of an ODE item alone (a dynamics step would advance it by dt times its
+    // rate). The pendulum gives the levels constraints to satisfy.
+    Pendulum p(2.0, 1.0, ChSolver::Type::SPARSE_QR);
+    auto ode = chrono_types::make_shared<ConstantRateODE>();
+    p.sys.Add(ode);
+
+    auto flag = p.sys.DoAssembly(AssemblyAnalysis::Level::FULL);
+    std::cout << "ODE item: y - y0 = " << ode->GetStates()(0) - 1.0 << std::endl;
+    EXPECT_NE(flag, AssemblyAnalysis::ExitFlag::NOT_CONVERGED);
+    EXPECT_NE(flag, AssemblyAnalysis::ExitFlag::ACCELERATION_INACCURATE);
+    EXPECT_NEAR(ode->GetStates()(0), 1.0, 1e-12);
+}
+
+TEST(AssemblyAnalysis, velocity_level_unilateral_constraint) {
+    // A rope (ChLinkDistance in UNILATERAL_MAXDISTANCE mode) keeps the bob at most L = 1 from the pivot. The velocity
+    // level alone, with the bob inside the circle (slack rope), on it (taut), and beyond it (the constraint violated by
+    // 1e-3), and with a tangential velocity plus an outward or inward radial component. A slack rope stays inactive,
+    // and a taut or overstretched one only stops the outward motion, keeping the tangential velocity: the violation
+    // must not become a velocity (C/dt would be 1e3 beyond the circle).
+    const ChVector3d that(std::cos(theta), std::sin(theta), 0);
+    struct Case {
+        double d;      // distance of the bob from the pivot
+        double v_out;  // outward radial velocity
+        bool stopped;  // whether the rope stops the radial motion
+    };
+    for (Case c : {Case{0.9, 0.5, false}, Case{1.0, 0.5, true}, Case{1.0, -0.5, false}, Case{1.001, 0.0, false}, Case{1.001, 0.5, true}}) {
+        Pendulum p(0.0, 1.0, ChSolver::Type::BARZILAIBORWEIN);
+        p.link->SetMode(ChLinkDistance::Mode::UNILATERAL_MAXDISTANCE);
+        const ChVector3d vel = that * 2.0 + p.phat * c.v_out;
+        p.bob->SetPos(p.phat * c.d);
+        p.bob->SetPosDt(vel);
+
+        auto flag = p.sys.DoAssembly(AssemblyAnalysis::Level::VELOCITY);
+        const ChVector3d expected = c.stopped ? that * 2.0 : vel;
+        std::cout << "rope, d = " << c.d << "  v_out = " << c.v_out << ": |v - expected| = " << (p.bob->GetPosDt() - expected).Length() << std::endl;
+        EXPECT_EQ(flag, AssemblyAnalysis::ExitFlag::SUCCESS) << "d = " << c.d << " v_out = " << c.v_out;
+        EXPECT_LT((p.bob->GetPosDt() - expected).Length(), 1e-8) << "d = " << c.d << " v_out = " << c.v_out;
     }
 }
 
@@ -552,8 +639,9 @@ TEST(AssemblyAnalysis, accuracy_check_is_unit_independent) {
     // The spinning pendulum in meters and in millimeters, with the default PSOR solver. Its constraint residuals grow by
     // the factor 1000 of the length unit, but the estimate of the accuracy check is a ratio to the terms of each
     // equation, so it and the exit flag must not change. The estimate (about 3e-7) is below the default tolerance and
-    // above a tolerance of 1e-7. With the velocity level, the residual of the velocity-level solve is divided by the
-    // internal step, so its roundoff shows in the estimate at about 1e-5 relative; the two estimates are compared to 1e-3.
+    // above a tolerance of 1e-7. With the velocity level, the accelerations come from a velocity-level solve whose
+    // residual is divided by the internal step, so its roundoff shows in the estimate at about 1e-6 relative; the two
+    // estimates are compared to 1e-3.
     for (int level : {AssemblyAnalysis::Level::ACCELERATION, AssemblyAnalysis::Level::FULL}) {
         for (double tol : {1e-4, 1e-7}) {
             double estimate[2];
@@ -564,7 +652,8 @@ TEST(AssemblyAnalysis, accuracy_check_is_unit_independent) {
                 flag[k] = p.sys.DoAssembly(level);
                 estimate[k] = p.sys.GetAssemblyAccelerationError();
             }
-            std::cout << "unit change, level = " << level << "  tolerance = " << tol << "  estimate in m = " << estimate[0] << "  in mm = " << estimate[1] << std::endl;
+            std::cout << "unit change, level = " << level << "  tolerance = " << tol << "  estimate in m = " << estimate[0] << "  in mm = " << estimate[1]
+                      << "  relative difference = " << std::abs(estimate[1] - estimate[0]) / estimate[0] << std::endl;
             EXPECT_NEAR(estimate[1], estimate[0], 1e-3 * estimate[0]);
             EXPECT_EQ(flag[1], flag[0]);
             if (tol == 1e-4)

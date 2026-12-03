@@ -246,8 +246,10 @@ class ChApi ChSystem : public ChIntegrableIIorder {
     /// Assemble the system.
     /// The assembling is performed by satisfying constraints at position, velocity, and acceleration levels.
     /// Position-level assembling requires Newton-Raphson iterations.
-    /// Velocity-level assembling is performed by taking a small integration step.
-    /// Acceleration-level assembling is performed by a second such step (see ChAssemblyAnalysis). Requested without
+    /// Velocity-level assembling projects the velocities onto the velocity-level constraints: a consistent velocity is
+    /// kept, and so are the states that items keep at velocity level without any constraint on them (e.g., the
+    /// integrated angle of a speed motor).
+    /// Acceleration-level assembling is performed by a small linearized step (see ChAssemblyAnalysis). Requested without
     /// the velocity level, it keeps the velocities and computes the accelerations and reactions at the current state;
     /// it then does not support unilateral constraints (e.g., joint limits): if the system has any, no assembly is
     /// performed, the system state is left unchanged, and the function returns UNSUPPORTED_UNILATERAL.
@@ -898,8 +900,8 @@ class ChApi ChSystem : public ChIntegrableIIorder {
 
     /// Return the accuracy estimate of the acceleration-level solve of the assembly analysis just performed.
     /// See SetAssemblyAccelerationTolerance(). With the velocity level (keep_velocities = false), the system descriptor
-    /// holds the second velocity-level step over the internal step dt, which this function replaces with the
-    /// acceleration-level problem.
+    /// holds the linearized step over the internal step dt that gave the accelerations, which this function replaces
+    /// with the acceleration-level problem.
     double ComputeAssemblyAccelerationError(bool keep_velocities, double dt);
 
     std::string m_name;                                     ///< system name

@@ -46,11 +46,10 @@
 //
 // The exact generalized accelerations are mapped to body accelerations and compared
 // with GetPosDt2(). Accuracy is asserted for the direct sparse solver and the
-// Barzilai-Borwein solver, with the tolerance TOL (for unit lengths), and neither may
-// report ACCELERATION_INACCURATE. The exact accelerations are evaluated at the initial
-// velocities, which the velocity-level step of the assembly changes by about dt * a
-// (dt = 1e-6); TOL covers the resulting change of the quadratic-velocity terms (below
-// 2e-4 in these systems). The default PSOR result is
+// Barzilai-Borwein solver, with the tolerance TOL (for unit lengths; their errors stay
+// below 1e-7), and neither may report ACCELERATION_INACCURATE. The exact accelerations
+// are evaluated at the initial velocities, which the velocity level of the assembly
+// keeps. The default PSOR result is
 // printed for the record, with the exit flag returned by DoAssembly and the iteration
 // count and error of the iterative solver's last solve. PSOR is also run with ten
 // times its default iteration limit. In the near-degenerate configurations (the light
@@ -85,7 +84,7 @@ namespace {
 
 const double G = 9.81;
 const double PI = 3.14159265358979323846;
-const double TOL = 1e-3;
+const double TOL = 1e-5;
 
 // Unit vector from pivot to mass, and unit tangent, for an angle from the downward vertical.
 ChVector3d Dir(double th) {
@@ -367,7 +366,7 @@ TEST(AssemblyAnalysisCoupled, slider_crank_through_dead_center) {
 TEST(AssemblyAnalysisCoupled, slider_crank_lower_tolerance) {
     // At the default tolerance (1e-4), the check flags the five large PSOR errors above (3.2-16.2 m/s^2, estimates of
     // about 7e-3). A heavy slider at th = 0.3, ill-conditioned through the mass ratio rather than the geometry, leaves
-    // a sixth PSOR error of about 9e-3 m/s^2 (estimate about 1.3e-5), which falls below the default tolerance. At 1e-6
+    // a sixth PSOR error of about 7e-3 m/s^2 (estimate about 1.3e-5), which falls below the default tolerance. At 1e-6
     // the check catches it, while the direct and Barzilai-Borwein solves stay accurate and unflagged (estimates below
     // 1e-10). The default-tolerance expectations above are unchanged.
     const SliderCrank c{3.0, 1e2, 0.3, 4.0};

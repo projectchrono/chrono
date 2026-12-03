@@ -6,7 +6,7 @@ Change Log
 
 - [Unreleased (development branch)](#unreleased-development-branch)
   - [\[Changed\] Refactoring of Chrono::Modal](#changed-refactoring-of-chronomodal)
-  - [\[Changed\] Acceleration-level assembly](#changed-acceleration-level-assembly)
+  - [\[Changed\] Assembly analysis](#changed-assembly-analysis)
   - [\[Changed\] Renamed ChForce methods](#changed-renamed-chforce-methods)
   - [\[Added\] Prescribed frame acceleration for FSI and preCICE simulations](#added-prescribed-frame-acceleration-for-fsi-and-precice-simulations)
   - [\[Changed\] Newton convergence test of implicit integrators](#changed-newton-convergence-test-of-implicit-integrators)
@@ -259,7 +259,9 @@ The table is sorted by old class name, then by old function name. All eigenvalue
 
 + The modal analysis is documented in the core manual; the Chrono::Modal manual covers the modal reduction.
 
-## [Changed] Acceleration-level assembly
+## [Changed] Assembly analysis
+
+At the velocity level (alone or as part of `FULL`), `ChSystem::DoAssembly()` now projects the velocities onto the velocity-level constraints, with the mass matrix as metric, instead of taking a dynamics step of size 1e-6. A consistent velocity is therefore kept, where the step changed it by about 1e-6 times the acceleration. A constraint violation left by the position level no longer becomes a velocity, where the step turned it into 1e6 times the violation (for a violated unilateral constraint, a push-out velocity; such a constraint now only stops the approach). The states that items keep at velocity level without any constraint on them are no longer advanced: the integrated angle or displacement of `ChLinkMotorRotationSpeed`, `ChLinkMotorLinearSpeed` and `ChShaftsMotorSpeed`, for which `FULL` reported an acceleration of about 1e6 times the commanded speed, and the matching motor torque, when the drift avoidance was on (the default), and the states of ODE items (`ChExternalDynamicsODE`, such as the hydraulic actuators, and the ODE states of `ChLinkTSDA`).
 
 `ChSystem::DoAssembly()` with the acceleration level but without the velocity level (`AssemblyAnalysis::Level::ACCELERATION`, alone or with `POSITION`) now keeps the velocities. The accelerations and reaction forces are computed at the current state directly from the acceleration-level equations, so the residual of an iterative solver is not amplified by the tiny internal step. Previously, this level also performed the velocity-level step, which changed the velocities. An open unilateral constraint would act as closed at acceleration level, so this analysis is not performed on a system with unilateral constraints: `DoAssembly()` then leaves the system state unchanged and returns the new flag `AssemblyAnalysis::ExitFlag::UNSUPPORTED_UNILATERAL`.
 
