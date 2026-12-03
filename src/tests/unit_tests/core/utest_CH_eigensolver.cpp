@@ -34,7 +34,10 @@
 
 #include "chrono_thirdparty/fast_matrix_market/app/Eigen.hpp"
 
+#include <algorithm>
 #include <iomanip>
+#include <list>
+#include <set>
 
 #include "gtest/gtest.h"
 
@@ -514,103 +517,170 @@ TEST(ChGeneralizedEigenSolverKrylovSchur, UnsymKRMCq) {
     ExecuteEigenSolverCallKRMCq("UnsymKRMCq");
 }
 
-//
-// WARNING: while this test is generally working fine, with some machine/compiler/OS configuration it may fail
-// because an additional eigenvalue is found by the solver.
-// TEST(ChGeneralizedEigenSolverKrylovSchur, UnsymKRMCq_multifreq) {
-//    std::string refname = "UnsymKRMCq_multifreq";
-//
-//    ChSparseMatrix M;
-//    ChSparseMatrix K;
-//    ChSparseMatrix R;
-//    ChSparseMatrix Cq;
-//    ChMatrixDynamic<std::complex<double>> sigma_1_mat;
-//    ChMatrixDynamic<int> reqeigs_1_mat;
-//    ChMatrixDynamic<std::complex<double>> sigma_2_mat;
-//    ChMatrixDynamic<int> reqeigs_2_mat;
-//    ChMatrixDynamic<std::complex<double>> eigvects_MATLAB_nounique;
-//    ChVectorDynamic<std::complex<double>> eigvals_MATLAB_nounique;
-//
-//    ChMatrixDynamic<std::complex<double>> eigvects_CHRONO;
-//    ChVectorDynamic<std::complex<double>> eigvals_CHRONO;
-//
-//    std::ifstream stream_M(utils::GetValidationDataFile(ref_dir + refname + "/" + refname + "_M.txt"));
-//    std::ifstream stream_R(utils::GetValidationDataFile(ref_dir + refname + "/" + refname + "_R.txt"));
-//    std::ifstream stream_K(utils::GetValidationDataFile(ref_dir + refname + "/" + refname + "_K.txt"));
-//    std::ifstream stream_Cq(utils::GetValidationDataFile(ref_dir + refname + "/" + refname + "_Cq.txt"));
-//    std::ifstream stream_sigma_1(utils::GetValidationDataFile(ref_dir + refname + "/" + refname + "_sigma_1.txt"));
-//    std::ifstream stream_sigma_2(utils::GetValidationDataFile(ref_dir + refname + "/" + refname + "_sigma_2.txt"));
-//    std::ifstream stream_reqeigs_1(utils::GetValidationDataFile(ref_dir + refname + "/" + refname +
-//    "_reqeigs_1.txt")); std::ifstream stream_reqeigs_2(utils::GetValidationDataFile(ref_dir + refname + "/" + refname
-//    + "_reqeigs_2.txt")); std::ifstream stream_eigvals_MATLAB(
-//        utils::GetValidationDataFile(ref_dir + refname + "/" + refname + "_eigvals_MATLAB.txt"));
-//    std::ifstream stream_eigvects_MATLAB(
-//        utils::GetValidationDataFile(ref_dir + refname + "/" + refname + "_eigvects_MATLAB.txt"));
-//
-//    fast_matrix_market::read_matrix_market_eigen(stream_M, M);
-//    fast_matrix_market::read_matrix_market_eigen(stream_K, K);
-//    fast_matrix_market::read_matrix_market_eigen(stream_R, R);
-//    fast_matrix_market::read_matrix_market_eigen(stream_Cq, Cq);
-//    fast_matrix_market::read_matrix_market_eigen_dense(stream_sigma_1, sigma_1_mat);
-//    fast_matrix_market::read_matrix_market_eigen_dense(stream_sigma_2, sigma_2_mat);
-//    std::complex<double> sigma_1 = sigma_1_mat(0, 0);
-//    std::complex<double> sigma_2 = sigma_2_mat(0, 0);
-//    fast_matrix_market::read_matrix_market_eigen_dense(stream_reqeigs_1, reqeigs_1_mat);
-//    fast_matrix_market::read_matrix_market_eigen_dense(stream_reqeigs_2, reqeigs_2_mat);
-//    int reqeigs_1 = reqeigs_1_mat(0, 0);
-//    int reqeigs_2 = reqeigs_2_mat(0, 0);
-//    fast_matrix_market::read_matrix_market_eigen_dense(stream_eigvals_MATLAB, eigvals_MATLAB_nounique);
-//    fast_matrix_market::read_matrix_market_eigen_dense(stream_eigvects_MATLAB, eigvects_MATLAB_nounique);
-//
-//    std::list<std::pair<int, std::complex<double>>> eig_requests;
-//    eig_requests.push_back(std::make_pair(reqeigs_1, sigma_1));
-//    eig_requests.push_back(std::make_pair(reqeigs_2, sigma_2));
-//
-//    ChGeneralizedEigenSolverKrylovSchur eigen_solver(chrono_types::make_shared<ChSolverSparseComplexLU>());
-//    eigen_solver.SortRitzPairs(eigvals_MATLAB_nounique, eigvects_MATLAB_nounique);
-//
-//    ChMatrixDynamic<std::complex<double>> eigvects_MATLAB(eigvects_MATLAB_nounique.rows(),
-//                                                          eigvects_MATLAB_nounique.cols());
-//    ChVectorDynamic<std::complex<double>> eigvals_MATLAB(eigvals_MATLAB_nounique.size());
-//
-//    int found_eigs = 0;
-//    eigen_solver.InsertUniqueRitzPairs(eigvals_MATLAB_nounique, eigvects_MATLAB_nounique, eigvals_MATLAB,
-//                                       eigvects_MATLAB, eigen_solver.GetNaturalFrequency, found_eigs,
-//                                       eigvals_MATLAB_nounique.size());
-//    eigvects_MATLAB.conservativeResize(Eigen::NoChange_t::NoChange, found_eigs);
-//
-//    const bool scaleCq = true;
-//
-//    ChSparseMatrix A, B;
-//    double scaling = eigen_solver.BuildDampedSystem(M, R, K, Cq, A, B, scaleCq);
-//
-//    SolveEigenProblem(eigen_solver, A, B, eigvects_CHRONO, eigvals_CHRONO, eig_requests, true, 0);
-//
-//    ASSERT_EQ(eigvals_CHRONO.size(), eigvals_MATLAB.size()) << "Different number of eigenvalues found.\n"
-//                                                 << "MATLAB:\n"
-//                                                 << eigvals_MATLAB << "\nCHRONO:\n"
-//                                                 << eigvals_CHRONO << std::endl;
-//
-//    double max_residual_CHRONO_AB = eigen_solver.GetMaxResidual(A, B, eigvects_CHRONO, eigvals_CHRONO);
-//
-//    eigvects_CHRONO.bottomRows(Cq.rows()) *= scaling;
-//
-//    // instead of doing a simple difference, consider the imaginary part to be the same if positive or negative
-//    double max_delta_eigvals = GetEigenvaluesMaxDiff(eigvals_CHRONO, eigvals_MATLAB);
-//
-//    ASSERT_NEAR(max_delta_eigvals, 0, tolerance) << "Eigenvalues not matching.\n"
-//                                                 << "MATLAB:\n"
-//                                                 << eigvals_MATLAB << "\nCHRONO:\n"
-//                                                 << eigvals_CHRONO << std::endl;
-//
-//    double max_residual_CHRONO = eigen_solver.GetMaxResidual(K, R, M, Cq, eigvects_CHRONO, eigvals_CHRONO);
-//
-//    ASSERT_NEAR(max_residual_CHRONO, max_residual_CHRONO_AB, tolerance)
-//        << "Test developer error: residuals calculated on A,B are different from those calculated on K,R,M,Cq"
-//        << std::endl;
-//
-//    ASSERT_NEAR(max_residual_CHRONO, 0, tolerance) << "Residuals exceeding threshold" << std::endl;
-//}
+// ---- Two requests at different shifts ----
+
+// The two requests (number of eigenvalues and shift) of the MATLAB eigs calls that produced a reference.
+template <typename ScalarType>
+std::list<std::pair<int, ScalarType>> ReadTwoRequests(const std::string& refname) {
+    std::list<std::pair<int, ScalarType>> requests;
+    for (std::string k : {"1", "2"}) {
+        std::ifstream stream_sigma(utils::GetValidationDataFile(ref_dir + refname + "/" + refname + "_sigma_" + k + ".txt"));
+        std::ifstream stream_reqeigs(utils::GetValidationDataFile(ref_dir + refname + "/" + refname + "_reqeigs_" + k + ".txt"));
+        ChMatrixDynamic<ScalarType> sigma_mat;
+        ChMatrixDynamic<int> reqeigs_mat;
+        fast_matrix_market::read_matrix_market_eigen_dense(stream_sigma, sigma_mat);
+        fast_matrix_market::read_matrix_market_eigen_dense(stream_reqeigs, reqeigs_mat);
+        requests.push_back({reqeigs_mat(0, 0), sigma_mat(0, 0)});
+    }
+    return requests;
+}
+
+// Number of modes among the num_eigvals eigenvalues closest to the shift, counting both members of a complex pair as
+// eigenvalues. The reference lists each mode once, a complex pair by one of its members.
+int NumModesClosestToShift(const ChVectorDynamic<std::complex<double>>& ref_eigvals, int num_eigvals, std::complex<double> shift) {
+    std::vector<std::pair<double, int>> eigvals;  // distance to the shift and mode of each eigenvalue
+    for (int i = 0; i < ref_eigvals.size(); i++) {
+        eigvals.push_back({std::abs(ref_eigvals(i) - shift), i});
+        if (ref_eigvals(i).imag() != 0)
+            eigvals.push_back({std::abs(std::conj(ref_eigvals(i)) - shift), i});
+    }
+    std::sort(eigvals.begin(), eigvals.end());
+    std::set<int> modes;
+    for (int k = 0; k < num_eigvals && k < static_cast<int>(eigvals.size()); k++)
+        modes.insert(eigvals[k].second);
+    return static_cast<int>(modes.size());
+}
+
+TEST(ChGeneralizedEigenSolverLanczos, SymKMCq_multifreq) {
+    // The reference lists the modes found by two overlapping MATLAB requests: the 5 eigenvalues closest to -0.1 are
+    // among the 12 closest to -0.2. Merged by SolveEigenProblem, the same requests must return these 12 modes, each once.
+    std::string refname = "SymKMCq_multifreq";
+
+    ChSparseMatrix M;
+    ChSparseMatrix K;
+    ChSparseMatrix Cq;
+    ChMatrixDynamic<double> eigvects_MATLAB;
+    ChVectorDynamic<double> eigvals_MATLAB;
+
+    ChMatrixDynamic<double> eigvects_CHRONO;
+    ChVectorDynamic<double> eigvals_CHRONO;
+
+    std::ifstream stream_M(utils::GetValidationDataFile(ref_dir + refname + "/" + refname + "_M.txt"));
+    std::ifstream stream_K(utils::GetValidationDataFile(ref_dir + refname + "/" + refname + "_K.txt"));
+    std::ifstream stream_Cq(utils::GetValidationDataFile(ref_dir + refname + "/" + refname + "_Cq.txt"));
+    std::ifstream stream_eigvals_MATLAB(utils::GetValidationDataFile(ref_dir + refname + "/" + refname + "_eigvals_MATLAB.txt"));
+    std::ifstream stream_eigvects_MATLAB(utils::GetValidationDataFile(ref_dir + refname + "/" + refname + "_eigvects_MATLAB.txt"));
+
+    fast_matrix_market::read_matrix_market_eigen(stream_M, M);
+    fast_matrix_market::read_matrix_market_eigen(stream_K, K);
+    fast_matrix_market::read_matrix_market_eigen(stream_Cq, Cq);
+    fast_matrix_market::read_matrix_market_eigen_dense(stream_eigvals_MATLAB, eigvals_MATLAB);
+    fast_matrix_market::read_matrix_market_eigen_dense(stream_eigvects_MATLAB, eigvects_MATLAB);
+
+    // the eigenvalues of a symmetric problem are real, so MATLAB and SolveEigenProblem count a request the same way
+    std::list<std::pair<int, double>> eig_requests = ReadTwoRequests<double>(refname);
+
+    ChGeneralizedEigenSolverLanczos eigen_solver;
+    eigen_solver.SortRitzPairs(eigvals_MATLAB, eigvects_MATLAB);
+
+    const bool scaleCq = true;
+    ChSparseMatrix A, B;
+    double scaling = ChGeneralizedEigenSolverBase<double>::BuildUndampedSystem(M, K, Cq, A, B, scaleCq);
+
+    SolveEigenProblem(eigen_solver, A, B, eigvects_CHRONO, eigvals_CHRONO, eig_requests);
+
+    ASSERT_EQ(eigvals_CHRONO.size(), eigvals_MATLAB.size()) << "Different number of eigenvalues found.\n"
+                                                            << "MATLAB:\n"
+                                                            << eigvals_MATLAB << "\nCHRONO:\n"
+                                                            << eigvals_CHRONO << std::endl;
+
+    double max_residual_CHRONO_AB = eigen_solver.GetMaxResidual(A, B, eigvects_CHRONO, eigvals_CHRONO);
+
+    eigvects_CHRONO.bottomRows(Cq.rows()) *= scaling;
+
+    double max_delta_eigvals = GetEigenvaluesMaxDiff(eigvals_CHRONO, eigvals_MATLAB);
+
+    ASSERT_NEAR(max_delta_eigvals, 0, tolerance) << "Eigenvalues not matching.\n"
+                                                 << "MATLAB:\n"
+                                                 << eigvals_MATLAB << "\nCHRONO:\n"
+                                                 << eigvals_CHRONO << std::endl;
+
+    double max_residual_CHRONO = eigen_solver.GetMaxResidual(K, M, Cq, eigvects_CHRONO, eigvals_CHRONO);
+
+    ASSERT_NEAR(max_residual_CHRONO, max_residual_CHRONO_AB, tolerance)
+        << "Test developer error: residuals calculated on A,B are different from those calculated on K,M,Cq" << std::endl;
+
+    ASSERT_NEAR(max_residual_CHRONO, 0, tolerance) << "Residuals exceeding threshold" << std::endl;
+}
+
+TEST(ChGeneralizedEigenSolverKrylovSchur, UnsymKRMCq_multifreq) {
+    // The reference lists the modes found by two MATLAB requests, each mode once (a complex pair by one member). MATLAB
+    // counts the eigenvalues of a request, both members of a complex pair, while SolveEigenProblem counts modes: the 5
+    // eigenvalues closest to 0.1 are 3 modes and the 12 closest to 0.9 are 7. Merged by SolveEigenProblem, requests of
+    // these numbers of modes must return the 10 modes of the reference, each once.
+    std::string refname = "UnsymKRMCq_multifreq";
+
+    ChSparseMatrix M;
+    ChSparseMatrix K;
+    ChSparseMatrix R;
+    ChSparseMatrix Cq;
+    ChMatrixDynamic<std::complex<double>> eigvects_MATLAB;
+    ChVectorDynamic<std::complex<double>> eigvals_MATLAB;
+
+    ChMatrixDynamic<std::complex<double>> eigvects_CHRONO;
+    ChVectorDynamic<std::complex<double>> eigvals_CHRONO;
+
+    std::ifstream stream_M(utils::GetValidationDataFile(ref_dir + refname + "/" + refname + "_M.txt"));
+    std::ifstream stream_R(utils::GetValidationDataFile(ref_dir + refname + "/" + refname + "_R.txt"));
+    std::ifstream stream_K(utils::GetValidationDataFile(ref_dir + refname + "/" + refname + "_K.txt"));
+    std::ifstream stream_Cq(utils::GetValidationDataFile(ref_dir + refname + "/" + refname + "_Cq.txt"));
+    std::ifstream stream_eigvals_MATLAB(utils::GetValidationDataFile(ref_dir + refname + "/" + refname + "_eigvals_MATLAB.txt"));
+    std::ifstream stream_eigvects_MATLAB(utils::GetValidationDataFile(ref_dir + refname + "/" + refname + "_eigvects_MATLAB.txt"));
+
+    fast_matrix_market::read_matrix_market_eigen(stream_M, M);
+    fast_matrix_market::read_matrix_market_eigen(stream_K, K);
+    fast_matrix_market::read_matrix_market_eigen(stream_R, R);
+    fast_matrix_market::read_matrix_market_eigen(stream_Cq, Cq);
+    fast_matrix_market::read_matrix_market_eigen_dense(stream_eigvals_MATLAB, eigvals_MATLAB);
+    fast_matrix_market::read_matrix_market_eigen_dense(stream_eigvects_MATLAB, eigvects_MATLAB);
+
+    std::list<std::pair<int, std::complex<double>>> eig_requests;
+    for (const auto& request : ReadTwoRequests<std::complex<double>>(refname))
+        eig_requests.push_back({NumModesClosestToShift(eigvals_MATLAB, request.first, request.second), request.second});
+
+    ChGeneralizedEigenSolverKrylovSchur eigen_solver(chrono_types::make_shared<ChSolverSparseComplexLU>());
+    eigen_solver.SortRitzPairs(eigvals_MATLAB, eigvects_MATLAB);
+
+    const bool scaleCq = true;
+    ChSparseMatrix A, B;
+    double scaling = eigen_solver.BuildDampedSystem(M, R, K, Cq, A, B, scaleCq);
+
+    SolveEigenProblem(eigen_solver, A, B, eigvects_CHRONO, eigvals_CHRONO, eig_requests);
+
+    ASSERT_EQ(eigvals_CHRONO.size(), eigvals_MATLAB.size()) << "Different number of eigenvalues found.\n"
+                                                            << "MATLAB:\n"
+                                                            << eigvals_MATLAB << "\nCHRONO:\n"
+                                                            << eigvals_CHRONO << std::endl;
+
+    double max_residual_CHRONO_AB = eigen_solver.GetMaxResidual(A, B, eigvects_CHRONO, eigvals_CHRONO);
+
+    eigvects_CHRONO.bottomRows(Cq.rows()) *= scaling;
+
+    // instead of doing a simple difference, consider the imaginary part to be the same if positive or negative
+    double max_delta_eigvals = GetEigenvaluesMaxDiff(eigvals_CHRONO, eigvals_MATLAB);
+
+    ASSERT_NEAR(max_delta_eigvals, 0, tolerance) << "Eigenvalues not matching.\n"
+                                                 << "MATLAB:\n"
+                                                 << eigvals_MATLAB << "\nCHRONO:\n"
+                                                 << eigvals_CHRONO << std::endl;
+
+    double max_residual_CHRONO = eigen_solver.GetMaxResidual(K, R, M, Cq, eigvects_CHRONO, eigvals_CHRONO);
+
+    ASSERT_NEAR(max_residual_CHRONO, max_residual_CHRONO_AB, tolerance)
+        << "Test developer error: residuals calculated on A,B are different from those calculated on K,R,M,Cq" << std::endl;
+
+    ASSERT_NEAR(max_residual_CHRONO, 0, tolerance) << "Residuals exceeding threshold" << std::endl;
+}
 
 template <typename EigsolverType>
 void ExecuteModalAnalysisUndamped() {

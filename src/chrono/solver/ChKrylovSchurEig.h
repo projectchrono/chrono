@@ -77,8 +77,8 @@ class ChApi ChKrylovSchurEig {
     void SetTolerance(double tolerance) { m_tolerance = tolerance; }
 
     /// Compute the eigenvalues of largest magnitude of the operator, and their eigenvectors.
-    /// The size of the problem is the size of v0. Returns true if all requested eigenvalues converged;
-    /// GetNumConverged() returns the number of converged eigenvalues.
+    /// The size of the problem is the size of v0, and num_eigs eigenpairs are returned. Returns true if all requested
+    /// eigenvalues converged; GetNumConverged() returns the number of converged eigenvalues.
     bool Solve(Operator& op,                                     ///< operator A
                const ChVectorDynamic<std::complex<double>>& v0,  ///< start vector of the Krylov subspace (e.g., random)
                int num_eigs,                                     ///< number of requested eigenvalues
