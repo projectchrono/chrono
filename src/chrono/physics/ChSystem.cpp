@@ -1732,7 +1732,7 @@ bool ChSystem::DoFrameDynamics(double frame_time, double step_size) {
 // System assembly
 // -----------------------------------------------------------------------------
 
-double ChSystem::ComputeAssemblyAccelerationError(bool keep_velocities, double dt) {
+double ChSystem::ComputeAssemblyAccelerationError(bool direct, double dt) {
     const auto& constraints = descriptor->GetConstraints();
     const auto& variables = descriptor->GetVariables();
     unsigned int n_q = descriptor->CountActiveVariables();
@@ -1741,11 +1741,11 @@ double ChSystem::ComputeAssemblyAccelerationError(bool keep_velocities, double d
         return 0;
 
     // Residuals c of the acceleration-level constraint equations Cq a + b = 0, and their violations r (r = c for a
-    // bilateral constraint). With the velocity level, the descriptor holds the linearized step of the assembly analysis
-    // that gave the accelerations, whose residuals divided by dt are c. The accelerations, applied forces, and reactions
-    // of the acceleration level then replace the data of that step in the descriptor, through the system state vectors,
-    // and the bias follows from b = c - Cq a. In both cases, the descriptor ends up holding the acceleration-level
-    // problem and its solution.
+    // bilateral constraint). If the accelerations come from the linearized step of the assembly analysis (direct =
+    // false), the descriptor holds that step, whose residuals divided by dt are c. The accelerations, applied forces, and
+    // reactions of the acceleration level then replace the data of that step in the descriptor, through the system state
+    // vectors, and the bias follows from b = c - Cq a. In both cases, the descriptor ends up holding the
+    // acceleration-level problem and its solution.
     ChVectorDynamic<> c(n_c);
     ChVectorDynamic<> r(n_c);
     for (const auto& constr : constraints) {
@@ -1754,7 +1754,7 @@ double ChSystem::ComputeAssemblyAccelerationError(bool keep_velocities, double d
             r(constr->GetOffset()) = constr->Violation(c(constr->GetOffset()));
         }
     }
-    if (!keep_velocities) {
+    if (!direct) {
         c /= dt;
         r /= dt;
         ChStateDelta A;
@@ -1778,7 +1778,7 @@ double ChSystem::ComputeAssemblyAccelerationError(bool keep_velocities, double d
             continue;
         unsigned int i = constr->GetOffset();
         Cqa(i) = constr->ComputeJacobianTimesState();
-        if (!keep_velocities)
+        if (!direct)
             constr->SetRightHandSide(c(i) - Cqa(i));
         b(i) = constr->GetRightHandSide();
         l_abs(i) = std::abs(constr->GetLagrangeMultiplier());
@@ -1864,15 +1864,26 @@ AssemblyAnalysis::ExitFlag ChSystem::DoAssembly(int action, int max_num_iteratio
     // Prepare lists of variables and constraints
     DescriptorPrepareInject();
 
-    // Without the velocity level, the acceleration level is solved as such, where an open unilateral constraint would
-    // act as closed (see ChAssemblyAnalysis). Leave the system state untouched and report it.
-    bool keep_velocities = (action & AssemblyAnalysis::Level::ACCELERATION) && !(action & AssemblyAnalysis::Level::VELOCITY);
-    if (keep_velocities) {
-        for (const auto& constr : descriptor->GetConstraints()) {
-            if (constr->IsActive() && constr->GetMode() != ChConstraint::Mode::LOCK)
-                return AssemblyAnalysis::ExitFlag::UNSUPPORTED_UNILATERAL;
+    // Whether a unilateral constraint acts is decided at velocity level. Without the velocity level, the acceleration
+    // level would treat an open unilateral constraint as closed (see ChAssemblyAnalysis): leave the system state
+    // untouched and report it.
+    bool has_unilateral = false;
+    for (const auto& constr : descriptor->GetConstraints()) {
+        if (constr->IsActive() && constr->GetMode() != ChConstraint::Mode::LOCK) {
+            has_unilateral = true;
+            break;
         }
     }
+    bool with_velocity = action & AssemblyAnalysis::Level::VELOCITY;
+    bool with_acceleration = action & AssemblyAnalysis::Level::ACCELERATION;
+    if (with_acceleration && !with_velocity && has_unilateral)
+        return AssemblyAnalysis::ExitFlag::UNSUPPORTED_UNILATERAL;
+
+    // Without unilateral constraints, the accelerations and reactions come directly from the acceleration-level
+    // equations at the state left by the other levels, so that the residual of an iterative solver is not amplified.
+    // With unilateral constraints, they come from the linearized step that follows the velocity level in the analysis,
+    // which decides the active set at velocity level (see ChAssemblyAnalysis).
+    bool direct_acceleration = with_acceleration && !has_unilateral;
 
     ChAssemblyAnalysis assembling(*this);
     assembling.SetMaxAssemblyIters(max_num_iterationsNR);
@@ -1886,11 +1897,19 @@ AssemblyAnalysis::ExitFlag ChSystem::DoAssembly(int action, int max_num_iteratio
     assembling.SetAbsToleranceResidual(abstol_residualNR);
     assembling.SetRelToleranceUpdate(reltol_updateNR);
     assembling.SetAbsToleranceUpdate(abstol_updateNR);
-    AssemblyAnalysis::ExitFlag exit_flag = assembling.AssemblyAnalysis(action, step);
+    AssemblyAnalysis::ExitFlag exit_flag;
+    if (direct_acceleration && with_velocity) {
+        // The acceleration level alone, after the other levels.
+        exit_flag = assembling.AssemblyAnalysis(action & ~AssemblyAnalysis::Level::ACCELERATION, step);
+        if (assembling.AssemblyAnalysis(AssemblyAnalysis::Level::ACCELERATION, step) == AssemblyAnalysis::ExitFlag::NOT_CONVERGED)
+            exit_flag = AssemblyAnalysis::ExitFlag::NOT_CONVERGED;
+    } else {
+        exit_flag = assembling.AssemblyAnalysis(action, step);
+    }
 
     // Check the accuracy of the acceleration-level solve (see SetAssemblyAccelerationTolerance()).
-    if ((action & AssemblyAnalysis::Level::ACCELERATION) && exit_flag != AssemblyAnalysis::ExitFlag::NOT_CONVERGED) {
-        assembly_acc_error = ComputeAssemblyAccelerationError(keep_velocities, step);
+    if (with_acceleration && exit_flag != AssemblyAnalysis::ExitFlag::NOT_CONVERGED) {
+        assembly_acc_error = ComputeAssemblyAccelerationError(direct_acceleration, step);
         if (assembly_acc_error > assembly_acc_tol)
             exit_flag = AssemblyAnalysis::ExitFlag::ACCELERATION_INACCURATE;
     }

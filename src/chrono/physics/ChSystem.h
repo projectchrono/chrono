@@ -249,10 +249,12 @@ class ChApi ChSystem : public ChIntegrableIIorder {
     /// Velocity-level assembling projects the velocities onto the velocity-level constraints: a consistent velocity is
     /// kept, and so are the states that items keep at velocity level without any constraint on them (e.g., the
     /// integrated angle of a speed motor).
-    /// Acceleration-level assembling is performed by a small linearized step (see ChAssemblyAnalysis). Requested without
-    /// the velocity level, it keeps the velocities and computes the accelerations and reactions at the current state;
-    /// it then does not support unilateral constraints (e.g., joint limits): if the system has any, no assembly is
-    /// performed, the system state is left unchanged, and the function returns UNSUPPORTED_UNILATERAL.
+    /// Acceleration-level assembling computes the accelerations and reactions from the acceleration-level equations, at
+    /// the positions and velocities left by the other levels or, if requested alone, at the current state. Whether a
+    /// unilateral constraint (e.g., a joint limit) acts is decided at velocity level: with unilateral constraints, the
+    /// accelerations come from a small linearized step that follows the velocity level (see ChAssemblyAnalysis), and
+    /// without the velocity level, no assembly is performed, the system state is left unchanged, and the function
+    /// returns UNSUPPORTED_UNILATERAL.
     /// Argument 'action' can be one of AssemblyLevel enum values (POSITION, VELOCITY, ACCELERATION, or FULL).
     /// These values can also be combined using bit operations.
     /// Returns NOT_CONVERGED if the assembly failed (impossible assembly?) and ACCELERATION_INACCURATE if the
@@ -276,11 +278,11 @@ class ChApi ChSystem : public ChIntegrableIIorder {
     /// or node, the largest acceleration along the constraint that forces as large as those acting on it (its applied
     /// forces plus the magnitudes of all constraint reactions on it) can produce, whatever their direction. The largest
     /// of these ratios is dimensionless, so the tolerance does not depend on the units of the model; if it exceeds the
-    /// tolerance, DoAssembly() returns ACCELERATION_INACCURATE (see GetAssemblyAccelerationError()). With the velocity
-    /// level, the accelerations are a velocity increment over a 1e-6 internal step, and the residual of that step is
-    /// divided by the step. Direct solvers, MINRES and GMRES leave ratios of about 1e-10 or less. The check covers the
-    /// constraint equations only, so it cannot detect an inaccurate solution of the equations of motion themselves, as
-    /// may be returned by BICGSTAB.
+    /// tolerance, DoAssembly() returns ACCELERATION_INACCURATE (see GetAssemblyAccelerationError()). With unilateral
+    /// constraints and the velocity level, the accelerations are a velocity increment over a 1e-6 internal step, and the
+    /// residual of that step is divided by the step. Direct solvers, MINRES and GMRES leave ratios of about 1e-10 or
+    /// less. The check covers the constraint equations only, so it cannot detect an inaccurate solution of the equations
+    /// of motion themselves, as may be returned by BICGSTAB.
     void SetAssemblyAccelerationTolerance(double tol) { assembly_acc_tol = tol; }
 
     /// Get the tolerance for the accuracy check of the acceleration-level assembly.
@@ -899,10 +901,10 @@ class ChApi ChSystem : public ChIntegrableIIorder {
     void InitializeItems();
 
     /// Return the accuracy estimate of the acceleration-level solve of the assembly analysis just performed.
-    /// See SetAssemblyAccelerationTolerance(). With the velocity level (keep_velocities = false), the system descriptor
-    /// holds the linearized step over the internal step dt that gave the accelerations, which this function replaces
-    /// with the acceleration-level problem.
-    double ComputeAssemblyAccelerationError(bool keep_velocities, double dt);
+    /// See SetAssemblyAccelerationTolerance(). If the accelerations come from the linearized step over the internal step
+    /// dt (direct = false), the system descriptor holds that step, which this function replaces with the
+    /// acceleration-level problem.
+    double ComputeAssemblyAccelerationError(bool direct, double dt);
 
     std::string m_name;                                     ///< system name
     ChAssembly assembly;                                    ///< underlying mechanical assembly

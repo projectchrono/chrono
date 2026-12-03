@@ -60,11 +60,14 @@ enum class ExitFlag {
 /// by central differences of the velocity residual Cq v + Ct (step 1e-6, see
 /// ChIntegrableIIorder::LoadConstraint_Bias), with a roundoff error of about 1e-10 times the magnitude of Cq v and Ct.
 /// Like the implicit integrators, the analysis scatters perturbed states to the system and expects the
-/// update of every item to be a function of (position, velocity, time) only. Accelerations and reactions
-/// are formed from a velocity increment over the step dt passed to AssemblyAnalysis() (1e-6 when called
-/// through ChSystem::DoAssembly()), so the residual of an iterative solver is amplified by 1/dt in them.
-/// When they matter, use a direct solver (SPARSE_LU, SPARSE_QR), MINRES or GMRES, or, if unilateral
-/// constraints require a VI solver, BARZILAIBORWEIN. The default PSOR solver can leave large acceleration errors
+/// update of every item to be a function of (position, velocity, time) only. With the velocity level, accelerations
+/// and reactions are formed from a velocity increment over the step dt passed to AssemblyAnalysis() (1e-6 when called
+/// through ChSystem::DoAssembly()), so the residual left by an iterative solver in the velocities is amplified by 1/dt
+/// in them. ChSystem::DoAssembly() therefore uses this form only for systems with unilateral constraints; otherwise it
+/// requests the acceleration level separately, after the other levels, so that the accelerations come directly from
+/// the acceleration-level equations (see below). Accurate accelerations need an accurate solver: a direct solver
+/// (SPARSE_LU, SPARSE_QR), MINRES or GMRES, or, if unilateral constraints require a VI solver,
+/// BARZILAIBORWEIN. The default PSOR solver can leave large acceleration errors
 /// near singular configurations (several m/s^2 for a slider-crank modeled in SI units, at a dead center), APGD
 /// and PJACOBI even in regular ones. ChSystem::DoAssembly() checks the residual of the acceleration-level solve,
 /// relative to the terms of each constraint equation, and returns ExitFlag::ACCELERATION_INACCURATE if it is too large
@@ -74,8 +77,8 @@ enum class ExitFlag {
 /// reactions are computed at the current state (after the position-level assembly, if requested) from the
 /// acceleration-level equations M a = f + Cq' l and Cq a + b = 0, with the same bias b. The accelerations come
 /// directly from this solve, so the residual of an iterative solver is not amplified by 1/dt. An open unilateral constraint would act as closed at acceleration level,
-/// so ChSystem::DoAssembly() does not perform this analysis on a system with unilateral constraints and returns
-/// ExitFlag::UNSUPPORTED_UNILATERAL instead.
+/// so ChSystem::DoAssembly() does not perform this analysis without the velocity level on a system with unilateral
+/// constraints and returns ExitFlag::UNSUPPORTED_UNILATERAL instead.
 /// NSC contacts are not supported. The active set and the friction are decided at velocity level, where the
 /// -C/dt stabilization with the tiny step dt admits an approach velocity of gap/dt, and the contact rows also
 /// enter the position-level iterations. As a result, contacts present at the time of the analysis corrupt all

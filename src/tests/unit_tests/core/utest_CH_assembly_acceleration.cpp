@@ -24,14 +24,15 @@
 // (issue #846), so the tests run at several angular speeds; omega = 0 is the case
 // that always passed. The quadratic-velocity term is obtained by central
 // differences of the velocity residual Cq v + Ct with step 1e-6; its roundoff is
-// about 1e-10 |v|. With the VELOCITY level, the reported acceleration is a velocity
-// increment over the internal step dt = 1e-6, so the residual of the linear solver
-// is amplified by 1/dt. The tests run at L = 1 and L = 100, with the
-// Barzilai-Borwein iterative solver and with a direct sparse solver.
+// about 1e-10 |v|. The tests run at L = 1 and L = 100, with the Barzilai-Borwein
+// iterative solver and with a direct sparse solver.
 //
 // Requested without the VELOCITY level, the ACCELERATION level keeps the positions and
-// velocities and solves the acceleration-level equations at the current state, where
-// the residual of the linear solver is not amplified.
+// velocities and solves the acceleration-level equations at the current state. Without
+// unilateral constraints, it does so also after the VELOCITY level, so the residual of
+// the linear solver is not amplified. With unilateral constraints, the accelerations
+// come from a linearized step over the internal step dt = 1e-6, which decides the
+// active set at velocity level and amplifies the velocity residual by 1/dt.
 //
 // The VELOCITY level projects the velocities onto the velocity-level constraints. It
 // keeps a consistent velocity, does not turn a position-level constraint violation
@@ -243,7 +244,7 @@ TEST(AssemblyAnalysis, acceleration_level_includes_quadratic_velocity_term) {
     // keeps the consistent initial velocity.
     for (double L : {1.0, 100.0}) {
         for (ChSolver::Type solver : {ChSolver::Type::BARZILAIBORWEIN, ChSolver::Type::SPARSE_QR}) {
-            const double tol = 1e-6;  // the solver residual is amplified by 1/dt (see file header)
+            const double tol = 1e-6;  // the solver residual is not amplified (see file header)
             for (double omega : {0.0, 1.0, 2.0, 3.0}) {
                 PendulumResult r = RunPendulum(omega, L, solver, AssemblyAnalysis::Level::FULL);
                 std::cout << "L = " << L << "  solver = " << (solver == ChSolver::Type::SPARSE_QR ? "SPARSE_QR" : "BB       ") << "  omega = " << omega
@@ -443,6 +444,29 @@ TEST(AssemblyAnalysis, velocity_level_unilateral_constraint) {
     }
 }
 
+TEST(AssemblyAnalysis, full_assembly_with_unilateral_constraint) {
+    // With a unilateral constraint, the full assembly decides at velocity level whether it acts. A taut rope
+    // (ChLinkDistance in UNILATERAL_MAXDISTANCE mode, the bob at distance L = 1 and moving on the circle) gives the
+    // acceleration and the reaction of the bilateral pendulum, while a slack one (the bob at 0.9) leaves the bob in free
+    // fall, without reaction.
+    for (double d : {1.0, 0.9}) {
+        Pendulum p(2.0, 1.0, ChSolver::Type::BARZILAIBORWEIN);
+        p.link->SetMode(ChLinkDistance::Mode::UNILATERAL_MAXDISTANCE);
+        p.bob->SetPos(p.phat * d);
+
+        auto flag = p.sys.DoAssembly(AssemblyAnalysis::Level::FULL);
+        const ChVector3d v = p.bob->GetPosDt();
+        const ChVector3d a_exact = d == 1.0 ? p.ExactAcc(v) : ChVector3d(0, -G, 0);
+        const ChVector3d F_exact = d == 1.0 ? p.ExactForceOnBob(v) : ChVector3d(0, 0, 0);
+        std::cout << "full assembly, rope at d = " << d << ": |a err| = " << (p.bob->GetPosDt2() - a_exact).Length() << "  |F err| = " << (p.ReactionOnBobAbs() - F_exact).Length()
+                  << std::endl;
+        EXPECT_NE(flag, AssemblyAnalysis::ExitFlag::NOT_CONVERGED) << "d = " << d;
+        EXPECT_NE(flag, AssemblyAnalysis::ExitFlag::ACCELERATION_INACCURATE) << "d = " << d;
+        EXPECT_LT((p.bob->GetPosDt2() - a_exact).Length(), 1e-6) << "d = " << d;
+        EXPECT_LT((p.ReactionOnBobAbs() - F_exact).Length(), 1e-6) << "d = " << d;
+    }
+}
+
 TEST(AssemblyAnalysis, free_body_gets_gravity_and_no_reactions) {
     ChSystemNSC sys;
     sys.SetGravitationalAcceleration(ChVector3d(0, -G, 0));
@@ -518,14 +542,15 @@ TEST(AssemblyAnalysis, motor_driven_body_matches_prescribed_motion) {
     // and the time part of the quadratic-velocity term. Exact: angular velocity thetad and angular
     // acceleration thetadd about z; a_COM = alpha x r_vec - thetad^2 r_vec. Gravity off to isolate it.
     //
-    // Six coupled constraints (revolute lock + angle): the reported acceleration is a velocity increment
-    // divided by dt = 1e-6, so an iterative solver's residual in the velocity is amplified by 1e6. The
-    // accuracy assertions therefore use the direct sparse solver and the Barzilai-Borwein solver. With the
-    // default PSOR settings the velocity residual (about 1e-2 here) becomes an O(1e4) acceleration error,
-    // which DoAssembly() must report as ACCELERATION_INACCURATE, unless the tolerance of that check is raised
-    // (its estimate is only about 3e-4 here, as the wrong solution also inflates the terms it is compared with).
-    // This amplification is a property of the velocity-increment definition that the assembly has always
-    // used, not of the quadratic-velocity term.
+    // Six coupled constraints (revolute lock + angle). The body starts at rest while the motor prescribes a
+    // nonzero speed, so the velocity level must change the velocities, which the default PSOR settings do
+    // only to a residual of about 1e-2 here. Without unilateral constraints, the accelerations come directly
+    // from the acceleration-level equations at the projected state, so this residual is not amplified (as a
+    // velocity increment over the internal step of 1e-6, it would give an acceleration error of about 1e4).
+    // PSOR still leaves an acceleration error of about 0.2, which DoAssembly() must report as
+    // ACCELERATION_INACCURATE, unless the tolerance of that check is raised (its estimate is about 4e-4 here,
+    // as the wrong solution also inflates the terms it is compared with). The accuracy assertions use the
+    // direct sparse solver and the Barzilai-Borwein solver.
     const double r = 0.8;
     const double pi = 3.14159265358979323846;
     struct Case {
@@ -573,11 +598,12 @@ TEST(AssemblyAnalysis, motor_driven_body_matches_prescribed_motion) {
                   << "  alpha.z = " << body->GetAngAccParent().z() << "  |v err| = " << v_err << "  |a err| = " << a_err
                   << "  check estimate = " << sys.GetAssemblyAccelerationError() << std::endl;
         if (c.solver == ChSolver::Type::PSOR) {
-            // inaccurate accelerations, reported unless the check is effectively disabled
+            // inaccurate accelerations, reported unless the check is effectively disabled, but not amplified
             if (c.acc_tol > 0)
                 EXPECT_NE(flag, AssemblyAnalysis::ExitFlag::ACCELERATION_INACCURATE);
             else
                 EXPECT_EQ(flag, AssemblyAnalysis::ExitFlag::ACCELERATION_INACCURATE);
+            EXPECT_LT(a_err, 1.0);
             continue;
         }
         EXPECT_NE(flag, AssemblyAnalysis::ExitFlag::ACCELERATION_INACCURATE);
@@ -585,8 +611,8 @@ TEST(AssemblyAnalysis, motor_driven_body_matches_prescribed_motion) {
         EXPECT_LT((rvec - ChVector3d(r, 0, 0)).Length(), 1e-9);  // position-level assembly left the consistent configuration alone
         EXPECT_LT(v_err, 1e-6);
         EXPECT_LT((body->GetAngVelParent() - w_exact).Length(), 1e-6);
-        EXPECT_LT(a_err, 1e-3);
-        EXPECT_LT((body->GetAngAccParent() - al_exact).Length(), 1e-3);
+        EXPECT_LT(a_err, 1e-6);
+        EXPECT_LT((body->GetAngAccParent() - al_exact).Length(), 1e-6);
     }
 }
 
@@ -639,9 +665,7 @@ TEST(AssemblyAnalysis, accuracy_check_is_unit_independent) {
     // The spinning pendulum in meters and in millimeters, with the default PSOR solver. Its constraint residuals grow by
     // the factor 1000 of the length unit, but the estimate of the accuracy check is a ratio to the terms of each
     // equation, so it and the exit flag must not change. The estimate (about 3e-7) is below the default tolerance and
-    // above a tolerance of 1e-7. With the velocity level, the accelerations come from a velocity-level solve whose
-    // residual is divided by the internal step, so its roundoff shows in the estimate at about 1e-6 relative; the two
-    // estimates are compared to 1e-3.
+    // above a tolerance of 1e-7. The two estimates agree to roundoff (about 1e-11 relative) and are compared to 1e-8.
     for (int level : {AssemblyAnalysis::Level::ACCELERATION, AssemblyAnalysis::Level::FULL}) {
         for (double tol : {1e-4, 1e-7}) {
             double estimate[2];
@@ -654,7 +678,7 @@ TEST(AssemblyAnalysis, accuracy_check_is_unit_independent) {
             }
             std::cout << "unit change, level = " << level << "  tolerance = " << tol << "  estimate in m = " << estimate[0] << "  in mm = " << estimate[1]
                       << "  relative difference = " << std::abs(estimate[1] - estimate[0]) / estimate[0] << std::endl;
-            EXPECT_NEAR(estimate[1], estimate[0], 1e-3 * estimate[0]);
+            EXPECT_NEAR(estimate[1], estimate[0], 1e-8 * estimate[0]);
             EXPECT_EQ(flag[1], flag[0]);
             if (tol == 1e-4)
                 EXPECT_NE(flag[0], AssemblyAnalysis::ExitFlag::ACCELERATION_INACCURATE);
