@@ -391,8 +391,20 @@ int SolveEigenProblem(EigSolverType& eig_solver,
     if (eig_requests.size() == 0)
         return 0;
 
-    // disable the automatic sorting of eigenvalues for any case
-    bool sort_ritz_pairs_bkp = eig_solver.m_sort_ritz_pairs;
+    // The solver does not sort the eigenpairs of the requests: they are merged first, and sorted at the end if the solver
+    // is set to. The guard restores that setting and stops the timers when the function exits, also when the eigenvalue
+    // solver throws.
+    struct SolverStateGuard {
+        bool& sort_ritz_pairs;
+        const bool sort_ritz_pairs_saved;
+        ChTimer& timer_eigen_solver;
+        ChTimer& timer_solution_postprocessing;
+        ~SolverStateGuard() {
+            sort_ritz_pairs = sort_ritz_pairs_saved;
+            timer_eigen_solver.stop();
+            timer_solution_postprocessing.stop();
+        }
+    } guard{eig_solver.m_sort_ritz_pairs, eig_solver.m_sort_ritz_pairs, eig_solver.m_timer_eigen_solver, eig_solver.m_timer_solution_postprocessing};
     eig_solver.m_sort_ritz_pairs = false;
 
     if (eig_requests.size() == 1 && !uniquify) {
@@ -543,13 +555,8 @@ int SolveEigenProblem(EigSolverType& eig_solver,
     if (found_eigs != num_modes_total)
         eigvals.conservativeResize(found_eigs);
 
-    // re-enable original Ritz pairs sorting
-    eig_solver.m_sort_ritz_pairs = sort_ritz_pairs_bkp;
-
-    if (eig_solver.m_sort_ritz_pairs)
+    if (guard.sort_ritz_pairs_saved)
         eig_solver.SortRitzPairs(eigvals, eigvects);
-
-    eig_solver.m_timer_solution_postprocessing.stop();
 
     return found_eigs;
 }

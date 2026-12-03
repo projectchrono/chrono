@@ -968,3 +968,25 @@ TEST(ChModalAnalysisUndamped, free_beam_near_zero_throws_ChGeneralizedEigenSolve
 TEST(ChModalAnalysisUndamped, free_beam_near_zero_throws_ChGeneralizedEigenSolverKrylovSchur) {
     CheckFreeBeamNearZeroThrows<ChGeneralizedEigenSolverKrylovSchur>();
 }
+
+TEST(ChModalAnalysisUndamped, failed_solve_keeps_the_solver_settings) {
+    // A solve that throws must leave the eigenvalue solver as it was, here sorting the modes by increasing frequency:
+    // after it, two requests with the higher frequencies first must still return the ten modes of the free beam sorted.
+    ChSystemNSC sys;
+    auto assembly = BuildFreeBeam(sys, 0.02, 0.02);
+    auto solver = chrono_types::make_shared<ChGeneralizedEigenSolverLanczos>();
+    ChMatrixDynamic<double> eigvects;
+    ChVectorDynamic<double> eigvals;
+    ChVectorDynamic<double> freq;
+
+    ChModalAnalysisUndamped<ChGeneralizedEigenSolverLanczos> failing_solver(10, 1e-5, true, false, solver);
+    EXPECT_THROW(failing_solver.Solve(*assembly, eigvects, eigvals, freq), std::invalid_argument);
+
+    // four modes around 300 (the two pairs of bending modes) and six around 1 (the rigid-body modes)
+    std::vector<ChModalAnalysis::ChFreqSpan> spans = {{4, 300.0}, {6, 1.0}};
+    ChModalAnalysisUndamped<ChGeneralizedEigenSolverLanczos> modal_solver(spans, true, false, solver);
+    int num_modes = modal_solver.Solve(*assembly, eigvects, eigvals, freq);
+    ASSERT_EQ(num_modes, 10);
+    for (int i = 1; i < num_modes; i++)
+        EXPECT_LE(freq(i - 1), freq(i)) << "modes " << i - 1 << " and " << i << " out of order";
+}
