@@ -1007,6 +1007,13 @@ Notable fixes since the 10.0.0 release:
   0.54 instead of a constant 0.28 for the Viper wheel YAML demo). The slip angle is now imposed about
   the vertical axis through the wheel center. In addition, the reported steering angle of a wheel
   without a suspension is now zero; it previously repeated the imposed slip angle with opposite sign.
+- Stiff `ChExternalDynamicsODE` and `ChExternalDynamicsDAE` items (and therefore `ChHydraulicActuator`
+  and stiff `ChExternalFmu` models) counted their mass twice in the Newton matrix of the implicit
+  integrators: their Jacobian blocks repeated the mass that the solver already takes from the item's
+  variables. Newton now converges in far fewer iterations (about 5 times fewer for
+  `demo_MBS_hydraulic_actuator`), and the results of `EULER_IMPLICIT_LINEARIZED` and of runs with a
+  fixed number of Newton iterations change: these lagged the internal state rates, for example by
+  about 8% in the cylinder pressures of the hydraulic actuator demo with 3 Newton iterations per step.
 
 # Release 10.0.0 (2026-03-27)
 
