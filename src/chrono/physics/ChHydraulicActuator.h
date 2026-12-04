@@ -53,9 +53,6 @@ class ChApi ChHydraulicActuatorBase : public ChLinearActuator {
     /// Set the tank and pump pressures.
     void SetPressures(double pump_pressure, double tank_pressure);
 
-    /// Initialize the hydraulic actuator stand-alone.
-    virtual void Initialize() override;
-
     /// Access the hydraulic cylinder in this circuit.
     ChHydraulicCylinder& Cylinder() { return cyl; }
 
@@ -63,17 +60,24 @@ class ChApi ChHydraulicActuatorBase : public ChLinearActuator {
     ChHydraulicDirectionalValve4x3& DirectionalValve() { return dvalve; }
 
     /// Get the actuator force at the specified time.
-    /// Can be used in a co-simulation interface.
+    /// Can be used in a co-simulation interface. If called before the system is initialized (i.e., before the first
+    /// step), the actuator is initialized and the force corresponding to its initial conditions is returned.
     virtual double GetActuatorForce(double time) override;
 
     /// Get the current cylinder pressures.
+    /// If called before the system is initialized, the initial pressures are returned.
     std::array<double, 2> GetCylinderPressures();
 
     /// Get the current directional valve position.
+    /// If called before the system is initialized, the initial valve position is returned.
     double GetValvePosition();
 
   protected:
     ChHydraulicActuatorBase();
+
+    /// Initialization phase 2: process the initial cylinder pressures and valve displacement (see OnInitialize), then
+    /// load the initial conditions.
+    virtual void SetupInitialState() override;
 
     /// Process initial cylinder pressures and initial valve displacement.
     /// Optionally, if the initial load F0 is provided, a derived class may calculate consistent initial conditions

@@ -91,6 +91,9 @@ class CH_FSI_API ChFsiProblemSPH {
     /// This function must be called before Initialize().
     void AddRigidBody(std::shared_ptr<ChBody> body, const std::vector<ChVector3d>& bce, const ChFrame<>& rel_frame, bool check_embedded);
 
+    /// Check if the specified body was added as an FSI solid.
+    bool IsFsiSolid(std::shared_ptr<ChBody> body);
+
     /// Set the active domain for the specified body (assume already added with AddRigidBody).
     /// By default, this is an inverted AABB.
     /// This setting is used only for CRM problems and ignored for CFD problems.
@@ -125,10 +128,34 @@ class CH_FSI_API ChFsiProblemSPH {
     /// This function must be called before Initialize().
     void AddFeaMesh(std::shared_ptr<fea::ChMesh> mesh, bool check_embedded);
 
+    /// Check if the specified FEA mesh was added as an FSI solid.
+    bool IsFsiSolid(std::shared_ptr<fea::ChMesh> mesh);
+
     /// Set the active domain for the nodes of the specified mesh (assumed already added with AddFeaMesh).
     /// By default, this is an inverted AABB.
     /// This setting is used only for CRM problems and ignored for CFD problems.
     void SetActiveDomainMesh(std::shared_ptr<fea::ChMesh> mesh, const ChAABB& aabb);
+
+    /// Add a set of FEA segments to the FSI problem.
+    /// BCE markers are created on the segments with XYZ nodes. The segment set need not be associated with an FEA mesh.
+    /// To check for possible overlap with SPH particles, set 'check_embedded=true'.
+    /// This function must be called before Initialize().
+    void AddFeaSurface(std::shared_ptr<fea::ChContactSurfaceSegmentSet> surface, bool check_embedded);
+
+    /// Add a triangle surface over FEA nodes to the FSI problem.
+    /// BCE markers are created on the triangles with XYZ nodes. The surface need not be associated with an FEA mesh
+    /// (e.g., the surface of a deformable tire, see ChDeformableTire::GetSurfaceMesh).
+    /// To check for possible overlap with SPH particles, set 'check_embedded=true'.
+    /// This function must be called before Initialize().
+    void AddFeaSurface(std::shared_ptr<fea::ChContactSurfaceMesh> surface, bool check_embedded);
+
+    /// Check if the specified surface was added as an FSI solid (with AddFeaSurface).
+    bool IsFsiSolid(std::shared_ptr<fea::ChContactSurface> surface);
+
+    /// Set the active domain for the nodes of the specified surface (assumed already added with AddFeaSurface).
+    /// By default, this is an inverted AABB.
+    /// This setting is used only for CRM problems and ignored for CFD problems.
+    void SetActiveDomainSurface(std::shared_ptr<fea::ChContactSurface> surface, const ChAABB& aabb);
 
 #endif
 
@@ -151,6 +178,10 @@ class CH_FSI_API ChFsiProblemSPH {
     /// Set integration step size for multibody dynamics.
     /// If a value is not provided, the MBS system is integrated with the same step used for fluid dynamics.
     void SetStepsizeMBD(double step) { m_sysFSI->SetStepsizeMBD(step); }
+
+    /// Set the co-simulation coupling scheme (default: ChFsiSystem::CouplingScheme::CONCURRENT).
+    /// Must be set before the first call to DoStepDynamics.
+    void SetCouplingScheme(ChFsiSystem::CouplingScheme scheme) { m_sysFSI->SetCouplingScheme(scheme); }
 
     /// Explicitly set the computational domain limits.
     /// By default, this encompasses all SPH and BCE markers with no boundary conditions imposed in any direction.
@@ -308,6 +339,8 @@ class CH_FSI_API ChFsiProblemSPH {
 #ifdef CHRONO_FEA
     std::unordered_map<std::shared_ptr<fea::ChMesh>, size_t> m_fsi_meshes1D;  ///< map from ChMesh pointer to index in FSI mesh1D list
     std::unordered_map<std::shared_ptr<fea::ChMesh>, size_t> m_fsi_meshes2D;  ///< map from ChMesh pointer to index in FSI mesh2D list
+    std::unordered_map<std::shared_ptr<fea::ChContactSurface>, size_t> m_fsi_surfaces1D;  ///< map from surface pointer to index in FSI mesh1D list
+    std::unordered_map<std::shared_ptr<fea::ChContactSurface>, size_t> m_fsi_surfaces2D;  ///< map from surface pointer to index in FSI mesh2D list
 #endif
 
     std::shared_ptr<ChFsiFluidSystemSPH::ParticlePropertiesCallback> m_props_cb;  ///< callback for particle properties

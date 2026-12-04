@@ -19,20 +19,24 @@ namespace chrono {
 // Perturbation for finite-difference Jacobian approximation
 const double ChExternalDynamicsODE::m_FD_delta = 1e-8;
 
-ChExternalDynamicsODE::ChExternalDynamicsODE() {}
+ChExternalDynamicsODE::ChExternalDynamicsODE() : m_nstates(0), m_variables(nullptr) {}
 ChExternalDynamicsODE::~ChExternalDynamicsODE() {
     delete m_variables;
 }
 
 void ChExternalDynamicsODE::Initialize() {
+    InitializePhase(InitPhase::STRUCTURE);
+    InitializePhase(InitPhase::STATE);
+}
+
+void ChExternalDynamicsODE::SetupInitial() {
     m_nstates = GetNumStates();
     m_states.resize(m_nstates);
     m_rhs.resize(m_nstates);
 
-    SetInitialConditions(m_states);
-
+    delete m_variables;
     m_variables = new ChVariablesGenericDiagonalMass(m_nstates);
-    m_variables->GetMassDiagonal().Constant(m_nstates, 1);
+    m_variables->GetMassDiagonal().setOnes();
 
     if (IsStiff()) {
         m_jac.resize(m_nstates, m_nstates);
@@ -43,7 +47,14 @@ void ChExternalDynamicsODE::Initialize() {
     }
 }
 
+void ChExternalDynamicsODE::SetupInitialState() {
+    SetInitialConditions(m_states);
+}
+
 ChVectorDynamic<> ChExternalDynamicsODE::GetInitialStates() {
+    InitializePhase(InitPhase::STRUCTURE);
+    InitializePhase(InitPhase::STATE);
+
     ChVectorDynamic<> y0(m_nstates);
     SetInitialConditions(y0);
     return y0;
@@ -197,8 +208,9 @@ void ChExternalDynamicsODE::IntFromDescriptor(const unsigned int off_v,  // offs
 
 void ChExternalDynamicsODE::LoadKRMMatrices(double Kfactor, double Rfactor, double Mfactor) {
     if (IsStiff()) {
-        // Recall to flip sign to load R = -dQ/dv (K is zero here)
-        m_KRM.GetMatrix() = Mfactor * ChMatrixDynamic<>::Identity(m_nstates, m_nstates) - Rfactor * m_jac;
+        // Load only Rfactor * R, with R = -dQ/dv (K is zero here).
+        // The mass term (Mfactor times identity) is not included: the descriptor adds it from the item's variables.
+        m_KRM.GetMatrix() = -Rfactor * m_jac;
     }
 }
 

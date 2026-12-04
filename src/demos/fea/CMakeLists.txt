@@ -49,15 +49,11 @@ if(CH_ENABLE_MODULE_IRRLICHT OR CH_ENABLE_MODULE_VSG)
         demo_FEA_shellsANCF_3833
         demo_FEA_hexaANCF_3813
         demo_FEA_loads_dynamics
+        demo_FEA_modal_analysis
     )
     if(CH_ENABLE_MODULE_MUMPS)
        set(FEA_DEMOS ${FEA_DEMOS}
            demo_FEA_cablesMUMPS
-       )
-    endif()
-    if(CH_ENABLE_MODULE_MATLAB)
-       set(FEA_DEMOS ${FEA_DEMOS}
-           demo_FEA_cablesMATLAB
        )
     endif()
     if(CH_ENABLE_MODULE_PARDISO_MKL)
@@ -105,10 +101,6 @@ endif()
 
 if(CH_ENABLE_MODULE_MUMPS)
   list(APPEND LIBS "Chrono_mumps")
-endif()
-
-if(CH_ENABLE_MODULE_MATLAB)
-  list(APPEND LIBS "Chrono_matlab")
 endif()
 
 if(CH_ENABLE_MODULE_POSTPROCESS)

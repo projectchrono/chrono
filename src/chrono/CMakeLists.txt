@@ -116,6 +116,9 @@ set(Chrono_physics_SOURCES
     physics/ChExternalDynamicsDAE.cpp
     physics/ChAssembly.cpp
     physics/ChMassProperties.cpp
+    physics/ChModalAnalysis.cpp
+    physics/ChModalAnalysisUndamped.cpp
+    physics/ChModalAnalysisDamped.cpp
     )
 set(Chrono_physics_HEADERS
     physics/ChBodyFrame.h
@@ -142,6 +145,9 @@ set(Chrono_physics_HEADERS
     physics/ChExternalDynamicsDAE.h
     physics/ChAssembly.h
     physics/ChMassProperties.h
+    physics/ChModalAnalysis.h
+    physics/ChModalAnalysisUndamped.h
+    physics/ChModalAnalysisDamped.h
     )
 source_group(physics FILES ${Chrono_physics_SOURCES} ${Chrono_physics_HEADERS})
 
@@ -814,7 +820,6 @@ set(Chrono_collision_SOURCES
     collision/ChCollisionShapeCone.cpp
     collision/ChCollisionShapeConvexHull.cpp
     collision/ChCollisionShapeCylinder.cpp
-    collision/ChCollisionShapeCylindricalShell.cpp
     collision/ChCollisionShapeEllipsoid.cpp
     collision/ChCollisionShapePath2D.cpp
     collision/ChCollisionShapePoint.cpp
@@ -842,7 +847,6 @@ set(Chrono_collision_HEADERS
     collision/ChCollisionShapeCone.h
     collision/ChCollisionShapeConvexHull.h
     collision/ChCollisionShapeCylinder.h
-    collision/ChCollisionShapeCylindricalShell.h
     collision/ChCollisionShapeEllipsoid.h
     collision/ChCollisionShapePath2D.h
     collision/ChCollisionShapePoint.h
@@ -957,7 +961,6 @@ set(Chrono_collision_bullet_SOURCES
     collision/bullet/BulletCollision/CollisionShapes/cbtConvexTriangleMeshShape.cpp
     collision/bullet/BulletCollision/CollisionShapes/cbtOptimizedBvh.cpp
     collision/bullet/BulletCollision/CollisionShapes/cbtCylinderShape.cpp
-    collision/bullet/BulletCollision/CollisionShapes/cbtCylindricalShellShape.cpp
     collision/bullet/BulletCollision/CollisionShapes/cbtRoundedCylinderShape.cpp
     collision/bullet/BulletCollision/CollisionShapes/cbtRoundedBoxShape.cpp
     collision/bullet/BulletCollision/CollisionShapes/cbtMultiSphereShape.cpp
@@ -1141,6 +1144,9 @@ set(Chrono_solver_SOURCES
     solver/ChSolverADMM.cpp
     solver/ChKRMBlock.cpp
     solver/ChNlsolver.cpp
+    solver/ChGeneralizedEigenSolverSym.cpp
+    solver/ChGeneralizedEigenSolver.cpp
+    solver/ChKrylovSchurEig.cpp
     )
 set(Chrono_solver_HEADERS
     solver/ChSystemDescriptor.h
@@ -1159,6 +1165,10 @@ set(Chrono_solver_HEADERS
     solver/ChSolverPSOR.h
     solver/ChKRMBlock.h
     solver/ChNlsolver.h
+    solver/ChGeneralizedEigenSolverBase.h
+    solver/ChGeneralizedEigenSolverSym.h
+    solver/ChGeneralizedEigenSolver.h
+    solver/ChKrylovSchurEig.h
     )
 source_group(solver FILES ${Chrono_solver_SOURCES} ${Chrono_solver_HEADERS})
 
@@ -1275,6 +1285,7 @@ set(Chrono_inputoutput_HEADERS
     input_output/ChOutput.h
     input_output/ChOutputASCII.h
     input_output/ChCheckpoint.h
+    input_output/ChCheckpointBlock.h
     input_output/ChCheckpointASCII.h
     input_output/ChWriterCSV.h
     input_output/ChUtilsInputOutput.h
@@ -1284,6 +1295,7 @@ set(Chrono_inputoutput_SOURCES
     input_output/ChOutput.cpp
     input_output/ChOutputASCII.cpp
     input_output/ChCheckpoint.cpp
+    input_output/ChCheckpointBlock.cpp
     input_output/ChCheckpointASCII.cpp
     input_output/ChWriterCSV.cpp
     input_output/ChUtilsInputOutput.cpp
@@ -1291,9 +1303,11 @@ set(Chrono_inputoutput_SOURCES
 )
 if(HDF5_FOUND)
     set(Chrono_inputoutput_HEADERS ${Chrono_inputoutput_HEADERS}
+        input_output/ChUtilsHDF5.h
         input_output/ChOutputHDF5.h
     )
     set(Chrono_inputoutput_SOURCES ${Chrono_inputoutput_SOURCES}
+        input_output/ChUtilsHDF5.cpp
         input_output/ChOutputHDF5.cpp
     )
 endif()
@@ -1453,24 +1467,20 @@ set(Chrono_FILES
 
 # -------------------------------------------------------------------------------------------------
 # Disable all warnings from external code
+#
+# See cmake/ChronoWarnings.cmake for how this is done on each compiler. Note that
+# Chrono_collision_bullet_SOURCES also holds the four Chrono-authored Bullet
+# interface files (ChCollision*Bullet.cpp); they are silenced together with the
+# Bullet sources they wrap, as they were before.
 # -------------------------------------------------------------------------------------------------
 
-if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-  set_source_files_properties(${Chrono_collision_bullet_SOURCES} PROPERTIES COMPILE_OPTIONS "-Wno-everything")
-  set_source_files_properties(${Chrono_collision_convexdecompHACDv2_FILES} PROPERTIES COMPILE_OPTIONS "-Wno-everything")
-  set_source_files_properties(${Chrono_collision_convexdecompVHACD_FILES} PROPERTIES COMPILE_OPTIONS "-Wno-everything")
-  set_source_files_properties(${Chrono_tiny_obj_FILES} PROPERTIES COMPILE_OPTIONS "-Wno-everything")
-elseif(MSVC)
-  set_source_files_properties(${Chrono_collision_bullet_SOURCES} PROPERTIES COMPILE_OPTIONS "/w")
-  set_source_files_properties(${Chrono_collision_convexdecompHACDv2_FILES} PROPERTIES COMPILE_OPTIONS "/w")
-  set_source_files_properties(${Chrono_collision_convexdecompVHACD_FILES} PROPERTIES COMPILE_OPTIONS "/w")
-  set_source_files_properties(${Chrono_tiny_obj_FILES} PROPERTIES COMPILE_OPTIONS "/w")
-else()
-  set_source_files_properties(${Chrono_collision_bullet_SOURCES} PROPERTIES COMPILE_OPTIONS "-w")
-  set_source_files_properties(${Chrono_collision_convexdecompHACDv2_FILES} PROPERTIES COMPILE_OPTIONS "-w")
-  set_source_files_properties(${Chrono_collision_convexdecompVHACD_FILES} PROPERTIES COMPILE_OPTIONS "-w")
-  set_source_files_properties(${Chrono_tiny_obj_FILES} PROPERTIES COMPILE_OPTIONS "-w")
-endif()
+ch_disable_warnings_on_sources(
+    ${Chrono_collision_bullet_SOURCES}
+    ${Chrono_collision_convexdecompHACDv2_FILES}
+    ${Chrono_collision_convexdecompVHACD_FILES}
+    ${Chrono_tiny_obj_FILES}
+    ${Chrono_libstl_FILES}
+)
 
 # -------------------------------------------------------------------------------------------------
 # Add the Chrono_core library to the project
@@ -1498,17 +1508,33 @@ endif()
 # TODO DARIOM: CH_INCLUDES_BUILD can be removed, used only here now
 list(APPEND CH_INCLUDES_BUILD "${CMAKE_SOURCE_DIR}/src")
 list(APPEND CH_INCLUDES_BUILD "${PROJECT_BINARY_DIR}")
-list(APPEND CH_INCLUDES_BUILD "${CMAKE_SOURCE_DIR}/src/chrono/collision/bullet" )
-list(APPEND CH_INCLUDES_BUILD "${CMAKE_SOURCE_DIR}/src/chrono_thirdparty/HACDv2")
 
 list(APPEND CH_INCLUDES_INSTALL "include")
-list(APPEND CH_INCLUDES_INSTALL "include/chrono/collision/bullet")
-list(APPEND CH_INCLUDES_INSTALL "include/chrono_thirdparty/HACDv2")
+
+# Include directories that resolve third-party headers only. Kept separate from
+# the ones above so they can be marked SYSTEM: warnings raised inside these
+# headers are then not reported, neither here nor in projects consuming Chrono.
+list(APPEND CH_EXTERNAL_INCLUDES_BUILD "${CMAKE_SOURCE_DIR}/src/chrono/collision/bullet")
+list(APPEND CH_EXTERNAL_INCLUDES_BUILD "${CMAKE_SOURCE_DIR}/src/chrono_thirdparty")
+list(APPEND CH_EXTERNAL_INCLUDES_BUILD "${CMAKE_SOURCE_DIR}/src/chrono_thirdparty/HACDv2")
+
+list(APPEND CH_EXTERNAL_INCLUDES_INSTALL "include/chrono/collision/bullet")
+list(APPEND CH_EXTERNAL_INCLUDES_INSTALL "include/chrono_thirdparty")
+list(APPEND CH_EXTERNAL_INCLUDES_INSTALL "include/chrono_thirdparty/HACDv2")
 
 target_include_directories(Chrono_core PUBLIC
   "$<BUILD_INTERFACE:${CH_INCLUDES_BUILD}>"
   "$<INSTALL_INTERFACE:${CH_INCLUDES_INSTALL}>"
 )
+
+target_include_directories(Chrono_core ${CH_SYSTEM_INCLUDE_KEYWORD} PUBLIC
+  "$<BUILD_INTERFACE:${CH_EXTERNAL_INCLUDES_BUILD}>"
+  "$<INSTALL_INTERFACE:${CH_EXTERNAL_INCLUDES_INSTALL}>"
+)
+
+# Bundled Spectra headers, used only in the implementation of the symmetric eigensolver (not installed)
+target_include_directories(Chrono_core ${CH_SYSTEM_INCLUDE_KEYWORD} BEFORE PRIVATE
+                           "${CMAKE_SOURCE_DIR}/src/chrono_thirdparty/spectra")
 
 target_link_libraries(Chrono_core PUBLIC Eigen3::Eigen)
 
@@ -1651,9 +1677,12 @@ if(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
     endif()
 endif()
 
-if(${CMAKE_SYSTEM_NAME} MATCHES "Darwin")
-    target_link_options(Chrono_core PUBLIC $<$<COMPILE_LANGUAGE:CXX>:-Wl,-no_compact_unwind>)
-endif()
+# NOTE: do not add -Wl,-no_compact_unwind here. On arm64 macOS clang emits only
+# __compact_unwind for nearly every function, so suppressing the linker's __unwind_info leaves
+# each library with landing-pad tables (__gcc_except_tab) but no unwind tables. Every exception
+# thrown by Chrono then terminates the process instead of propagating: the unwinder cannot walk
+# out of the throwing frame, so not even catch(...) in the caller runs, and PyChrono aborts
+# instead of raising. x86_64 objects also carry __eh_frame, so Intel Macs never showed this.
 
 # Compiler warning level and disabled warnings
 

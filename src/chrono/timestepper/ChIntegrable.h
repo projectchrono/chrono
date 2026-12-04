@@ -292,8 +292,8 @@ class ChApi ChIntegrableIIorder : public ChIntegrable {
     /// This function must return true if successful and false otherwise.
     ///
     /// This default implementation uses the same functions already used for implicit integration.
-    /// WARNING: this implementation avoids the computation of the analytical expression for Qc, but
-    /// at the cost of three StateScatter updates (always complete updates).
+    /// It takes the bias of the acceleration-level constraint equations from LoadConstraint_Bias, which avoids an
+    /// analytical expression at the cost of three StateScatter updates (with the given update flags).
     virtual bool StateSolveA(ChStateDelta& Dvdt,        ///< result: computed a for a=dv/dt
                              ChVectorDynamic<>& L,      ///< result: computed Lagrange multipliers
                              const ChState& x,          ///< current state, x
@@ -410,6 +410,11 @@ class ChApi ChIntegrableIIorder : public ChIntegrable {
         throw std::runtime_error("LoadResidual_CqL() not implemented, implicit integrators cannot be used. ");
     }
 
+    /// Evaluate the constraint Jacobians Cq at the current state.
+    /// LoadResidual_CqL uses the Jacobians from the last evaluation; an integrator calls this function when it needs
+    /// Cq at the current state (and not at the last iterate of the linear solver).
+    virtual void LoadConstraintJacobians() {}
+
     /// Assuming   M*a = F(x,v,t) + Cq'*L
     ///         C(x,t) = 0
     /// Increment a vector Qc (usually the residual in a Newton Raphson iteration
@@ -435,6 +440,34 @@ class ChApi ChIntegrableIIorder : public ChIntegrable {
                                    ) override {
         throw std::runtime_error("LoadConstraint_Ct() not implemented, implicit integrators cannot be used. ");
     }
+
+    /// Increment a vector Qc with the product of the constraint Jacobian and a vector w:
+    ///    Qc += c*Cq*w
+    /// The Jacobians are evaluated at the current state.
+    virtual void LoadConstraint_Cqv(ChVectorDynamic<>& Qc,       ///< result: the Qc residual, Qc += c*Cq*w
+                                    const ChVectorDynamic<>& w,  ///< the w vector
+                                    const double c               ///< a scaling factor
+    ) {
+        throw std::runtime_error("LoadConstraint_Cqv() not implemented, acceleration-level constraint terms cannot be computed. ");
+    }
+
+    /// Increment a vector Qc with the bias b of the acceleration-level constraint equations Cq*a + b = 0.
+    ///    Qc += c*b
+    /// For a constraint at position level, b is the derivative of the velocity residual Cq*v + Ct along the motion at
+    /// fixed v. For a constraint at speed level, b is the derivative of the constraint itself (the Jacobian of such a
+    /// constraint must not depend on x). Both are obtained by central differences, with the states (x + delta*v, v,
+    /// T + delta) and (x - delta*v, v, T - delta), delta = 1e-6, scattered to the system with the given update flags
+    /// (which must include the Jacobians); the state (x, v, T) is scattered back at the end. The roundoff error in b is
+    /// about eps*|Cq*v|/delta, with eps the machine precision.
+    /// With c = 1, a vector Qc = b passed to StateSolveCorrection (with factors 1, 0, 0) gives the accelerations and
+    /// Lagrange multipliers at the state (x, v, T).
+    virtual void LoadConstraint_Bias(ChVectorDynamic<>& Qc,    ///< result: the Qc residual, Qc += c*b
+                                     const ChState& x,         ///< current state, x part
+                                     const ChStateDelta& v,    ///< current state, v part
+                                     const double T,           ///< current time T
+                                     const double c,           ///< a scaling factor
+                                     UpdateFlags update_flags  ///< flags for the updates of the perturbed states
+    );
 
     //
     // OVERRIDE ChIntegrable BASE MEMBERS TO SUPPORT 1st ORDER INTEGRATORS:

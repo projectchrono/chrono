@@ -60,7 +60,7 @@ The target GPU backend can be set via the CMake variable `CHRONO_GPU_BACKEND`, w
 Chrono can be configured and built with CUDA versions 12.8 or newer. Consult the [NVIDIA website](https://developer.nvidia.com/cuda-downloads) for instructions on installing CUDA and the necessary NVIDIA drivers for your machine and operating system.
 
 If using a CMake version newer than 3.23, the Chrono configuration sets the CUDA architectures to `all-major` (this can be changed to `native` or any other specific architecture). 
-__Note__: CUDA versions older than 13.0 include architecture 5.0 in `all-major`. That architecture is automatically excluded since it does not support `atomicAdd` in double precision. CUDA version 13.0 and newer have dropped support for architecture 5.0 and do not require any special treatment.
+__Note__: Chrono supports CUDA architectures 7.5 (Turing) and newer, the range supported by CUDA 13. Older architectures (Volta, Pascal, and earlier) that CUDA 12 still includes in `all-major` are automatically excluded.
 
 For older CMake versions, it is the user's responsibility to properly set `CHRONO_CUDA_ARCHITECTURES` to a value appropriate for their GPU card (note that a compute capability of "8.9" must be entered as `89`).
 
@@ -83,7 +83,7 @@ The Thrust library is used, with different back-ends, in various Chrono features
 
 The easiest way to obtain the Thrust (headers-only) library is as part of a recent CUDA distribution. This allows using the latest Thrust version (e.g., 2.8.2 in CUDA 12.9.0). For **`CHRONO_GPU_BACKEND=HIP`**, the ROCm installation supplies **rocThrust** headers compatible with the HIP toolchain.
 
-It is possible to use Thrust stand-alone (e.g., for use on machines without an NVIDIA GPU to enable the Chrono::Multicore module). However, that requires using an older version of Thrust from its [GitHub repository](https://github.com/NVIDIA/thrust). Note that the latest version available there is 2.1.0, but the latest version that works with Chrono without any modifications is **1.7.1**.
+It is possible to use Thrust stand-alone (e.g., for use on machines without an NVIDIA GPU to enable the Chrono::Multicore module). However, that requires using an older version of Thrust from its [GitHub repository](https://github.com/NVIDIA/thrust). Note that the latest version available there is 2.1.0, but the latest version that works with Chrono without any modifications is **1.17.1**.
 
 #### MPI support {#mpi}
 
@@ -127,7 +127,6 @@ Currently, scripts are provided for the following packages:
 - GL and GLEW -- OpenGL packages (optionally) used in Chrono::Sensor
 - MUMPS -- a direct sparse linear solver required by Chrono::Mumps
 - OpenCRG -- a file format for road description used (optionally) in Chrono::Vehicle
-- Spectra -- an algebra package required by Chrono::Modal
 - URDF -- URDF file parser utilities optionally used by Chrono::Parsers
 - VDB -- OpenVDB packages optionally used in Chrono::Sensor
 - VSG -- VulkanSceneGraph packages required by Chrono::VSG
@@ -149,7 +148,6 @@ E:\Packages\eigen\share\eigen3\cmake;
 E:\Packages\vsg\lib\cmake;
 E:\Packages\urdf\lib\urdfdom\cmake;
 E:\Packages\urdf\CMake;
-E:\Packages\spectra\share\spectra\cmake;
 E:\Packages\gl\lib\cmake;
 E:\Packages\mumps\cmake;
 C:\occt-7.9.2\occt-vc14-64\cmake;

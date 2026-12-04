@@ -7,8 +7,8 @@ This is a collection of tutorials for users of the [PyChrono](@ref pychrono_intr
 We suggest you study them in the presented order of increasing difficulty.
 
 The examples below show how to use the Chrono API **from the Python side**.
-For examples of using Chrono::Python to parse and execute Python programs **from the C++ side** see the 
-[tutorials for the C++ Chrono Python module](@ref tutorial_table_of_content_chrono_python).
+For examples of parsing and executing Python programs **from the C++ side**, see the
+[Python parser tutorials](@ref tutorial_table_of_content_chrono_python).
 
 <span style="color:red;font-weight:bold">ATTENTION!</span> Sources for these demos, **compatible** with the version of the Chrono libraries you have installed, can be found in the following locations:
 - if you have a clone of the Chrono sources and you have built PyChrono from scratch, the code for the Python demos mentioned below can be found in the Chrono source tree under `src/demos/python/`;

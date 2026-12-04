@@ -28,8 +28,9 @@
 #include "chrono_vehicle/utils/ChVehicleUtilsJSON.h"
 #include "chrono_vehicle/wheeled_vehicle/test_rig/ChWheelTestRig.h"
 #include "chrono_vehicle/terrain/CRMTerrain.h"
+#include "chrono_vehicle/wheeled_vehicle/tire/ChForceElementTire.h"
 #ifdef CHRONO_FEA
-    #include "chrono_vehicle/wheeled_vehicle/tire/ChDeformableTire.h"
+    #include "chrono_vehicle/wheeled_vehicle/tire/ChFEATire.h"
 #endif
 
 #include "chrono_fsi/sph/visualization/ChSphVisualizationVSG.h"
@@ -59,6 +60,9 @@ std::string tire_json = "Polaris/Polaris_RigidMeshTire.json";
 // Wheel specification file
 std::string wheel_json = "Polaris/Polaris_Wheel.json";
 
+// Normal load (static wheel load, appropriate for the selected vehicle)
+double normal_load = 2500;  // Polaris
+
 double render_fps = 100;
 bool debug_output = false;
 bool gnuplot_output = true;
@@ -75,6 +79,12 @@ int main() {
 
     auto wheel = ReadWheelJSON(GetVehicleDataFile(wheel_json));
     auto tire = ReadTireJSON(GetVehicleDataFile(tire_json));
+
+    // Handling tires have no collision geometry and cannot interact with CRM terrain
+    if (std::dynamic_pointer_cast<ChForceElementTire>(tire)) {
+        cerr << "ERROR: Handling tire models cannot be used with CRM terrain." << endl;
+        return 1;
+    }
 
     bool fea_tire = false;
 #ifdef CHRONO_FEA
@@ -130,16 +140,15 @@ int main() {
 
     sys->SetNumThreads(num_threads_chrono, num_threads_collision, num_threads_eigen);
     SetChronoSolver(*sys, solver_type, integrator_type, num_threads_pardiso);
-    tire->SetStepsize(step_size);
 
     // -----------------------------
     // Create and configure test rig
     // -----------------------------
 
-    ChWheelTestRig rig(wheel, tire, *sys);
+    ChWheelTestRig rig(*sys, wheel, tire);
 
     rig.SetGravitationalAcceleration(9.8);
-    rig.SetNormalLoad(2500);
+    rig.SetNormalLoad(normal_load);
 
     ////rig.SetCamberAngle(+15 * CH_DEG_TO_RAD);
 
@@ -159,22 +168,22 @@ int main() {
 
     rig.SetTerrainCRM(size, params);
 
+    // Set a single active domain of estimated size associated with the spindle body
+    rig.SetWheelActiveDomain();
+
     // -----------------
     // Set test scenario
     // -----------------
 
     // Scenario: driven wheel
-    ////rig.SetAngSpeedFunction(chrono_types::make_shared<ChFunctionConst>(10.0));
-    ////rig.Initialize();
+    ////rig.SetAngSpeedFunction(chrono_types::make_shared<ChFunctionConst>(60.0 * CH_RPM_TO_RAD_S));
 
     // Scenario: pulled wheel
     ////rig.SetLongSpeedFunction(chrono_types::make_shared<ChFunctionConst>(1.0));
-    ////rig.Initialize();
 
     // Scenario: imobilized wheel
     ////rig.SetLongSpeedFunction(chrono_types::make_shared<ChFunctionConst>(0.0));
     ////rig.SetAngSpeedFunction(chrono_types::make_shared<ChFunctionConst>(0.0));
-    ////rig.Initialize();
 
     // Scenario: prescribe all motion functions
     //   longitudinal speed: 0.2 m/s
@@ -198,7 +207,7 @@ int main() {
 
 #ifdef CHRONO_FEA
     // Optionally, modify tire visualization (can be done only after initialization)
-    if (auto tire_def = std::dynamic_pointer_cast<ChDeformableTire>(tire)) {
+    if (auto tire_def = std::dynamic_pointer_cast<ChFEATire>(tire)) {
         auto visFEA = chrono_types::make_shared<ChVisualShapeFEA>();
         visFEA->SetFEMdataType(ChVisualShapeFEA::DataType::NODE_SPEED_NORM);
         visFEA->SetShellResolution(3);
@@ -307,6 +316,12 @@ int main() {
 
         rig.Advance(step_size);
         sim_time += sys->GetTimerStep();
+
+        // End the simulation when the wheel reaches the end of the terrain patch
+        if (rig.PatchEndReached()) {
+            cout << "\nEnd of terrain patch reached at t = " << sys->GetChTime() << endl;
+            break;
+        }
 
         auto long_slip = rig.GetLongitudinalSlip();
         auto slip_angle = rig.GetSlipAngle();

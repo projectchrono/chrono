@@ -43,10 +43,9 @@ class ChApi ChActuator : public ChExternalDynamicsODE {
     /// Evaluate the provided actuator input function and clamp return value to [-1,1].
     double GetInput(double t) const;
 
-    /// Initialize the actuator stand-alone.
-    /// This function is called from Connect() if the actuator is attached to bodies.
-    /// this function should be called explicitly only in a co-simulation setting.
-    virtual void Initialize() override { ChExternalDynamicsODE::Initialize(); }
+    /// Deprecated: a stand-alone actuator (with actuator position and rate provided from the outside) no longer
+    /// requires a call to Initialize(), as the containing system initializes it automatically.
+    using ChExternalDynamicsODE::Initialize;
 
   protected:
     ChActuator();

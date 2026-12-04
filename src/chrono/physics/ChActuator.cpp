@@ -88,9 +88,6 @@ void ChLinearActuator::SetInitialLoad(double initial_load) {
 void ChLinearActuator::Connect(std::shared_ptr<ChBody> body1, std::shared_ptr<ChBody> body2, bool local, ChVector3d loc1, ChVector3d loc2) {
     is_attached = true;
 
-    // Call base initialization (external dynamics)
-    Initialize();
-
     // Cache connected bodies and body local connection points
     m_body1 = body1.get();
     m_body2 = body2.get();
@@ -241,9 +238,6 @@ void ChRotationalActuator::AdjustAngle() {
 
 void ChRotationalActuator::Connect(std::shared_ptr<ChBody> body1, std::shared_ptr<ChBody> body2, const ChFrame<>& frame) {
     is_attached = true;
-
-    // Call base initialization (external dynamics)
-    Initialize();
 
     // Cache connected bodies
     m_body1 = body1.get();

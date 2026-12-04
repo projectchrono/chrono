@@ -31,19 +31,15 @@
 
 /**
     @defgroup modal MODAL module
-    @brief Modal analysis and substructuring
+    @brief Modal reduction (substructuring)
 
-    Using this module, you can perform modal analysis directly in Chrono.
-    This can be useful for computing natural frequencies, for computing stability (complex eigenvalue analysis, with
-    damping matrices), or for substructuring (where subassemblies are replaced by modal bodies).
+    Using this module, you can replace subassemblies with modal bodies (substructuring).
+    The modal analysis it builds on (natural frequencies, complex eigenvalue analysis with damping matrices) is part of
+    the core Chrono module.
 
     For additional information, see:
     - the [installation guide](@ref module_modal_installation)
     - the [tutorials](@ref tutorial_root)
-
-    @{
-        @defgroup modal_vis Run-time visualization
-    @}
 */
 
 namespace chrono {
