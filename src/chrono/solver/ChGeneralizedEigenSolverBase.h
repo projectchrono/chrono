@@ -432,7 +432,8 @@ int SolveEigenProblem(EigSolverType& eig_solver,
             eigvects.conservativeResize(Eigen::NoChange_t::NoChange, found_eigs);
 
     } else {
-        constexpr bool is_complex = Eigen::NumTraits<ScalarType>::IsComplex;
+        // static, so the lambdas below use it without capturing it (MSVC rejects a captured constexpr in if constexpr)
+        static constexpr bool is_complex = Eigen::NumTraits<ScalarType>::IsComplex;
         const int num_rows = eigvects_clipping ? eigvects_clipping_length : static_cast<int>(A.rows());
 
         // Solve all requests first: the comparison of eigenvalues below uses the magnitude of all those found.
