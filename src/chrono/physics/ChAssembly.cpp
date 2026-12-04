@@ -141,8 +141,10 @@ void ChAssembly::AddBody(std::shared_ptr<ChBody> body) {
     body->SetSystem(system);
     bodylist.push_back(body);
 
-    system->m_items_pending = true;
-    system->is_updated = false;
+    if (system) {
+        system->m_items_pending = true;
+        system->is_updated = false;
+    }
 }
 
 void ChAssembly::RemoveBody(std::shared_ptr<ChBody> body) {
@@ -154,7 +156,8 @@ void ChAssembly::RemoveBody(std::shared_ptr<ChBody> body) {
     bodylist.erase(itr);
     body->SetSystem(nullptr);
 
-    system->is_updated = false;
+    if (system)
+        system->is_updated = false;
 }
 
 void ChAssembly::AddShaft(std::shared_ptr<ChShaft> shaft) {
@@ -164,8 +167,10 @@ void ChAssembly::AddShaft(std::shared_ptr<ChShaft> shaft) {
     shaft->SetSystem(system);
     shaftlist.push_back(shaft);
 
-    system->m_items_pending = true;
-    system->is_updated = false;
+    if (system) {
+        system->m_items_pending = true;
+        system->is_updated = false;
+    }
 }
 
 void ChAssembly::RemoveShaft(std::shared_ptr<ChShaft> shaft) {
@@ -176,7 +181,8 @@ void ChAssembly::RemoveShaft(std::shared_ptr<ChShaft> shaft) {
     shaftlist.erase(itr);
     shaft->SetSystem(nullptr);
 
-    system->is_updated = false;
+    if (system)
+        system->is_updated = false;
 }
 
 void ChAssembly::AddLink(std::shared_ptr<ChLinkBase> link) {
@@ -186,8 +192,10 @@ void ChAssembly::AddLink(std::shared_ptr<ChLinkBase> link) {
     link->SetSystem(system);
     linklist.push_back(link);
 
-    system->m_items_pending = true;
-    system->is_updated = false;
+    if (system) {
+        system->m_items_pending = true;
+        system->is_updated = false;
+    }
 }
 
 void ChAssembly::RemoveLink(std::shared_ptr<ChLinkBase> link) {
@@ -198,7 +206,8 @@ void ChAssembly::RemoveLink(std::shared_ptr<ChLinkBase> link) {
     linklist.erase(itr);
     link->SetSystem(nullptr);
 
-    system->is_updated = false;
+    if (system)
+        system->is_updated = false;
 }
 
 #ifdef CHRONO_FEA
@@ -208,8 +217,10 @@ void ChAssembly::AddMesh(std::shared_ptr<fea::ChMesh> mesh) {
     mesh->SetSystem(system);
     meshlist.push_back(mesh);
 
-    system->m_items_pending = true;
-    system->is_updated = false;
+    if (system) {
+        system->m_items_pending = true;
+        system->is_updated = false;
+    }
 }
 
 void ChAssembly::RemoveMesh(std::shared_ptr<fea::ChMesh> mesh) {
@@ -221,7 +232,8 @@ void ChAssembly::RemoveMesh(std::shared_ptr<fea::ChMesh> mesh) {
     meshlist.erase(itr);
     mesh->SetSystem(nullptr);
 
-    system->is_updated = false;
+    if (system)
+        system->is_updated = false;
 }
 #endif
 
@@ -239,8 +251,10 @@ void ChAssembly::AddOtherPhysicsItem(std::shared_ptr<ChPhysicsItem> item) {
     item->SetSystem(system);
     otherphysicslist.push_back(item);
 
-    system->m_items_pending = true;
-    system->is_updated = false;
+    if (system) {
+        system->m_items_pending = true;
+        system->is_updated = false;
+    }
 }
 
 void ChAssembly::RemoveOtherPhysicsItem(std::shared_ptr<ChPhysicsItem> item) {
@@ -252,7 +266,8 @@ void ChAssembly::RemoveOtherPhysicsItem(std::shared_ptr<ChPhysicsItem> item) {
     otherphysicslist.erase(itr);
     item->SetSystem(nullptr);
 
-    system->is_updated = false;
+    if (system)
+        system->is_updated = false;
 }
 
 void ChAssembly::Add(std::shared_ptr<ChPhysicsItem> item) {
@@ -285,7 +300,8 @@ void ChAssembly::AddBatch(std::shared_ptr<ChPhysicsItem> item) {
     batch_to_insert.push_back(item);
 
     // Items are initialized after they are moved to the assembly lists (see FlushBatch)
-    system->is_updated = false;
+    if (system)
+        system->is_updated = false;
 }
 
 void ChAssembly::FlushBatch() {

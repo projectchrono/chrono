@@ -49,10 +49,6 @@ namespace chrono {
 // Forward references
 class ChVisualSystem;
 
-namespace modal {
-class ChModalAssembly;
-}
-
 /// Chrono simulation system.
 ///
 /// This class is the main simulation object used to collect:
@@ -261,8 +257,15 @@ class ChApi ChSystem : public ChIntegrableIIorder {
     /// Assemble the system.
     /// The assembling is performed by satisfying constraints at position, velocity, and acceleration levels.
     /// Position-level assembling requires Newton-Raphson iterations.
-    /// Velocity-level assembling is performed by taking a small integration step.
-    /// Acceleration-level assembling is performed by a second such step (see ChAssemblyAnalysis).
+    /// Velocity-level assembling projects the velocities onto the velocity-level constraints: a consistent velocity is
+    /// kept, and so are the states that items keep at velocity level without any constraint on them (e.g., the
+    /// integrated angle of a speed motor).
+    /// Acceleration-level assembling computes the accelerations and reactions from the acceleration-level equations, at
+    /// the positions and velocities left by the other levels or, if requested alone, at the current state. Whether a
+    /// unilateral constraint (e.g., a joint limit) acts is decided at velocity level: with unilateral constraints, the
+    /// accelerations come from a small linearized step that follows the velocity level (see ChAssemblyAnalysis), and
+    /// without the velocity level, no assembly is performed, the system state is left unchanged, and the function
+    /// returns UNSUPPORTED_UNILATERAL.
     /// Argument 'action' can be one of AssemblyLevel enum values (POSITION, VELOCITY, ACCELERATION, or FULL).
     /// These values can also be combined using bit operations.
     /// Returns NOT_CONVERGED if the assembly failed (impossible assembly?) and ACCELERATION_INACCURATE if the
@@ -271,25 +274,35 @@ class ChApi ChSystem : public ChIntegrableIIorder {
     /// Iterations and tolerance for the inner linear solver must be set on the solver itself. Accurate accelerations
     /// require an accurate solver: prefer a direct solver, MINRES, GMRES or, with unilateral constraints,
     /// BARZILAIBORWEIN over the default PSOR.
-    /// Contacts: assembly does not run collision detection, so contacts are present only if the system was already
-    /// advanced in time or ComputeCollisions() was called explicitly. NSC contacts are not supported by the assembly
-    /// analysis (see ChAssemblyAnalysis): if an NSC system has contacts at the call, no assembly is performed, the
-    /// system state is left unchanged, and the function returns UNSUPPORTED_CONTACTS. To obtain consistent
-    /// accelerations or reactions with contacts, use an SMC system (where contacts enter as forces and assemble
-    /// correctly; SMC contact forces are evaluated at collision detection, so call ComputeCollisions() after
+    /// Contacts: assembly does not run collision detection; it uses the contacts found by the last one, in a dynamics
+    /// step or a call to ComputeCollisions() (which also works before the first step). NSC contacts are not supported
+    /// by the assembly analysis (see ChAssemblyAnalysis): if an NSC system has contacts at the call, no assembly is
+    /// performed, the system state is left unchanged, and the function returns UNSUPPORTED_CONTACTS. To obtain
+    /// consistent accelerations or reactions with contacts, use an SMC system (where contacts enter as forces and
+    /// assemble correctly; SMC contact forces are evaluated at collision detection, so call ComputeCollisions() after
     /// changing the state) or a short settling run with DoStepDynamics().
     AssemblyAnalysis::ExitFlag DoAssembly(int action, int max_num_iterationsNR = 6, double abstol_residualNR = 1e-10, double reltol_updateNR = 1e-6, double abstol_updateNR = 1e-6);
 
-    /// Set the tolerance for the accuracy check of the acceleration-level assembly (default: 1e-2).
-    /// The accelerations are a velocity increment over a 1e-6 internal step, so the largest constraint residual
-    /// left by the solver, divided by that step, estimates their error (in the units of the constraint, e.g.,
-    /// m/s^2 or rad/s^2). If this estimate exceeds the tolerance, DoAssembly() returns ACCELERATION_INACCURATE.
-    /// The check covers the constraint equations only, so it cannot detect an inaccurate solution of the
-    /// equations of motion themselves, as may be returned by BICGSTAB.
+    /// Set the tolerance for the accuracy check of the acceleration-level assembly (default: 1e-4).
+    /// For each acceleration-level constraint equation Cq_i a + b_i = 0, the check divides the residual left by the
+    /// solver by the sum of the magnitudes of the terms of that equation: |Cq_i a|, |b_i| and, for each connected body
+    /// or node, the largest acceleration along the constraint that forces as large as those acting on it (its applied
+    /// forces plus the magnitudes of all constraint reactions on it) can produce, whatever their direction. The largest
+    /// of these ratios is dimensionless, so the tolerance does not depend on the units of the model; if it exceeds the
+    /// tolerance, DoAssembly() returns ACCELERATION_INACCURATE (see GetAssemblyAccelerationError()). With unilateral
+    /// constraints and the velocity level, the accelerations are a velocity increment over a 1e-6 internal step, and the
+    /// residual of that step is divided by the step. Direct solvers, MINRES and GMRES leave ratios of about 1e-10 or
+    /// less. The check covers the constraint equations only, so it cannot detect an inaccurate solution of the equations
+    /// of motion themselves, as may be returned by BICGSTAB.
     void SetAssemblyAccelerationTolerance(double tol) { assembly_acc_tol = tol; }
 
     /// Get the tolerance for the accuracy check of the acceleration-level assembly.
     double GetAssemblyAccelerationTolerance() const { return assembly_acc_tol; }
+
+    /// Get the estimate of the accuracy check of the last acceleration-level assembly.
+    /// This is the ratio that DoAssembly() compared with the tolerance (see SetAssemblyAccelerationTolerance()), or 0
+    /// if the last assembly did not include the acceleration level or returned NOT_CONVERGED.
+    double GetAssemblyAccelerationError() const { return assembly_acc_error; }
 
     /// Remove redundant constraints through QR decomposition of the constraints Jacobian matrix.
     /// This function can be used to improve the stability and performance of the system by removing redundant
@@ -502,7 +515,9 @@ class ChApi ChSystem : public ChIntegrableIIorder {
 
     /// Perform the collision detection, returning the number of contacts.
     /// New contacts are inserted in the ChContactContainer object(s), and old ones are removed.
-    /// This is mostly called automatically by time integration.
+    /// This is mostly called automatically by time integration. Like the analysis functions, it first initializes the
+    /// system if needed, which binds the collision models at the first call, so it also finds the contacts before the
+    /// first step. Without a collision system, it finds no contacts and returns 0.
     unsigned int ComputeCollisions();
 
     /// Class to be used as a callback interface for user defined actions performed at each collision detection step.
@@ -860,6 +875,15 @@ class ChApi ChSystem : public ChIntegrableIIorder {
                                    const double c_vel      ///< scaling factor for constraints at speed level
                                    ) override;
 
+    /// Increment a vector Qc with the product of the constraint Jacobian and a vector w:
+    ///    Qc += c*Cq*w
+    /// The Jacobians are evaluated at the current state. The system descriptor must be prepared (see
+    /// DescriptorPrepareInject).
+    virtual void LoadConstraint_Cqv(ChVectorDynamic<>& Qc,       ///< result: the Qc residual, Qc += c*Cq*w
+                                    const ChVectorDynamic<>& w,  ///< the w vector
+                                    const double c               ///< a scaling factor
+                                    ) override;
+
     /// Collect all variables and constraints for physical components into the underlying system descriptor.
     void DescriptorPrepareInject();
 
@@ -899,6 +923,12 @@ class ChApi ChSystem : public ChIntegrableIIorder {
     /// Run both initialization phases on all physics items that are not yet initialized.
     void InitializeItems();
 
+    /// Return the accuracy estimate of the acceleration-level solve of the assembly analysis just performed.
+    /// See SetAssemblyAccelerationTolerance(). If the accelerations come from the linearized step over the internal step
+    /// dt (direct = false), the system descriptor holds that step, which this function replaces with the
+    /// acceleration-level problem.
+    double ComputeAssemblyAccelerationError(bool direct, double dt);
+
     std::string m_name;                                     ///< system name
     ChAssembly assembly;                                    ///< underlying mechanical assembly
     std::shared_ptr<ChContactContainer> contact_container;  ///< the container of contacts
@@ -918,7 +948,8 @@ class ChApi ChSystem : public ChIntegrableIIorder {
     double ch_time;  ///< simulation time of the system
     double step;     ///< time step
 
-    double assembly_acc_tol;  ///< tolerance for the accuracy check of the acceleration-level assembly
+    double assembly_acc_tol;    ///< tolerance for the accuracy check of the acceleration-level assembly
+    double assembly_acc_error;  ///< estimate of that check in the last acceleration-level assembly
 
     bool use_sleeping;  ///< if true, put to sleep objects that come to rest
 
@@ -985,8 +1016,6 @@ class ChApi ChSystem : public ChIntegrableIIorder {
 
     friend class ChVisualSystem;
     friend class ChCollisionSystem;
-
-    friend class modal::ChModalAssembly;
 };
 
 CH_CLASS_VERSION(ChSystem, 0)

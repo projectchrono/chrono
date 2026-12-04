@@ -169,7 +169,9 @@ ChIrrGUI::ChIrrGUI()
 ChIrrGUI::~ChIrrGUI() {
     delete m_receiver;
 
-    m_device->drop();
+    // The device is set in Initialize
+    if (m_device)
+        m_device->drop();
 }
 
 void ChIrrGUI::Initialize(ChVisualSystemIrrlicht* vis) {

@@ -64,38 +64,19 @@ bool ChIntegrableIIorder::StateSolveA(ChStateDelta& Dvdt,        // result: comp
         StateScatter(x, v, T, update_flags);
 
     ChVectorDynamic<> R(GetNumCoordsVelLevel());
-    ChVectorDynamic<> Qc;
-    Qc.setZero(GetNumConstraints());
 
-    bool success = false;
-
-    if (!c_penalty) {
-
-        const double Delta = 1e-6;
+    if (!lumping) {
+        ChVectorDynamic<> Qc(GetNumConstraints());
 
         R.setZero();
+        Qc.setZero();
 
         LoadResidual_F(R, 1.0);
-        LoadConstraint_C(Qc, -2.0 / (Delta * Delta), -1.0 / Delta);
+        LoadConstraint_Bias(Qc, x, v, T, 1.0, update_flags);  // numerical differentiation; ends at the original state
 
-        // numerical differentiation to get the Qc term in constraints
-        ChStateDelta dx(v);
-        dx *= Delta;
-        ChState xdx(x.size(), this);
+        bool success = StateSolveCorrection(Dvdt, L, R, Qc, 1.0, 0, 0, x, v, T, false, UpdateFlags::UPDATE_ALL_NO_VISUAL, true, true);
 
-        StateIncrement(xdx, x, dx);
-        StateScatter(xdx, v, T + Delta, update_flags);
-        LoadConstraint_C(Qc, 1.0 / (Delta * Delta), 1.0 / Delta);
-
-        StateIncrement(xdx, x, -dx);
-        StateScatter(xdx, v, T - Delta, update_flags);
-        LoadConstraint_C(Qc, 1.0 / (Delta * Delta), 0.0);
-
-        StateScatter(x, v, T, update_flags);  // back to original state
-
-        // Call the solver to solve the system of equations for Dvdt (here, the acceleration
-        success = StateSolveCorrection(Dvdt, L, R, Qc, 1.0, 0, 0, x, v, T, false, UpdateFlags::UPDATE_ALL_NO_VISUAL, true, true);
-
+        return success;
     } else {
 
         R.setZero(GetNumCoordsVelLevel());
@@ -114,10 +95,9 @@ bool ChIntegrableIIorder::StateSolveA(ChStateDelta& Dvdt,        // result: comp
         }
 
         // Call the solver to solve the system of equations for Dvdt (here, the acceleration
-        success = StateSolveCorrection(Dvdt, L_discarded, R, Qc, 1.0, 0, 0, x, v, T, false, UpdateFlags::UPDATE_ALL_NO_VISUAL, true, true);
+        bool success = StateSolveCorrection(Dvdt, L_discarded, R, Qc, 1.0, 0, 0, x, v, T, false, UpdateFlags::UPDATE_ALL_NO_VISUAL, true, true);
+		return success;
     }
-    
-    return success;
 }
 
 void ChIntegrableIIorder::StateIncrementX(ChState& x_new, const ChState& x, const ChStateDelta& Dx) {

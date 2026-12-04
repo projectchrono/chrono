@@ -149,12 +149,13 @@ void ChLinkDistance::Update(double time, UpdateFlags update_flags) {
 
 //// STATE BOOKKEEPING FUNCTIONS
 
+// The constraint and its Jacobian carry the sign of the mode (see Update), and so does the multiplier.
 void ChLinkDistance::IntStateGatherReactions(const unsigned int off_L, ChVectorDynamic<>& L) {
-    L(off_L) = -react_force.x();
+    L(off_L) = -mode_sign * react_force.x();
 }
 
 void ChLinkDistance::IntStateScatterReactions(const unsigned int off_L, const ChVectorDynamic<>& L) {
-    react_force.x() = -L(off_L);
+    react_force.x() = -mode_sign * L(off_L);
     react_force.y() = 0;
     react_force.z() = 0;
 
@@ -244,7 +245,7 @@ void ChLinkDistance::LoadConstraintJacobians() {
 
 void ChLinkDistance::ConstraintsFetch_react(double factor) {
     // From constraints to react vector:
-    react_force.x() = -Cx.GetLagrangeMultiplier() * factor;
+    react_force.x() = -mode_sign * Cx.GetLagrangeMultiplier() * factor;
     react_force.y() = 0;
     react_force.z() = 0;
 

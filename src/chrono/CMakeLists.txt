@@ -116,6 +116,9 @@ set(Chrono_physics_SOURCES
     physics/ChExternalDynamicsDAE.cpp
     physics/ChAssembly.cpp
     physics/ChMassProperties.cpp
+    physics/ChModalAnalysis.cpp
+    physics/ChModalAnalysisUndamped.cpp
+    physics/ChModalAnalysisDamped.cpp
     )
 set(Chrono_physics_HEADERS
     physics/ChBodyFrame.h
@@ -142,6 +145,9 @@ set(Chrono_physics_HEADERS
     physics/ChExternalDynamicsDAE.h
     physics/ChAssembly.h
     physics/ChMassProperties.h
+    physics/ChModalAnalysis.h
+    physics/ChModalAnalysisUndamped.h
+    physics/ChModalAnalysisDamped.h
     )
 source_group(physics FILES ${Chrono_physics_SOURCES} ${Chrono_physics_HEADERS})
 
@@ -1134,6 +1140,9 @@ set(Chrono_solver_SOURCES
     solver/ChSolverLumpedPSOR.cpp
     solver/ChKRMBlock.cpp
     solver/ChNlsolver.cpp
+    solver/ChGeneralizedEigenSolverSym.cpp
+    solver/ChGeneralizedEigenSolver.cpp
+    solver/ChKrylovSchurEig.cpp
     )
 set(Chrono_solver_HEADERS
     solver/ChSystemDescriptor.h
@@ -1154,6 +1163,10 @@ set(Chrono_solver_HEADERS
     solver/ChSolverLumpedPSOR.h
     solver/ChKRMBlock.h
     solver/ChNlsolver.h
+    solver/ChGeneralizedEigenSolverBase.h
+    solver/ChGeneralizedEigenSolverSym.h
+    solver/ChGeneralizedEigenSolver.h
+    solver/ChKrylovSchurEig.h
     )
 source_group(solver FILES ${Chrono_solver_SOURCES} ${Chrono_solver_HEADERS})
 
@@ -1516,6 +1529,10 @@ target_include_directories(Chrono_core ${CH_SYSTEM_INCLUDE_KEYWORD} PUBLIC
   "$<BUILD_INTERFACE:${CH_EXTERNAL_INCLUDES_BUILD}>"
   "$<INSTALL_INTERFACE:${CH_EXTERNAL_INCLUDES_INSTALL}>"
 )
+
+# Bundled Spectra headers, used only in the implementation of the symmetric eigensolver (not installed)
+target_include_directories(Chrono_core ${CH_SYSTEM_INCLUDE_KEYWORD} BEFORE PRIVATE
+                           "${CMAKE_SOURCE_DIR}/src/chrono_thirdparty/spectra")
 
 target_link_libraries(Chrono_core PUBLIC Eigen3::Eigen)
 

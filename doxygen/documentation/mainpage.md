@@ -47,7 +47,7 @@ Instructions for setting up an external project that uses Chrono.
 
 - [Chrono::Modal](@ref manual_modal)
   
-  Modal reduction and eigenvalue analysis of the Chrono systems and assemblies
+  Modal reduction of Chrono assemblies by component mode synthesis
 
 - [PyChrono](@ref pychrono_introduction)
 
