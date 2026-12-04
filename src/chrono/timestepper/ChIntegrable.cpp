@@ -65,7 +65,7 @@ bool ChIntegrableIIorder::StateSolveA(ChStateDelta& Dvdt,        // result: comp
 
     ChVectorDynamic<> R(GetNumCoordsVelLevel());
 
-    if (!lumping) {
+    if (!c_penalty) {
         ChVectorDynamic<> Qc(GetNumConstraints());
 
         R.setZero();
@@ -78,7 +78,8 @@ bool ChIntegrableIIorder::StateSolveA(ChStateDelta& Dvdt,        // result: comp
 
         return success;
     } else {
-
+        ChVectorDynamic<> Qc(GetNumConstraints());
+        Qc.setZero();
         R.setZero(GetNumCoordsVelLevel());
         L.setZero(GetNumConstraints());
         ChVectorDynamic<> L_discarded(GetNumConstraints());
