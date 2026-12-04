@@ -30,11 +30,11 @@ but if you remove the argument parsing section and add the import statements abo
 Example: suppose you exported your engine mechanism as engine4c.py. In order to import that Chrono mechanism in your Python code, write:
 
 ~~~{.py}
-exported_items = chrono.ImportSolidWorksSystem('./engine4c')
+exported_items = chrono.ImportSolidWorksSystem('./engine4c.py')
 ~~~
 
 <div class = "ce-warning">
-Note that you write ```engine4c```, not ```engine4c.py```. That is, no .py suffix must be used here. Also note that the ```./``` path must be specified even if the file was in the current directory.
+Note that the path must include the directory of the file, here ```./```, even if the file is in the current directory: the exported file uses it to find its mesh files in the ```engine4c_shapes``` directory.
 </div>
 
 Note how all exported items are added to a ChSystem:
@@ -46,10 +46,10 @@ for my_item in exported_items:
 ~~~
 
 <div class = "ce-info">
-This tutorial is meant for PyChrono, using the Python language, but all the tricks that are described here can be implemented also in C++. The main difference is that, in C++, you cannot load the exported .py file directly: you need to link the [PYTHON module](@ref module_python_installation) and use the following C++ code, for the same effect of the Python code above:
+This tutorial is meant for PyChrono, using the Python language, but all the tricks that are described here can be implemented also in C++. The main difference is that, in C++, you cannot load the exported .py file directly: you need to use the Python parser of the [Chrono::Parsers module](@ref module_parsers_installation) with the following C++ code, for the same effect of the Python code above:
 ~~~{.c}
 ChPythonEngine my_python;
-my_python.ImportSolidWorksSystem("engine4c", mphysicalSystem);
+my_python.ImportSolidWorksSystem("./engine4c.py", mphysicalSystem);
 ~~~
 </div>
 

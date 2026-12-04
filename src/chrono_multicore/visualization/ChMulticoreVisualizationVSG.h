@@ -27,7 +27,7 @@
 #include "chrono_multicore/physics/ChSystemMulticore.h"
 
 #include "chrono_vsg/ChVisualSystemVSG.h"
-#include "chrono_vsg/utils/ChForceNetworkVSG.h"
+#include "chrono_vsg/plugins/ChForceNetworkVSG.h"
 #include "chrono_vsg/utils/ChInstancedShapesVSG.h"
 
 namespace chrono {

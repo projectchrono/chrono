@@ -300,10 +300,13 @@ void ChFsiFluidSystemSPH::SetInitPressure(const double height) {
 }
 
 void ChFsiFluidSystemSPH::SetGravitationalAcceleration(const ChVector3d& gravity) {
-    ChAssertAlways(!m_is_initialized);
     m_paramsH->gravity.x = gravity.x();
     m_paramsH->gravity.y = gravity.y();
     m_paramsH->gravity.z = gravity.z();
+
+    // On an initialized system, upload the new value to the device
+    if (m_is_initialized)
+        CopyParametersToDevice(m_paramsH, m_data_mgr->countersH);
 }
 
 void ChFsiFluidSystemSPH::SetBodyForce(const ChVector3d& force) {
@@ -337,6 +340,11 @@ void ChFsiFluidSystemSPH::SetDensity(double rho0) {
     m_paramsH->rho0 = rho0;
     m_paramsH->invrho0 = 1 / m_paramsH->rho0;
     m_paramsH->markerMass = m_paramsH->volume0 * m_paramsH->rho0;
+}
+
+void ChFsiFluidSystemSPH::SetBasePressure(double base_pressure) {
+    ChAssertAlways(!m_is_initialized);
+    m_paramsH->base_pressure = base_pressure;
 }
 
 void ChFsiFluidSystemSPH::SetShiftingPPSTParameters(double push, double pull) {
@@ -1564,32 +1572,52 @@ void ChFsiFluidSystemSPH::AddRigidBodyBce(const FsiSphBody& fsisph_body) {
 
 //// TODO - eliminate code duplication in the two versions of Initialize()
 
-// Derive the domain-dependent grid quantities (periodic flags, bin sizes, grid
+// Derive the domain-dependent grid quantities (periodic flags, cell sizes, grid
 // dimensions, world origin, grid bounds) from the current computational domain
-// limits in m_paramsH. Called during Initialize and for post-initialization
-// computational-domain updates.
+// limits in m_paramsH, and check that the domain is long enough for the neighbor
+// search. Called during Initialize only: a post-initialization domain update goes
+// through ApplyComputationalDomain, which accepts only a translation and keeps the
+// grid derived here.
 void ChFsiFluidSystemSPH::DeriveDomainGridQuantities() {
     m_paramsH->x_periodic = m_paramsH->bc_type.x == BCType::PERIODIC;
     m_paramsH->y_periodic = m_paramsH->bc_type.y == BCType::PERIODIC;
     m_paramsH->z_periodic = m_paramsH->bc_type.z == BCType::PERIODIC;
 
-    // Set up subdomains for faster neighbor particle search
+    // Reject an axis with too few neighbor-search cells. The neighbor search visits the cells at
+    // offsets -1, 0, +1 around a particle's cell and wraps the cell index along a periodic axis, so a
+    // periodic axis needs at least 3 cells: with 2, the cells at -1 and +1 are the same cell, with 1,
+    // all three are, and the particles in a repeated cell are counted as neighbors more than once.
+    // Any axis needs at least 1 cell. A cell is at least as long as the kernel support radius.
+    auto check_num_cells = [](const char* axis, Real length, int num_cells, bool periodic, Real cell_size) {
+        int min_cells = periodic ? 3 : 1;
+        if (num_cells >= min_cells)
+            return;
+        auto cells = [](int n) { return std::to_string(n) + (n == 1 ? " cell" : " cells"); };
+        std::ostringstream msg;
+        msg << "The computational domain is too short along the " << (periodic ? "periodic " : "") << axis << " axis: its length " << length << " gives "
+            << cells(std::max(num_cells, 0)) << " of the neighbor-search grid, but " << (periodic ? "a periodic axis" : "an axis") << " needs at least " << min_cells
+            << ". Use a length of at least " << min_cells * cell_size << " (" << cells(min_cells) << " of size " << cell_size << ").";
+        cerr << "ERROR: " << msg.str() << endl;
+        throw std::runtime_error(msg.str());
+    };
+
+    // Set up subdomains for faster neighbor particle search. Each axis holds floor(L / (h_multiplier * h))
+    // cells of its own size, so the cells tile every axis exactly, which a periodic axis requires: a last
+    // cell shorter than the others would leave pairs across the periodic boundary outside each other's
+    // 3 x 3 x 3 block of cells.
     m_paramsH->Apply_BC_U = false;
-    int3 side0 = mI3((int)floor((m_paramsH->cMax.x - m_paramsH->cMin.x) / (m_paramsH->h_multiplier * m_paramsH->h)),
-                     (int)floor((m_paramsH->cMax.y - m_paramsH->cMin.y) / (m_paramsH->h_multiplier * m_paramsH->h)),
-                     (int)floor((m_paramsH->cMax.z - m_paramsH->cMin.z) / (m_paramsH->h_multiplier * m_paramsH->h)));
-    Real3 binSize3 = mR3((m_paramsH->cMax.x - m_paramsH->cMin.x) / side0.x, (m_paramsH->cMax.y - m_paramsH->cMin.y) / side0.y, (m_paramsH->cMax.z - m_paramsH->cMin.z) / side0.z);
-    // Bin size is derived from the x extent (the ternary max(x,y) previously computed
-    // here was dead code: it was immediately overwritten by binSize3.x).
-    m_paramsH->binSize0 = binSize3.x;
     m_paramsH->boxDims = m_paramsH->cMax - m_paramsH->cMin;
     m_paramsH->delta_pressure = mR3(0);
-    int3 SIDE = mI3(int((m_paramsH->cMax.x - m_paramsH->cMin.x) / m_paramsH->binSize0 + .1), int((m_paramsH->cMax.y - m_paramsH->cMin.y) / m_paramsH->binSize0 + .1),
-                    int((m_paramsH->cMax.z - m_paramsH->cMin.z) / m_paramsH->binSize0 + .1));
-    Real mBinSize = m_paramsH->binSize0;
-    m_paramsH->gridSize = SIDE;
+    Real3 length = m_paramsH->boxDims;
+    Real support_radius = m_paramsH->h_multiplier * m_paramsH->h;
+    int3 num_cells = mI3((int)floor(length.x / support_radius), (int)floor(length.y / support_radius), (int)floor(length.z / support_radius));
+    check_num_cells("x", length.x, num_cells.x, m_paramsH->x_periodic, support_radius);
+    check_num_cells("y", length.y, num_cells.y, m_paramsH->y_periodic, support_radius);
+    check_num_cells("z", length.z, num_cells.z, m_paramsH->z_periodic, support_radius);
+    m_paramsH->gridSize = num_cells;
     m_paramsH->worldOrigin = m_paramsH->cMin;
-    m_paramsH->cellSize = mR3(mBinSize, mBinSize, mBinSize);
+    m_paramsH->cellSize = mR3(length.x / num_cells.x, length.y / num_cells.y, length.z / num_cells.z);
+    m_paramsH->binSize0 = m_paramsH->cellSize.x;
 
     // Precompute grid min and max bounds considering whether we have periodic boundaries or not
     m_paramsH->minBounds = make_int3(m_paramsH->x_periodic ? INT_MIN : 0, m_paramsH->y_periodic ? INT_MIN : 0, m_paramsH->z_periodic ? INT_MIN : 0);
@@ -2106,7 +2134,7 @@ void ChFsiFluidSystemSPH::OnDoStepDynamics(double time, double step) {
     // Advance fluid particle states from `time` to `time+step`
     m_fluid_dynamics->DoStepDynamics(m_data_mgr->sortedSphMarkers2_D, time, step, m_paramsH->integration_scheme);
 
-    m_fluid_dynamics->CopySortedToOriginal(MarkerGroup::NON_SOLID, m_data_mgr->sortedSphMarkers2_D, m_data_mgr->sphMarkers_D);
+    m_fluid_dynamics->CopySortedToOriginal(MarkerGroupImpl::NON_SOLID, m_data_mgr->sortedSphMarkers2_D, m_data_mgr->sphMarkers_D);
 
     ChDebugLog("GPU Memory usage: " << m_data_mgr->GetCurrentGPUMemoryUsage() / 1024.0 / 1024.0 << " MB");
 
@@ -2128,7 +2156,7 @@ void ChFsiFluidSystemSPH::OnExchangeSolidStates() {
     m_bce_mgr->UpdateMeshMarker1DState();
     m_bce_mgr->UpdateMeshMarker2DState();
 
-    m_fluid_dynamics->CopySortedToOriginal(MarkerGroup::SOLID, m_data_mgr->sortedSphMarkers2_D, m_data_mgr->sphMarkers_D);
+    m_fluid_dynamics->CopySortedToOriginal(MarkerGroupImpl::SOLID, m_data_mgr->sortedSphMarkers2_D, m_data_mgr->sphMarkers_D);
 }
 
 void ChFsiFluidSystemSPH::SynchronizeCopyStream() const {
@@ -2672,13 +2700,9 @@ std::vector<ChVector3d> ChFsiFluidSystemSPH::CreatePointsCylinderExterior(double
 
     // Use polar coordinates
     if (polar) {
-        double rad_max = rad + num_layers * spacing;
-        double rad_min = rad_max - num_layers * spacing;
-        int np_r = (int)std::round((rad_max - rad_min) / spacing);
-        double delta_r = (rad_max - rad_min) / np_r;
-
-        for (int ir = 0; ir <= np_r; ir++) {
-            double r = rad_min + ir * delta_r;
+        // Side wall: num_layers layers, the first one on the cylinder surface
+        for (int ir = 0; ir < num_layers; ir++) {
+            double r = rad + ir * spacing;
             int np_th = (int)std::round(2 * pi * r / spacing);
             double delta_th = (np_th > 0) ? (2 * pi) / np_th : 1;
             for (int it = 0; it < np_th; it++) {
@@ -2693,8 +2717,8 @@ std::vector<ChVector3d> ChFsiFluidSystemSPH::CreatePointsCylinderExterior(double
         }
 
         // Add cylinder caps
-        np_r = (int)std::round(rad_min / spacing);
-        delta_r = rad_min / np_r;
+        int np_r = (int)std::round(rad / spacing);
+        double delta_r = rad / np_r;
 
         for (int ir = 0; ir < np_r; ir++) {
             double r = ir * delta_r;
@@ -2715,14 +2739,15 @@ std::vector<ChVector3d> ChFsiFluidSystemSPH::CreatePointsCylinderExterior(double
         return bce;
     }
 
-    // Inflate cylinder and accept/reject points on a Cartesian grid
+    // Inflate cylinder and accept/reject points on a Cartesian grid.
+    // Side wall points are those with rad <= r < rad + num_layers * delta_r (with a small tolerance).
     int np_r = (int)std::round(rad / spacing);
     double delta_r = rad / np_r;
     np_r += num_layers;
-    rad += num_layers * delta_r;
 
-    double rad_max = rad;
-    double rad_min = std::max(rad - num_layers * delta_r, 0.0);
+    double tol = 1e-6 * delta_r;
+    double rad_min = rad - tol;
+    double rad_max = rad + num_layers * delta_r - tol;
     double r_max2 = rad_max * rad_max;
     double r_min2 = rad_min * rad_min;
     for (int ix = -np_r; ix <= np_r; ix++) {
@@ -2836,72 +2861,96 @@ std::vector<ChVector3d> ChFsiFluidSystemSPH::CreatePointsTruncatedConeExterior(d
     double spacing = m_paramsH->d0;
     int num_layers = m_paramsH->num_bce_layers;
 
-    // Calculate actual spacing
+    // Calculate actual spacing in the axial direction
     int np_h = (int)std::round(height / spacing);
     double delta_h = height / np_h;
 
-    // Inflate cone
-    np_h += 2 * num_layers;
-    height += 2 * num_layers * delta_h;
+    // The cone base is at z = 0 and its tip at z = height; the side surface is r(z) = rad - k * z.
+    // Side wall layer i is the side surface offset by i * spacing along its outward normal, i.e., the cone with radius
+    // r(z) + i * dr. The base and tip caps have layers at z = -i * delta_h and z = height + i * delta_h, respectively.
+    // A true cone (rad_tip = 0) has no tip cap; its side wall layers extend up to their apex.
+    double k = (rad - rad_tip) / height;
+    double sk = std::sqrt(1 + k * k);
+    double dr = spacing * sk;
+    bool tip_cap = rad_tip > 0;
+    double z_ext = (num_layers - 1) * delta_h;
+
+    // Top of the side wall layer with given index
+    auto z_top = [&](int il) { return tip_cap ? height + z_ext : height + il * dr / k; };
 
     // Use polar coordinates
     if (polar) {
-        for (int iz = 0; iz < np_h; iz++) {
-            double z = iz * delta_h;
-            // Interpolate between rad_tip and rad based on the height
-            double rz = rad_tip + (rad - rad_tip) * (height - z) / height;
-            double rad_out = rz + num_layers * spacing;
-            double rad_in = std::max(rad_out - num_layers * spacing, 0.0);
-            if (iz >= np_h - num_layers)
-                rad_in = 0;
-            int np_r = (int)std::round((rad_out - rad_in) / spacing);
-            double delta_r = (rad_out - rad_in) / np_r;
-            for (int ir = 0; ir <= np_r; ir++) {
-                double r = rad_in + ir * delta_r;
-                int np_th = (int)std::round(2 * pi * r / spacing);
+        // Side wall layers, sampled along the cone generator and extended over the caps
+        for (int il = 0; il < num_layers; il++) {
+            double z_bot = -z_ext;
+            double z_max = z_top(il);
+            int np_g = std::max((int)std::round((z_max - z_bot) * sk / spacing), 1);
+            double delta_z = (z_max - z_bot) / np_g;
+            for (int iz = 0; iz <= np_g; iz++) {
+                double z = z_bot + iz * delta_z;
+                double r = std::max(rad - k * z + il * dr, 0.0);
+                int np_th = std::max((int)std::round(2 * pi * r / spacing), 1);
                 double delta_th = (2 * pi) / np_th;
                 for (int it = 0; it < np_th; it++) {
                     double theta = it * delta_th;
-                    double x = r * cos(theta);
-                    double y = r * sin(theta);
-                    bce.push_back({x, y, z});
+                    bce.push_back({r * cos(theta), r * sin(theta), z});
                 }
             }
         }
 
-        // Add tip point only for a true cone (rad_tip = 0)
-        if (rad_tip < std::numeric_limits<double>::epsilon()) {
-            bce.push_back({0.0, 0.0, height});
+        // Cap layers (disks up to the innermost side wall layer)
+        auto add_cap_layer = [&](double z) {
+            double r_cap = rad - k * z;
+            if (r_cap <= 0)
+                return;
+            int np_r = std::max((int)std::round(r_cap / spacing), 1);
+            double delta_r = r_cap / np_r;
+            for (int ir = 0; ir < np_r; ir++) {
+                double r = ir * delta_r;
+                int np_th = std::max((int)std::round(2 * pi * r / spacing), 1);
+                double delta_th = (2 * pi) / np_th;
+                for (int it = 0; it < np_th; it++) {
+                    double theta = it * delta_th;
+                    bce.push_back({r * cos(theta), r * sin(theta), z});
+                }
+            }
+        };
+        for (int il = 0; il < num_layers; il++) {
+            add_cap_layer(-il * delta_h);
+            if (tip_cap)
+                add_cap_layer(height + il * delta_h);
         }
-
-        //// TODO: add cap
 
         return bce;
     }
 
-    // Use a regular grid and accept/reject points
+    // Use a regular grid and accept/reject points.
+    // A point is a BCE point if it is outside the cone, its distance from the side surface (measured along the normal) is
+    // less than num_layers * spacing, and it lies on one of the first num_layers grid levels beyond each cap plane.
     int np_r = (int)std::round(rad / spacing);
     double delta_r = rad / np_r;
+    double r_ext = std::max(rad + k * z_ext, rad_tip - k * z_ext) + num_layers * dr;
+    np_r = (int)std::ceil(r_ext / delta_r) + 1;
 
-    for (int iz = 0; iz <= np_h; iz++) {
+    double tol = 1e-6 * spacing;
+    double d_max = num_layers * spacing - tol;
+    int iz_min = -(num_layers - 1);
+    int iz_max = (int)std::floor(z_top(num_layers - 1) / delta_h + 1e-6);
+
+    for (int iz = iz_min; iz <= iz_max; iz++) {
         double z = iz * delta_h;
-        // Interpolate between rad_tip and rad based on the height
-        double rz = rad_tip + (rad - rad_tip) * (height - z) / height;
-        double rad_out = rz + num_layers * spacing;
-        double rad_in = std::max(rad_out - num_layers * spacing, 0.0);
-        double r_out2 = rad_out * rad_out;
-        double r_in2 = rad_in * rad_in;
         for (int ix = -np_r; ix <= np_r; ix++) {
             double x = ix * delta_r;
             for (int iy = -np_r; iy <= np_r; iy++) {
                 double y = iy * delta_r;
-                double r2 = x * x + y * y;
-                if (r2 >= r_in2 && r2 <= r_out2) {
+                double r = std::sqrt(x * x + y * y);
+                double d_side = (r - (rad - k * z)) / sk;
+                double d_base = -z;
+                double d_tip = tip_cap ? z - height : -1;
+                bool outside = std::max({d_side, d_base, d_tip}) >= -tol;
+                if (outside && d_side < d_max && d_base <= z_ext + tol && d_tip <= z_ext + tol)
                     bce.push_back({x, y, z});
-                }
             }
-
-            //// TODO: add cap
         }
     }
 
@@ -3140,8 +3189,8 @@ size_t ChFsiFluidSystemSPH::GetNumBoundaryMarkers() const {
 
 //------------------------------------------------------------------------------
 
-std::vector<ChVector3d> ChFsiFluidSystemSPH::GetParticlePositions() const {
-    auto pos3 = GetPositions();
+std::vector<ChVector3d> ChFsiFluidSystemSPH::GetParticlePositions(MarkerGroup group) const {
+    auto pos3 = GetPositions(group);
 
     std::vector<ChVector3d> pos;
     for (const auto& p : pos3)
@@ -3150,8 +3199,8 @@ std::vector<ChVector3d> ChFsiFluidSystemSPH::GetParticlePositions() const {
     return pos;
 }
 
-std::vector<ChVector3d> ChFsiFluidSystemSPH::GetParticleVelocities() const {
-    auto vel3 = GetVelocities();
+std::vector<ChVector3d> ChFsiFluidSystemSPH::GetParticleVelocities(MarkerGroup group) const {
+    auto vel3 = GetVelocities(group);
 
     std::vector<ChVector3d> vel;
     for (const auto& v : vel3)
@@ -3160,8 +3209,8 @@ std::vector<ChVector3d> ChFsiFluidSystemSPH::GetParticleVelocities() const {
     return vel;
 }
 
-std::vector<ChVector3d> ChFsiFluidSystemSPH::GetParticleAccelerations() const {
-    auto acc3 = GetAccelerations();
+std::vector<ChVector3d> ChFsiFluidSystemSPH::GetParticleAccelerations(MarkerGroup group) const {
+    auto acc3 = GetAccelerations(group);
 
     std::vector<ChVector3d> acc;
     for (const auto& a : acc3)
@@ -3170,8 +3219,8 @@ std::vector<ChVector3d> ChFsiFluidSystemSPH::GetParticleAccelerations() const {
     return acc;
 }
 
-std::vector<ChVector3d> ChFsiFluidSystemSPH::GetParticleForces() const {
-    auto frc3 = GetForces();
+std::vector<ChVector3d> ChFsiFluidSystemSPH::GetParticleForces(MarkerGroup group) const {
+    auto frc3 = GetForces(group);
 
     std::vector<ChVector3d> frc;
     for (const auto& f : frc3)
@@ -3180,8 +3229,8 @@ std::vector<ChVector3d> ChFsiFluidSystemSPH::GetParticleForces() const {
     return frc;
 }
 
-std::vector<ChVector3d> ChFsiFluidSystemSPH::GetParticleFluidProperties() const {
-    auto props3 = GetProperties();
+std::vector<ChVector3d> ChFsiFluidSystemSPH::GetParticleFluidProperties(MarkerGroup group) const {
+    auto props3 = GetProperties(group);
 
     std::vector<ChVector3d> props;
     for (const auto& p : props3)
@@ -3190,9 +3239,37 @@ std::vector<ChVector3d> ChFsiFluidSystemSPH::GetParticleFluidProperties() const 
     return props;
 }
 
+std::vector<ChVector3d> ChFsiFluidSystemSPH::GetParticleStressDiagonal(MarkerGroup group) const {
+    if (m_paramsH->physics_problem != PhysicsProblem::CRM)
+        throw std::runtime_error("Particle stresses are only available for CRM problems.");
+
+    SynchronizeCopyStream();
+    auto tau3 = m_data_mgr->GetStressDiagonal(group);
+
+    std::vector<ChVector3d> tau;
+    for (const auto& t : tau3)
+        tau.push_back(ToChVector(t));
+
+    return tau;
+}
+
+std::vector<ChVector3d> ChFsiFluidSystemSPH::GetParticleStressOffDiagonal(MarkerGroup group) const {
+    if (m_paramsH->physics_problem != PhysicsProblem::CRM)
+        throw std::runtime_error("Particle stresses are only available for CRM problems.");
+
+    SynchronizeCopyStream();
+    auto tau3 = m_data_mgr->GetStressOffDiagonal(group);
+
+    std::vector<ChVector3d> tau;
+    for (const auto& t : tau3)
+        tau.push_back(ToChVector(t));
+
+    return tau;
+}
+
 //------------------------------------------------------------------------------
 
-std::vector<int> ChFsiFluidSystemSPH::FindParticlesInBox(const ChFrame<>& frame, const ChVector3d& size) {
+std::vector<int> ChFsiFluidSystemSPH::FindParticlesInBox(const ChFrame<>& frame, const ChVector3d& size, MarkerGroup group) {
     const ChVector3d& Pos = frame.GetPos();
     ChVector3d Ax = frame.GetRotMat().GetAxisX();
     ChVector3d Ay = frame.GetRotMat().GetAxisY();
@@ -3204,12 +3281,12 @@ std::vector<int> ChFsiFluidSystemSPH::FindParticlesInBox(const ChFrame<>& frame,
     auto ay = mR3(Ay.x(), Ay.y(), Ay.z());
     auto az = mR3(Az.x(), Az.y(), Az.z());
 
-    return m_data_mgr->FindParticlesInBox(hsize, pos, ax, ay, az);
+    return m_data_mgr->FindParticlesInBox(group, hsize, pos, ax, ay, az);
 }
 
-std::vector<Real3> ChFsiFluidSystemSPH::GetPositions() const {
+std::vector<Real3> ChFsiFluidSystemSPH::GetPositions(MarkerGroup group) const {
     SynchronizeCopyStream();
-    return m_data_mgr->GetPositions();
+    return m_data_mgr->GetPositions(group);
 }
 
 ChFsiSphMarkerDeviceView ChFsiFluidSystemSPH::GetMarkerDeviceView() const {
@@ -3224,29 +3301,37 @@ ChFsiSphMarkerDeviceView ChFsiFluidSystemSPH::GetMarkerDeviceView() const {
     return view;
 }
 
-std::vector<Real3> ChFsiFluidSystemSPH::GetVelocities() const {
+std::vector<Real3> ChFsiFluidSystemSPH::GetVelocities(MarkerGroup group) const {
     SynchronizeCopyStream();
-    return m_data_mgr->GetVelocities();
+    return m_data_mgr->GetVelocities(group);
 }
 
-std::vector<Real3> ChFsiFluidSystemSPH::GetAccelerations() const {
+std::vector<Real3> ChFsiFluidSystemSPH::GetAccelerations(MarkerGroup group) const {
     SynchronizeCopyStream();
-    return m_data_mgr->GetAccelerations();
+    auto acc = m_data_mgr->GetSphAccelerations(group);
+
+    // BCE markers on solids are last in both the SOLID and ALL groups
+    if (group != MarkerGroup::FLUID && m_bce_mgr) {
+        auto solid_acc = m_bce_mgr->GetSolidMarkerAccelerations();
+        std::copy(solid_acc.begin(), solid_acc.end(), acc.end() - solid_acc.size());
+    }
+
+    return acc;
 }
 
-std::vector<Real3> ChFsiFluidSystemSPH::GetForces() const {
+std::vector<Real3> ChFsiFluidSystemSPH::GetForces(MarkerGroup group) const {
     SynchronizeCopyStream();
-    return m_data_mgr->GetForces();
+    return m_data_mgr->GetForces(group);
 }
 
-std::vector<Real3> ChFsiFluidSystemSPH::GetProperties() const {
+std::vector<Real3> ChFsiFluidSystemSPH::GetProperties(MarkerGroup group) const {
     SynchronizeCopyStream();
-    return m_data_mgr->GetProperties();
+    return m_data_mgr->GetProperties(group);
 }
 
-std::vector<int> ChFsiFluidSystemSPH::GetFreeSurfaceFlags() const {
+std::vector<int> ChFsiFluidSystemSPH::GetFreeSurfaceFlags(MarkerGroup group) const {
     SynchronizeCopyStream();
-    return m_data_mgr->GetFreeSurfaceFlags();
+    return m_data_mgr->GetFreeSurfaceFlags(group);
 }
 
 std::vector<Real3> ChFsiFluidSystemSPH::GetPositions(const std::vector<int>& indices) const {
@@ -3260,13 +3345,21 @@ std::vector<Real3> ChFsiFluidSystemSPH::GetVelocities(const std::vector<int>& in
 }
 
 std::vector<Real3> ChFsiFluidSystemSPH::GetAccelerations(const std::vector<int>& indices) const {
-    SynchronizeCopyStream();
-    return m_data_mgr->GetAccelerations(indices);
+    auto all = GetAccelerations(MarkerGroup::ALL);
+    std::vector<Real3> acc;
+    acc.reserve(indices.size());
+    for (auto i : indices)
+        acc.push_back(all[i]);
+    return acc;
 }
 
 std::vector<Real3> ChFsiFluidSystemSPH::GetForces(const std::vector<int>& indices) const {
-    SynchronizeCopyStream();
-    return m_data_mgr->GetForces(indices);
+    auto all = GetForces(MarkerGroup::ALL);
+    std::vector<Real3> frc;
+    frc.reserve(indices.size());
+    for (auto i : indices)
+        frc.push_back(all[i]);
+    return frc;
 }
 
 }  // end namespace sph

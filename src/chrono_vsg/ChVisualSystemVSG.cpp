@@ -862,9 +862,11 @@ void ChVisualSystemVSG::Initialize() {
     m_renderCommandGraph = vsg::CommandGraph::create(m_window, m_renderGraph);
     m_computeCommandGraph = vsg::CommandGraph::create(m_window);
 
-    // initialize ImGui
+    // Initialize ImGui.
+    // Load the default GUI window layout from the Chrono data directory, but never save the layout (no ImGui ini file).
     ImGui::CreateContext();
-    ImGui::GetIO().IniFilename = "../data/vsg/imgui.ini";
+    ImGui::GetIO().IniFilename = nullptr;
+    ImGui::LoadIniSettingsFromDisk(GetChronoDataFile("vsg/imgui.ini").c_str());
 
 #ifdef __APPLE__
     // application runs on retina display by default (window 800*600 generates a viewport 1600*1200)
@@ -1117,9 +1119,7 @@ void ChVisualSystemVSG::Render() {
         m_contact_forces_color_changed = false;
     }
 
-    // Dynamic data transfer CPU->GPU for point clouds
-    // use direct pointer access to avoid temporary object construction
-    // Dynamic colors are handled by the Vulkan compute shader
+    // Update particle transforms and colors not supplied by a compute shader.
     if (!m_clouds.empty()) {
         auto hide_pos = m_lookAt->eye - (m_lookAt->center - m_lookAt->eye) * 0.1;
         for (const auto& cloud : m_clouds) {
@@ -1137,6 +1137,12 @@ void ChVisualSystemVSG::Render() {
                     }
                 }
                 cloud.positions->dirty();
+            }
+            if (cloud.dynamic_colors && !cloud.use_compute_colors) {
+                unsigned int k = 0;
+                for (auto& color : *cloud.colors)
+                    color = vsg::vec4CH(cloud.pcloud->GetVisualColor(k++));
+                cloud.colors->dirty();
             }
         }
     }
@@ -3154,8 +3160,15 @@ void ChVisualSystemVSG::ExportScreenImage() {
 
     destinationImage->compile(device);
 
-    auto deviceMemory =
-        vsg::DeviceMemory::create(device, destinationImage->getMemoryRequirements(device->deviceID), VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    // Use host-cached memory if available: reading back from uncached (write-combined) memory is very slow.
+    auto memoryRequirements = destinationImage->getMemoryRequirements(device->deviceID);
+    vsg::ref_ptr<vsg::DeviceMemory> deviceMemory;
+    try {
+        deviceMemory =
+            vsg::DeviceMemory::create(device, memoryRequirements, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT);
+    } catch (const vsg::Exception&) {
+        deviceMemory = vsg::DeviceMemory::create(device, memoryRequirements, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    }
 
     destinationImage->bind(deviceMemory, 0);
 
@@ -3284,20 +3297,29 @@ void ChVisualSystemVSG::ExportScreenImage() {
     VkSubresourceLayout subResourceLayout;
     vkGetImageSubresourceLayout(*device, destinationImage->vk(device->deviceID), &subResource, &subResourceLayout);
 
+    // Copy the mapped memory into a CPU array before encoding, in a single sequential pass: the image writers read each
+    // pixel several times, which is very slow from memory that is not host-cached. The mapped memory is not contiguous
+    // like vsg::Array2D if rows are padded, so map it as a flat ubyteArray (unmapped on destruction) and copy row by row.
     size_t destRowWidth = width * sizeof(vsg::ubvec4);
-    vsg::ref_ptr<vsg::Data> imageData;
-    if (destRowWidth == subResourceLayout.rowPitch) {
-        imageData = vsg::MappedData<vsg::ubvec4Array2D>::create(deviceMemory, subResourceLayout.offset, 0, vsg::Data::Properties{targetImageFormat}, width, height);
-    } else {
-        // Map the buffer memory and assign as a ubyteArray that will automatically unmap itself on destruction.
-        // A ubyteArray is used as the graphics buffer memory is not contiguous like vsg::Array2D, so map to a flat
-        // buffer first then copy to Array2D.
-        auto mappedData =
-            vsg::MappedData<vsg::ubyteArray>::create(deviceMemory, subResourceLayout.offset, 0, vsg::Data::Properties{targetImageFormat}, subResourceLayout.rowPitch * height);
-        imageData = vsg::ubvec4Array2D::create(width, height, vsg::Data::Properties{targetImageFormat});
-        for (uint32_t row = 0; row < height; ++row) {
-            std::memcpy(imageData->dataPointer(row * width), mappedData->dataPointer(row * subResourceLayout.rowPitch), destRowWidth);
-        }
+    auto mappedData =
+        vsg::MappedData<vsg::ubyteArray>::create(deviceMemory, subResourceLayout.offset, 0, vsg::Data::Properties{targetImageFormat}, subResourceLayout.rowPitch * height);
+    auto imageData = vsg::ubvec4Array2D::create(width, height, vsg::Data::Properties{targetImageFormat});
+    for (uint32_t row = 0; row < height; ++row) {
+        std::memcpy(imageData->dataPointer(row * width), mappedData->dataPointer(row * subResourceLayout.rowPitch), destRowWidth);
+    }
+
+    // Make the image opaque. The alpha channel of the color buffer holds blending results for translucent objects; it
+    // is ignored on screen, but image viewers would show those objects washed out over the viewer background.
+    switch (targetImageFormat) {
+        case VK_FORMAT_R8G8B8A8_UNORM:
+        case VK_FORMAT_R8G8B8A8_SRGB:
+        case VK_FORMAT_B8G8R8A8_UNORM:
+        case VK_FORMAT_B8G8R8A8_SRGB:
+            for (auto& pixel : *imageData)
+                pixel.a = 255;
+            break;
+        default:
+            break;
     }
 
     if (!vsg::write(imageData, m_image_filename, m_options)) {

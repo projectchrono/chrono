@@ -20,6 +20,11 @@
 //   applied on the other internal nodes;
 // - loads applied on an internal body through ChForce objects act exactly like
 //   the same loads applied through a body accumulator.
+// Also check that a modal assembly can be populated before it is added to the
+// system: its items can be added, listed and removed, and the reduced model
+// gives the same results as one populated after the assembly was added.
+// Finally, check that a reduced modal assembly can be cleared and then
+// destroyed, and that a copy of a modal assembly can be destroyed.
 //
 // =============================================================================
 
@@ -31,9 +36,9 @@
 #include "chrono/fea/ChMesh.h"
 #include "chrono/solver/ChDirectSolverLS.h"
 
-#include "chrono_modal/ChModalAssembly.h"
-#include "chrono_modal/ChModalSolverUndamped.h"
-#include "chrono_modal/ChUnsymGenEigenvalueSolver.h"
+#include "chrono_modal/ChCmsAssembly.h"
+#include "chrono/physics/ChModalAnalysisUndamped.h"
+#include "chrono/solver/ChGeneralizedEigenSolver.h"
 
 #include "gtest/gtest.h"
 
@@ -52,8 +57,10 @@ enum class LoadMode {
 };
 
 // Simulate a modal-reduced cantilever beam with loads applied at (or at a body attached to) its last internal node.
-// Return the final position of the free end (a boundary node).
-ChVector3d RunModel(LoadMode mode) {
+// Return the final position of the free end (a boundary node). With populate_first, the modal assembly is added to the
+// system only after it is populated. With clear, the modal assembly is cleared at the end, before it is destroyed with
+// the system.
+ChVector3d RunModel(LoadMode mode, bool populate_first = false, bool clear = false) {
     double beam_L = 6;
     int n_elements = 8;
     double step_size = 0.005;
@@ -67,11 +74,12 @@ ChVector3d RunModel(LoadMode mode) {
     sys.SetGravitationalAcceleration(VNULL);
     sys.SetSolver(chrono_types::make_shared<ChSolverSparseQR>());
 
-    auto modal_assembly = chrono_types::make_shared<ChModalAssembly>();
-    modal_assembly->SetReductionType(ChModalAssembly::ReductionType::HERTING);
+    auto modal_assembly = chrono_types::make_shared<ChCmsAssembly>();
+    modal_assembly->SetReductionType(ChCmsAssembly::ReductionType::HERTING);
     modal_assembly->SetInternalNodesUpdate(true);
     modal_assembly->SetUseStaticCorrection(false);
-    sys.Add(modal_assembly);
+    if (!populate_first)
+        sys.Add(modal_assembly);
 
     auto mesh_internal = chrono_types::make_shared<ChMesh>();
     modal_assembly->AddInternal(mesh_internal);
@@ -160,34 +168,40 @@ ChVector3d RunModel(LoadMode mode) {
             body->AddForce(body_force);
             body_force->SetMode(ChForce::ForceType::FORCE);
             body_force->SetFrame(ChForce::ReferenceFrame::BODY);
-            body_force->SetAlign(ChForce::AlignmentFrame::WORLD_DIR);
-            body_force->SetVrelpoint(VNULL);
-            body_force->SetDir(force.GetNormalized());
-            body_force->SetMforce(force.Length());
+            body_force->SetAlignment(ChForce::AlignmentFrame::WORLD_DIR);
+            body_force->SetApplicationPointRel(VNULL);
+            body_force->SetDirAbs(force.GetNormalized());
+            body_force->SetForceMagnitude(force.Length());
 
             auto body_torque = chrono_types::make_shared<ChForce>();
             body->AddForce(body_torque);
             body_torque->SetMode(ChForce::ForceType::TORQUE);
-            body_torque->SetAlign(ChForce::AlignmentFrame::BODY_DIR);
-            body_torque->SetRelDir(torque.GetNormalized());
-            body_torque->SetMforce(torque.Length());
+            body_torque->SetAlignment(ChForce::AlignmentFrame::BODY_DIR);
+            body_torque->SetDirRel(torque.GetNormalized());
+            body_torque->SetForceMagnitude(torque.Length());
             break;
         }
     }
 
-    auto eigen_solver = chrono_types::make_shared<ChUnsymGenEigenvalueSolverKrylovSchur>();
-    ChModalSolverUndamped<ChUnsymGenEigenvalueSolverKrylovSchur> modal_solver(num_modes, 1e-5, true, false, eigen_solver);
-    ChModalDampingRayleigh modal_damping(0.001, 0.1);
+    if (populate_first)
+        sys.Add(modal_assembly);
+
+    auto eigen_solver = chrono_types::make_shared<ChGeneralizedEigenSolverKrylovSchur>();
+    ChModalAnalysisUndamped<ChGeneralizedEigenSolverKrylovSchur> modal_solver(num_modes, 1e-5, true, false, eigen_solver);
+    ChCmsDampingRayleigh modal_damping(0.001, 0.1);
     modal_assembly->DoModalReduction(modal_solver, modal_damping);
 
     // Accumulated loads are kept constant (the accumulators are not emptied during the simulation)
     for (int i = 0; i < num_steps; i++)
         sys.DoStepDynamics(step_size);
 
-    return node_B->GetPos();
+    auto pos = node_B->GetPos();
+    if (clear)
+        modal_assembly->Clear();
+    return pos;
 }
 
-TEST(ChModalAssembly, node_accumulators) {
+TEST(ChCmsAssembly, node_accumulators) {
     auto pos_node = RunModel(LoadMode::NODE);
     auto pos_acc = RunModel(LoadMode::ACCUMULATOR);
     auto pos_mixed = RunModel(LoadMode::MIXED);
@@ -198,13 +212,13 @@ TEST(ChModalAssembly, node_accumulators) {
 
     // The applied loads must have an effect
     ASSERT_GT((pos_node - ChVector3d(6, 0, 0)).Length(), 1e-6);
-
+     
     // Loads applied through accumulators must give the same results as node loads
     ASSERT_NEAR((pos_acc - pos_node).Length(), 0.0, 1e-10);
     ASSERT_NEAR((pos_mixed - pos_node).Length(), 0.0, 1e-10);
 }
 
-TEST(ChModalAssembly, fixed_internal_node) {
+TEST(ChCmsAssembly, fixed_internal_node) {
     auto pos_node = RunModel(LoadMode::NODE);
     auto pos_fixed = RunModel(LoadMode::FIXED_NODE);
 
@@ -215,7 +229,7 @@ TEST(ChModalAssembly, fixed_internal_node) {
     ASSERT_NEAR((pos_fixed - pos_node).Length(), 0.0, 1e-10);
 }
 
-TEST(ChModalAssembly, body_forces) {
+TEST(ChCmsAssembly, body_forces) {
     auto pos_acc = RunModel(LoadMode::BODY_ACCUMULATOR);
     auto pos_force = RunModel(LoadMode::BODY_FORCE);
 
@@ -227,4 +241,37 @@ TEST(ChModalAssembly, body_forces) {
 
     // Loads applied through ChForce objects must give the same results as through an accumulator
     ASSERT_NEAR((pos_force - pos_acc).Length(), 0.0, 1e-10);
+}
+
+TEST(ChCmsAssembly, populate_before_adding) {
+    // Boundary and internal items can be added, listed and removed before the assembly is added to a system
+    auto assembly = chrono_types::make_shared<ChCmsAssembly>();
+    auto body_boundary = chrono_types::make_shared<ChBody>();
+    auto body_internal = chrono_types::make_shared<ChBody>();
+    assembly->Add(body_boundary);
+    assembly->AddInternal(body_internal);
+    ASSERT_EQ(assembly->GetBodies().size(), 2u);
+    assembly->Remove(body_boundary);
+    assembly->RemoveInternal(body_internal);
+    ASSERT_EQ(assembly->GetBodies().size(), 0u);
+
+    auto pos_added_first = RunModel(LoadMode::BODY_FORCE);
+    auto pos_populated_first = RunModel(LoadMode::BODY_FORCE, true);
+
+    std::cout << "Free end position (assembly added first):     " << pos_added_first << std::endl;
+    std::cout << "Free end position (assembly populated first): " << pos_populated_first << std::endl;
+
+    // The order of populating the modal assembly and adding it to the system must not matter
+    ASSERT_NEAR((pos_populated_first - pos_added_first).Length(), 0.0, 1e-10);
+}
+
+TEST(ChCmsAssembly, clear_and_copy) {
+    // A reduced modal assembly can be cleared, and then destroyed with its system at the end of RunModel
+    auto pos = RunModel(LoadMode::NODE, false, true);
+    ASSERT_GT((pos - ChVector3d(6, 0, 0)).Length(), 1e-6);
+
+    // A copy of a modal assembly can be destroyed
+    auto assembly = chrono_types::make_shared<ChCmsAssembly>();
+    std::unique_ptr<ChCmsAssembly> copy(assembly->Clone());
+    copy.reset();
 }

@@ -23,7 +23,6 @@ set INSTALL_DIR="C:/Install/chrono"
 
 set EIGEN3_INSTALL_DIR="C:/Packages/eigen"
 
-set SPECTRA_INCLUDE_DIR="C:/Packages/spectra/include"
 set CRG_INSTALL_DIR="C:/Packages/openCRG"
 
 set SWIG_INSTALL_DIR="C:/Packages/swigwin"
@@ -81,7 +80,6 @@ cmake -G %BUILDSYSTEM% -B %BUILD_DIR% -S %SOURCE_DIR% ^
       -DOpenCRG_INCLUDE_DIR:PATH=%CRG_INSTALL_DIR%%/include ^
       -DOpenCRG_LIBRARY:FILEPATH=%CRG_INSTALL_DIR%%/lib/OpenCRG.lib ^
       -DOpenCASCADE_DIR:PATH=%CASCADE_INSTALL_DIR%/cmake ^
-      -DSpectra_INCLUDE_DIR:PATH=%SPECTRA_INCLUDE_DIR%/include ^
       -Dvsg_DIR:PATH=%VSG_INSTALL_DIR%/lib/cmake/vsg ^
       -DvsgImGui_DIR:PATH=%VSG_INSTALL_DIR%/lib/cmake/vsgImGui ^
       -DvsgXchange_DIR:PATH=%VSG_INSTALL_DIR%%/lib/cmake/vsgXchange ^

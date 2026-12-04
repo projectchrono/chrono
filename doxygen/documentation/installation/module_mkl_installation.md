@@ -13,7 +13,7 @@ Two Chrono-specific features are implemented:
 	In many cases, internal data structures experience minimal changes between timesteps. When this occurs, informing the solver about the consistent sparsity pattern can significantly accelerate matrix assembly.
 - **sparsity pattern _learner_**<br>
     The sparsity pattern \e learning feature acquires the sparsity pattern in advance, in order to speed up matrix assembly. Enabled by default, the sparsity matrix learner identifies the exact matrix sparsity pattern (without actually setting any nonzeros)
-Look at the [API section](group__mkl__module.html) of this module for more details.
+Look at the [API section](group__pardisomkl__module.html) of this module for more details.
 
 ## Requirements
 
@@ -98,7 +98,7 @@ mkl_solver->UseSparsityPatternLearner(false);
 ~~~
 
 
-- Look at the [API section](group__mkl__module.html) of this module for documentation about classes and functions.
+- Look at the [API section](group__pardisomkl__module.html) of this module for documentation about classes and functions.
 
 ## MacOS support
 

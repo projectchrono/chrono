@@ -742,19 +742,6 @@ foreach(COMPONENT_UPPER ${Chrono_COMPONENTS})
 
   elseif(${COMPONENT_UPPER} STREQUAL "MODAL")
 
-    _chrono_default_path(spectra_INCLUDE_DIR "@spectra_INCLUDE_DIR@" PATH "Path to Spectra include directory (should contain a subdirectory 'Spectra')")
-    find_package(Spectra QUIET)
-
-    if (NOT spectra_FOUND)
-      message("WARNING: Chrono::modal requires Spectra, but Spectra was not found; set spectra_INCLUDE_DIR or spectra_DIR")
-      set(CHRONO_${COMPONENT_UPPER}_FOUND OFF)
-      mark_as_advanced(CLEAR spectra_INCLUDE_DIR)
-      mark_as_advanced(CLEAR spectra_DIR)
-    else()
-      mark_as_advanced(FORCE spectra_INCLUDE_DIR)
-      mark_as_advanced(FORCE spectra_DIR)
-    endif()
-
     if (CHRONO_${COMPONENT_UPPER}_FOUND)
       list(PREPEND CHRONO_LIB_NAMES "Chrono_modal")
       if (NOT CHRONO_STATIC)

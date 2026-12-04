@@ -5,6 +5,10 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Changed\] Refactoring of Chrono::Modal](#changed-refactoring-of-chronomodal)
+  - [\[Changed\] Assembly analysis](#changed-assembly-analysis)
+  - [\[Changed\] Renamed ChForce methods](#changed-renamed-chforce-methods)
+  - [\[Added\] Prescribed frame acceleration for FSI and preCICE simulations](#added-prescribed-frame-acceleration-for-fsi-and-precice-simulations)
   - [\[Changed\] Newton convergence test of implicit integrators](#changed-newton-convergence-test-of-implicit-integrators)
   - [\[Changed\] Frame convention and reference point for hydrodynamic added mass](#changed-frame-convention-and-reference-point-for-hydrodynamic-added-mass)
   - [\[Added\] Chrono::VSG plugin for Chrono::Multicore, force networks, and instanced granular bodies](#added-chronovsg-plugin-for-chronomulticore-force-networks-and-instanced-granular-bodies)
@@ -39,6 +43,7 @@ Change Log
   - [\[Changed\] Upgrade of 3rd-party dependencies](#changed-upgrade-of-3rd-party-dependencies)
   - [\[Added\] YAML parsers for Chrono models and simulations](#added-yaml-parsers-for-chrono-models-and-simulations) 
   - [\[Changed\] Refactoring of Chrono::FSI and Chrono fluid solvers](#changed-refactoring-of-chronofsi-and-chrono-fluid-solvers)
+  - [\[Changed\] Renamed data path functions in Chrono::Vehicle and Chrono::Synchrono](#changed-renamed-data-path-functions-in-chronovehicle-and-chronosynchrono)
   - [\[Added\] Chrono::Peridynamics module](#added-chronoperidynamics-module) 
   - [\[Added\] Chrono::VSG plugins for FSI and granular dynamics visualization](#added-chronovsg-plugins-for-fsi-and-granular-dynamics-visualization)
   - [\[Added\] Chrono::VSG features and capabilities](#added-chronovsg-features-and-capabilities)
@@ -153,6 +158,151 @@ Change Log
 
 # Unreleased (development branch) 
 
+## [Changed] Refactoring of Chrono::Modal
+
+Chrono::Modal was split along the line between modal analysis and modal reduction. The eigenvalue solvers and the modal analysis classes, which do not depend on any reduction, moved to the core module (namespace `chrono`), and the modal analysis classes were renamed. Chrono::Modal keeps the modal reduction by component mode synthesis (CMS), whose classes now carry a `Cms` prefix, so that "modal" names only classes that compute or show modes. The mode-shape viewers moved next to their visualization systems: a new VSG plugin in Chrono::VSG, and the Irrlicht viewer in Chrono::Irrlicht. Spectra, which the eigenvalue solvers use, is now bundled with Chrono.
+
+The tables below translate the old names to the new ones. There are no aliases or forwarding headers for the old names.
+
+**Header files**
+
+| File                                         | Action                                                  |
+| :------------------------------------------- | :------------------------------------------------------ |
+| chrono_modal/ChGeneralizedEigenvalueSolver.h | rename: chrono/solver/ChGeneralizedEigenSolverBase.h    |
+| chrono_modal/ChKrylovSchurEig.h              | rename: chrono/solver/ChKrylovSchurEig.h                |
+| chrono_modal/ChModalAssembly.h               | rename: chrono_modal/ChCmsAssembly.h                    |
+| chrono_modal/ChModalDamping.h                | rename: chrono_modal/ChCmsDamping.h                     |
+| chrono_modal/ChModalSolver.h                 | rename: chrono/physics/ChModalAnalysis.h                |
+| chrono_modal/ChModalSolverDamped.h           | rename: chrono/physics/ChModalAnalysisDamped.h          |
+| chrono_modal/ChModalSolverUndamped.h         | rename: chrono/physics/ChModalAnalysisUndamped.h        |
+| chrono_modal/ChModalVisualSystemIrrlicht.h   | rename: chrono_irrlicht/ChModalVisualSystemIrrlicht.h   |
+| chrono_modal/ChSymGenEigenvalueSolver.h      | rename: chrono/solver/ChGeneralizedEigenSolverSym.h     |
+| chrono_modal/ChUnsymGenEigenvalueSolver.h    | rename: chrono/solver/ChGeneralizedEigenSolver.h        |
+| chrono_vsg/utils/ChForceNetworkVSG.h         | rename: chrono_vsg/plugins/ChForceNetworkVSG.h          |
+
+**Classes and functions**
+
+The table is sorted by old class name, then by old function name. All eigenvalue solver and modal analysis classes and functions moved from namespace `chrono::modal` to `chrono`, including those whose names did not change.
+
+| Class                               | Function                          | Action                                                                                  |
+| :---------------------------------- | :-------------------------------- | :-------------------------------------------------------------------------------------- |
+| -                                   | CountNonZerosForEachRow           | remove (protected member of ChGeneralizedEigenSolverBase)                               |
+| -                                   | CountNonZerosForEachRowTransposed | remove (protected member of ChGeneralizedEigenSolverBase)                               |
+| -                                   | getColMajorSparseMatrix           | remove                                                                                  |
+| -                                   | PlaceMatrix                       | remove (protected member of ChGeneralizedEigenSolverBase)                               |
+| -                                   | Solve                             | rename: SolveEigenProblem                                                               |
+| callback_Ax                         |                                   | rename: ChKrylovSchurEig::Operator                                                      |
+|                                     | compute                           | rename: Apply (input x first, output y second)                                          |
+| callback_Ax_sparse_complexshiftinvert |                                 | rename: ChKrylovSchurEig::ShiftInvertOperator                                           |
+|                                     | compute                           | rename: Apply                                                                           |
+| callback_Ax_sparse_shiftinvert      |                                   | remove                                                                                  |
+| ChGeneralizedEigenvalueSolver       |                                   | rename: ChGeneralizedEigenSolverBase                                                    |
+|                                     | InsertUniqueRitzPairs             | remove (see Notes)                                                                      |
+|                                     | max_iterations                    | replace with: SetMaxIterations, GetMaxIterations                                        |
+|                                     | sort_ritz_pairs                   | replace with: SetSortRitzPairs                                                          |
+|                                     | tolerance                         | replace with: SetTolerance, GetTolerance                                                |
+|                                     | verbose                           | replace with: SetVerbose                                                                |
+| ChKrylovSchurEig                    | ChKrylovSchurEig                  | replace with: Solve (see Notes)                                                         |
+| ChModalAssembly                     |                                   | rename: ChCmsAssembly                                                                   |
+|                                     | operator=                         | remove (copy assignment is not supported)                                               |
+| ChModalDamping                      |                                   | rename: ChCmsDamping                                                                    |
+| ChModalDampingCustom                |                                   | rename: ChCmsDampingCustom                                                              |
+|                                     | reduced_R                         | make protected (set by the constructor)                                                 |
+| ChModalDampingFactorAssembly        |                                   | remove (see Notes)                                                                      |
+| ChModalDampingFactorRayleigh        |                                   | rename: ChCmsDampingFactorRayleigh                                                      |
+|                                     | alpha, beta                       | make protected (set by the constructor)                                                 |
+| ChModalDampingFactorRmm             |                                   | rename: ChCmsDampingFactorRmm                                                           |
+|                                     | damping_factors                   | make protected (set by the constructor)                                                 |
+| ChModalDampingNone                  |                                   | rename: ChCmsDampingNone                                                                |
+| ChModalDampingRayleigh              |                                   | rename: ChCmsDampingRayleigh                                                            |
+|                                     | alpha, beta                       | make protected (set by the constructor)                                                 |
+| ChModalDampingReductionR            |                                   | rename: ChCmsDampingReductionR                                                          |
+|                                     | full_R                            | make protected (set by the constructor)                                                 |
+| ChModalSolver                       |                                   | rename: ChModalAnalysis                                                                 |
+|                                     | ChFreqSpan::nmodes                | rename: ChFreqSpan::num_modes                                                           |
+| ChModalSolverDamped                 |                                   | rename: ChModalAnalysisDamped                                                           |
+| ChModalSolverUndamped               |                                   | rename: ChModalAnalysisUndamped                                                         |
+| ChModalVisualSystemIrrlicht         |                                   | move to namespace chrono::irrlicht                                                      |
+| ChSymGenEigenvalueSolver            |                                   | rename: ChGeneralizedEigenSolverSym                                                     |
+|                                     | GetOptimalShift                   | remove (the modal analysis classes compute the shift)                                   |
+| ChSymGenEigenvalueSolverKrylovSchur |                                   | remove; use ChGeneralizedEigenSolverLanczos or ChGeneralizedEigenSolverKrylovSchur      |
+| ChSymGenEigenvalueSolverLanczos     |                                   | rename: ChGeneralizedEigenSolverLanczos                                                 |
+| ChUnsymGenEigenvalueSolver          |                                   | rename: ChGeneralizedEigenSolver                                                        |
+|                                     | GetOptimalShift                   | remove (the modal analysis classes compute the shift)                                   |
+| ChUnsymGenEigenvalueSolverKrylovSchur |                                 | rename: ChGeneralizedEigenSolverKrylovSchur                                             |
+
+**Demos, tests and data**
+
+| Old                                          | New                                          |
+| :------------------------------------------- | :------------------------------------------- |
+| demos/modal/demo_MOD_analysis                | demos/fea/demo_FEA_modal_analysis            |
+| tests/unit_tests/modal/utest_MOD_eigensolver | tests/unit_tests/core/utest_CH_eigensolver   |
+| data/testing/modal                           | data/testing/eigensolver                     |
+
+**Notes**
+
++ Spectra 1.2.0 is bundled in `src/chrono_thirdparty/spectra` and used privately by the core module. The `spectra_INCLUDE_DIR` CMake variable, `FindSpectra.cmake` and the Spectra build scripts were removed, and `find_package(Chrono COMPONENTS Modal)` no longer looks for Spectra. Chrono::Modal has no dependencies beyond the core module.
+
++ Mode shapes are displayed by the new VSG plugin `ChModalVisualizationVSG` (`chrono_vsg/plugins/ChModalVisualizationVSG.h`, in the Chrono_vsg library) or by the header-only `ChModalVisualSystemIrrlicht` (now in Chrono::Irrlicht). Neither needs Chrono::Modal, and neither does `demo_FEA_modal_analysis`, which shows the modes of five assemblies side by side.
+
++ The constructor of `ChKrylovSchurEig` no longer runs the computation. Construct the solver, set the iteration limit and tolerance with `SetMaxIterations()` and `SetTolerance()`, and call `Solve(op, v0, num_eigs, subspace_size, eigvects, eigvals)`, which returns true if all requested eigenvalues converged; `GetNumConverged()` and `GetNumIterations()` give the rest. The operator is a `ChKrylovSchurEig::Operator`, such as a `ChKrylovSchurEig::ShiftInvertOperator`.
+
++ The modal analysis returns each mode once. It used to keep an eigenvalue only if its frequency differed by at least 1e-4 from those already kept, which merged distinct modes: all rigid-body modes of a free structure into one, and the modes of a repeated frequency (e.g., the two bending modes of a beam with a square section) into one. A mode is now dropped only if it is the same mode as one already kept (its eigenvector lies in the span of theirs), such as a mode found again by an overlapping frequency span, or, in the damped analysis, the conjugate of one. The damped analysis now returns the requested number of modes (it counted eigenvalues, so an oscillating mode, a conjugate pair, took two), represents each oscillating mode by its eigenvalue with positive imaginary part, and searches around i 2 pi f, so that a frequency span targets its frequency. With `ChGeneralizedEigenSolverKrylovSchur`, `ChModalAnalysisUndamped` now searches around -(2 pi f)^2 and returns natural frequencies (it returned the magnitude of the eigenvalue over 2 pi, that is omega^2 / (2 pi)).
+
++ The modal analysis classes no longer call `Setup()` on the analyzed assembly. The variable and constraint offsets that the analysis changes are recomputed by the system at its next solve.
+
++ `ChModalDampingFactorAssembly` was removed. It was never validated, and it could not work as written: it combined eigenvectors of the damped state-space problem with the reduced mass matrix, whose dimensions differ.
+
++ The verbose mode of `ChCmsAssembly::DoModalReduction()` no longer writes debug files of the reduced matrices into the working directory. The matrices are available through the getters of `ChCmsAssembly` and through `GetSubassemblyMatrices()` and `WriteSubassemblyMatrices()`.
+
++ Archives written with `ChArchiveOut` that contain a `ChModalAssembly` no longer load, since they record the class name. Files written by `ChCmsAssembly::SaveReducedModel()` are not affected.
+
++ The modal analysis is documented in the core manual; the Chrono::Modal manual covers the modal reduction.
+
+## [Changed] Assembly analysis
+
+At the velocity level (alone or as part of `FULL`), `ChSystem::DoAssembly()` now projects the velocities onto the velocity-level constraints, with the mass matrix as metric, instead of taking a dynamics step of size 1e-6. A consistent velocity is therefore kept, where the step changed it by about 1e-6 times the acceleration. A constraint violation left by the position level no longer becomes a velocity, where the step turned it into 1e6 times the violation (for a violated unilateral constraint, a push-out velocity; such a constraint now only stops the approach). The states that items keep at velocity level without any constraint on them are no longer advanced: the integrated angle or displacement of `ChLinkMotorRotationSpeed`, `ChLinkMotorLinearSpeed` and `ChShaftsMotorSpeed`, for which `FULL` reported an acceleration of about 1e6 times the commanded speed, and the matching motor torque, when the drift avoidance was on (the default), and the states of ODE items (`ChExternalDynamicsODE`, such as the hydraulic actuators, and the ODE states of `ChLinkTSDA`).
+
+`ChSystem::DoAssembly()` with the acceleration level but without the velocity level (`AssemblyAnalysis::Level::ACCELERATION`, alone or with `POSITION`) now keeps the velocities. The accelerations and reaction forces are computed at the current state directly from the acceleration-level equations, so the residual of an iterative solver is not amplified by the tiny internal step. Previously, this level also performed the velocity-level step, which changed the velocities. An open unilateral constraint would act as closed at acceleration level, so this analysis is not performed on a system with unilateral constraints: `DoAssembly()` then leaves the system state unchanged and returns the new flag `AssemblyAnalysis::ExitFlag::UNSUPPORTED_UNILATERAL`.
+
+On a system without unilateral constraints, `ChSystem::DoAssembly()` with both the velocity and the acceleration levels (as in `FULL`, also through `DoStepKinematics()` and `DoFrameKinematics()`) now also computes the accelerations and reaction forces directly from the acceleration-level equations, after the velocity level. They used to come from a velocity increment over the tiny internal step, which amplified the velocity residual of an iterative solver: for a body that starts at rest under an angle motor, the default PSOR solver gave an acceleration error of 1.6e4, now 0.2. With unilateral constraints, the velocity increment is kept, since it decides at velocity level whether each unilateral constraint acts.
+
+`ChSystem::DoAssembly()` checks the accuracy of its acceleration-level solve and returns the new flag `AssemblyAnalysis::ExitFlag::ACCELERATION_INACCURATE` if it is not accurate enough (the positions and velocities are still assembled). For each acceleration-level constraint equation, the check divides the residual left by the solver by the sum of the magnitudes of the terms of that equation, including a bound on the accelerations along the constraint that the forces on the connected bodies or nodes can produce, so its tolerance is dimensionless and does not depend on the units of the model. Set it with `ChSystem::SetAssemblyAccelerationTolerance()` (default 1e-4); `ChSystem::GetAssemblyAccelerationError()` returns the estimate of the last assembly. Direct solvers, MINRES and GMRES leave estimates of about 1e-10 or less, while the default PSOR solver exceeds the default tolerance near singular configurations. In 11.0.0-beta.1 and 11.0.0-beta.2, the check compared the absolute residual with a default tolerance of 1e-2, so a tolerance set for those versions must be revised.
+
+`ChSystem::ComputeCollisions()` now initializes the system first, as the analysis functions do, so that it also finds the contacts before the first dynamics step: the collision models are bound to the collision system at the first initialization, so it previously found none until then. To take the contacts of the current state into account in `DoAssembly()`, at any level and also at startup, call `ComputeCollisions()` first: SMC contact forces then enter the analysis, and an NSC system with contacts returns `AssemblyAnalysis::ExitFlag::UNSUPPORTED_CONTACTS` with its state unchanged. Without a collision system, `ComputeCollisions()` now returns 0 instead of crashing.
+
+The quadratic-velocity term of the acceleration-level constraint equations is now obtained from central differences of the velocity residual (Cq v + Ct), in the mode above, in `DoAssembly()` with the velocity level (as in `FULL`), and in `ChIntegrableIIorder::StateSolveA()`, which the explicit integrators use. This removes the error floor of the previous second differences (documented as about 1e-4 times a characteristic length of the model), and the term now includes the rate of change of Ct, which the previous one missed (for example, the angular acceleration of a speed motor that ramps up).
+
+Two virtual functions were added to `ChIntegrableIIorder`: `LoadConstraint_Cqv()` adds c Cq w to a vector, and `LoadConstraint_Bias()` adds the quadratic-velocity term, computed through `LoadConstraint_Cqv()`. `ChSystem` implements `LoadConstraint_Cqv()`. A custom integrable with constraints must implement it to use the acceleration-level assembly or the explicit integrators, since the default implementation throws.
+
+## [Changed] Renamed ChForce methods
+
+The methods of `ChForce` were renamed to say which quantity they set or return and in which frame. The getters of vector quantities now return const references.
+
+| Old name                                     | New name                                                                              |
+| :------------------------------------------- | :------------------------------------------------------------------------------------ |
+| `SetAlign`, `GetAlign`                       | `SetAlignment`, `GetAlignment`                                                        |
+| `SetVpoint`, `GetVpoint`                     | `SetApplicationPointAbs`, `GetApplicationPointAbs`                                    |
+| `SetVrelpoint`, `GetVrelpoint`               | `SetApplicationPointRel`, `GetApplicationPointRel`                                    |
+| `SetDir`, `GetDir`                           | `SetDirAbs`, `GetDirAbs`                                                              |
+| `SetRelDir`, `GetRelDir`                     | `SetDirRel`, `GetDirRel`                                                              |
+| `SetMforce`, `GetMforce`                     | `SetForceMagnitude`, `GetForceMagnitude`                                              |
+| `SetModulation`, `GetModulation`             | `SetMagnitudeModulation`, `GetMagnitudeModulation`                                    |
+| `SetF_x`, `SetF_y`, `SetF_z` (and getters)   | `SetForceModulationX`, `SetForceModulationY`, `SetForceModulationZ` (and getters)     |
+| `SetMove_x`, `SetMove_y`, `SetMove_z` (and getters) | `SetApplicationPointModulationX`, `SetApplicationPointModulationY`, `SetApplicationPointModulationZ` (and getters) |
+| `GetForce`, `GetRelForce`                    | `GetTotalForceAbs`, `GetTotalForceRel`                                                |
+| `GetForceMod`                                | removed; use `GetTotalForceAbs().Length()`                                            |
+
+The Python and C# wrappers use the new names.
+
+## [Added] Prescribed frame acceleration for FSI and preCICE simulations
+
+A problem in a moving container, such as a tank shaken along a horizontal axis, can now be simulated in the frame of the container. The frame is translating and non-inertial with a prescribed acceleration a(t) = f(t) d; at each step, the solvers use the effective gravity g - a(t) instead of the gravitational acceleration g.
+
+- `ChFsiSystem::SetFrameAcceleration` sets the frame acceleration for both the fluid and the multibody systems (Chrono::FSI-SPH, which accepts gravity changes after initialization).
+- `ChPreciceAdapter::SetFrameAcceleration` sets it for a preCICE participant; it is supported by the Chrono MBS and SPH participants, and all participants of a coupled simulation must use the same frame acceleration.
+- In YAML, the optional `frame_acceleration` object of the `simulation` settings (MBS, FSI-SPH, and FSI simulation files) specifies the `direction` d and the `function` f(t), like any other Chrono YAML function.
+
 ## [Changed] Newton convergence test of implicit integrators
 
 The residual part of the Newton convergence test in the HHT, Newmark, Euler implicit, and trapezoidal integrators now checks the constraint violation at the position level, against the state absolute tolerance. Previously, it compared the scaled constraint residual (C/(beta*h^2) for HHT and Newmark, C/h for Euler implicit and trapezoidal) against the multiplier absolute tolerance, so the effective limit on the constraint violation depended on the step size and became unreachable (below round-off) for small steps or for models far from the origin.
@@ -181,6 +331,10 @@ orientation.
   the auxiliary reference frame for a `ChBodyAuxRef`. Coefficients about another point must be shifted to
   that origin; `ChLoadHydrodynamics::ComputeShiftTransformation` and `ChLoadHydrodynamics::ShiftBlocks`
   perform this shift.
+- If the origin of the body reference frame is not the COM, `ChLoadHydrodynamics` also applies the
+  velocity-dependent force from the centripetal acceleration of that origin, so that the coefficients multiply
+  its absolute acceleration. This term matters for bodies that rotate quickly (e.g., spinning blades); a
+  coupled solver that added it on its own must no longer do so.
 - Hydrodynamic data files do not record the point about which their coefficients were computed (the BEM
   rotation center, which need not be the center of gravity stored in the file). If it is not the origin of
   the body reference frame, provide it, in the body reference frame, with the `h5_reference_points` list of
@@ -509,7 +663,7 @@ Chrono::Vehicle output was updated accordingly. See `demo_MBS_checkpoint`, `demo
 ## [Changed] Chrono::FSI-SPH API and terminology
 
 The Chrono::FSI-SPH public API was reworked for consistency, and the "elastic SPH" terminology was
-replaced throughout by "CRM" (continuous representation method):
+replaced throughout by "CRM" (Continuum Representation Model):
 
 - The boolean flag `elastic_SPH` was replaced by an enum `PhysicsProblem` (`CFD` or `CRM`).
   Accordingly, `SetElasticSPH(const ElasticMaterialProperties&)` was replaced by
@@ -527,6 +681,20 @@ replaced throughout by "CRM" (continuous representation method):
   was declared as an FSI solid, and an FSI system or interface may now be created with no associated
   MBS system.
 - Chrono::FSI-TDPF functions needed outside the Chrono::FSI framework were exposed as public.
+- The particle and marker getters of `ChFsiFluidSystemSPH` (`GetParticlePositions`,
+  `GetParticleVelocities`, `GetParticleAccelerations`, `GetParticleForces`,
+  `GetParticleFluidProperties`, their `Real3` and NumPy variants, `GetFreeSurfaceFlags`, and
+  `FindParticlesInBox`) take a `MarkerGroup` argument (`FLUID`, `SOLID`, or `ALL`, the default) and
+  return markers in the same order. Accelerations and forces now include BCE markers, so by default
+  they have one entry per marker instead of one per SPH particle. For a BCE marker on a solid, the
+  acceleration is that of the solid at the marker and the force is the fluid force on the marker
+  (summed over the markers of a solid, these give the fluid force on the solid); BCE markers on fixed
+  boundaries report zero. `FindParticlesInBox` returns indices in the `ALL` order, as expected by
+  the indexed getters, and no longer writes past the end of its output. With implicit SPH, the
+  accelerations and forces are no longer off by a factor equal to the particle mass.
+- The new getters `GetParticleStressDiagonal` and `GetParticleStressOffDiagonal` (CRM only) return
+  the diagonal and off-diagonal Cauchy stress components of the markers in a `MarkerGroup`; for a
+  BCE marker, this is the stress extrapolated from the neighboring SPH particles.
 
 Configuration and run-time issues with double-precision Chrono::FSI-SPH builds were also fixed. See
 `demo_FSI-SPH_PlateSinkage` and the YAML-driven `demo_YAML_fsi`.
@@ -775,6 +943,21 @@ Notable fixes since the 10.0.0 release:
   statics and bearing response (now with a zero-tension cutoff); the normalization factor of the
   quintic spline SPH kernel; handling of markers outside the computational domain; and the
   rheology-failure error flag, which never actually reported.
+- In Chrono::FSI-SPH, `CreatePointsCylinderExterior` placed one BCE layer too many on the cylinder
+  side wall (the end caps were correct), and `CreatePointsTruncatedConeExterior` (also used by
+  `CreatePointsConeExterior`) changed the cone slope when adding layers, created no base cap, and
+  with Cartesian points cut the layers off at the base radius. Both now create the configured number
+  of layers on every surface, starting at the surface. Containers built with
+  `CreatePointsCylinderExterior` therefore have one side-wall layer fewer than before.
+- In Chrono::FSI-SPH, the fluid loads on rigid bodies and flexible solids are now summed in a fixed
+  order instead of with floating-point atomics, so repeated runs with the same GPU and build give
+  bit-identical results.
+- In Chrono::FSI-SPH, 1D flexible solids (cables and beams) used swapped interpolation weights between
+  the two nodes of a segment: a BCE marker placed at a fraction t along the segment gave the share t
+  of its fluid force to the first node and 1-t to the second, the reverse of its position, and its
+  acceleration was interpolated from the nodes with the same swapped weights. Both now use the weights
+  (1-t, t). Results of simulations with 1D FSI solids change; for example, the final cable displacement
+  in `demo_FSI-SPH_Flexible_Cable` changes by about 1%.
 - Transparent objects did not cast shadows, and Chrono::VSG rendering was incorrect when physics
   items were bound after visualization initialization or when body frame visibility was set
   beforehand. `ChColormap` crashed on NaN values (now rendered black), Irrlicht node lifetime
@@ -817,6 +1000,20 @@ Notable fixes since the 10.0.0 release:
   the analyze phase whenever the problem size or the number of matrix nonzeros changed: some changes
   made during a simulation (such as fixing a body or disabling a link) are not flagged as structural
   changes, and skipping the analysis in those cases could produce wrong results or a crash.
+- In the single-wheel test rig (`ChWheelTestRig`) without a suspension, the slip angle rotated the
+  wheel about a vertical axis 0.3 m to the side of the wheel center, which moved the wheel fore and aft
+  relative to the carrier. With a time-varying slip angle, the hub speed therefore differed from the
+  prescribed longitudinal speed, and the longitudinal slip oscillated (for example, between 0.10 and
+  0.54 instead of a constant 0.28 for the Viper wheel YAML demo). The slip angle is now imposed about
+  the vertical axis through the wheel center. In addition, the reported steering angle of a wheel
+  without a suspension is now zero; it previously repeated the imposed slip angle with opposite sign.
+- Stiff `ChExternalDynamicsODE` and `ChExternalDynamicsDAE` items (and therefore `ChHydraulicActuator`
+  and stiff `ChExternalFmu` models) counted their mass twice in the Newton matrix of the implicit
+  integrators: their Jacobian blocks repeated the mass that the solver already takes from the item's
+  variables. Newton now converges in far fewer iterations (about 5 times fewer for
+  `demo_MBS_hydraulic_actuator`), and the results of `EULER_IMPLICIT_LINEARIZED` and of runs with a
+  fixed number of Newton iterations change: these lagged the internal state rates, for example by
+  about 8% in the cylinder pressures of the hydraulic actuator demo with 3 Newton iterations per step.
 
 # Release 10.0.0 (2026-03-27)
 
@@ -954,6 +1151,22 @@ Two separate FSI-aware fluid solver libraries can be built:
 2. Chrono::FSI-TDPF, which provides a Time-Dependent Potential Flow fluid solver.
 
 For details on the new code structure and the two fluid solvers, see the [documentation](https://api.projectchrono.org/manual_fsi.html) page.
+
+## [Changed] Renamed data path functions in Chrono::Vehicle and Chrono::Synchrono
+
+The functions that set and query the location of data files in Chrono::Vehicle and Chrono::Synchrono were renamed to follow the pattern of the core Chrono functions (`SetChronoDataPath`, `GetChronoDataPath`, and `GetChronoDataFile`):
+
+| Old name                  | New name                            |
+| :------------------------ | :---------------------------------- |
+| `vehicle::SetDataPath`    | `vehicle::SetVehicleDataPath`       |
+| `vehicle::GetDataPath`    | `vehicle::GetVehicleDataPath`       |
+| `vehicle::GetDataFile`    | `vehicle::GetVehicleDataFile`       |
+| `synchrono::SetDataPath`  | `synchrono::SetSynchronoDataPath`   |
+| `synchrono::GetDataPath`  | `synchrono::GetSynchronoDataPath`   |
+| `synchrono::GetDataFile`  | `synchrono::GetSynchronoDataFile`   |
+
+The Python and C# wrappers use the new names; for example, `veh.SetDataPath` in older PyChrono scripts is now `veh.SetVehicleDataPath`.
+Note that PyChrono sets the Chrono and Chrono::Vehicle data paths when the package is imported, so Python scripts need these functions only to look up data files (e.g., `veh.GetVehicleDataFile`) or to override the default location.
 
 ## [Added] Chrono::Peridynamics module
 

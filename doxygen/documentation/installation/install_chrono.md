@@ -127,7 +127,6 @@ Currently, scripts are provided for the following packages:
 - GL and GLEW -- OpenGL packages (optionally) used in Chrono::Sensor
 - MUMPS -- a direct sparse linear solver required by Chrono::Mumps
 - OpenCRG -- a file format for road description used (optionally) in Chrono::Vehicle
-- Spectra -- an algebra package required by Chrono::Modal
 - URDF -- URDF file parser utilities optionally used by Chrono::Parsers
 - VDB -- OpenVDB packages optionally used in Chrono::Sensor
 - VSG -- VulkanSceneGraph packages required by Chrono::VSG
@@ -149,7 +148,6 @@ E:\Packages\eigen\share\eigen3\cmake;
 E:\Packages\vsg\lib\cmake;
 E:\Packages\urdf\lib\urdfdom\cmake;
 E:\Packages\urdf\CMake;
-E:\Packages\spectra\share\spectra\cmake;
 E:\Packages\gl\lib\cmake;
 E:\Packages\mumps\cmake;
 C:\occt-7.9.2\occt-vc14-64\cmake;
