@@ -528,6 +528,23 @@ set(Chrono_fea_constraints_HEADERS
     )
 source_group(fea\\constraints FILES ${Chrono_fea_constraints_SOURCES} ${Chrono_fea_constraints_HEADERS})
 
+set(Chrono_fea_ffrf_SOURCES
+    fea/ChFfrfBody.cpp
+    fea/ChFfrfReduction.cpp
+    fea/ChFfrfComponentFile.cpp
+    fea/ChFfrfHistoryWriter.cpp
+    fea/ChFfrfNastranLoader.cpp
+    )
+set(Chrono_fea_ffrf_HEADERS
+    fea/ChFfrfBody.h
+    fea/ChFfrfReduction.h
+    fea/ChFfrfHistoryWriter.h
+    fea/ChFfrfNastranLoader.h
+    fea/ChFfrfRotation.h
+    fea/ChFfrfTolerances.h
+    )
+source_group(fea\\ffrf FILES ${Chrono_fea_ffrf_SOURCES} ${Chrono_fea_ffrf_HEADERS})
+
 set(Chrono_fea_multiphysics_SOURCES
     fea/multiphysics/ChNodeFEAfieldXYZ.cpp
     fea/multiphysics/ChFieldElement.cpp
@@ -620,6 +637,7 @@ if(CH_ENABLE_MODULE_FEA)
         ${Chrono_fea_materials_SOURCES}
         ${Chrono_fea_sections_SOURCES}
         ${Chrono_fea_constraints_SOURCES}
+        ${Chrono_fea_ffrf_SOURCES}
     )
     set(Chrono_fea_HEADERS ${Chrono_fea_HEADERS}
         ${Chrono_fea_base_HEADERS}
@@ -628,6 +646,7 @@ if(CH_ENABLE_MODULE_FEA)
         ${Chrono_fea_materials_HEADERS}
         ${Chrono_fea_sections_HEADERS}
         ${Chrono_fea_constraints_HEADERS}
+        ${Chrono_fea_ffrf_HEADERS}
     )
     if(CH_ENABLE_MODULE_FEA_MULTIPHYSICS)
         set(Chrono_fea_SOURCES ${Chrono_fea_SOURCES}
