@@ -27,7 +27,9 @@
 // destroyed, and that a copy of a modal assembly can be destroyed. Clearing
 // a reduced modal assembly also removes its modal coordinates and reduced
 // model, so the system can step without them, and the assembly can be
-// populated and reduced again as if it were new.
+// populated and reduced again as if it were new. Last, check that a
+// Craig-Bampton part with fewer internal coordinates than twice the number
+// of modes is reduced to its lowest modes with the Krylov-Schur eigensolver.
 //
 // =============================================================================
 
@@ -42,6 +44,8 @@
 #include "chrono_modal/ChCmsAssembly.h"
 #include "chrono/physics/ChModalAnalysisUndamped.h"
 #include "chrono/solver/ChGeneralizedEigenSolver.h"
+
+#include <cstdlib>
 
 #include "gtest/gtest.h"
 
@@ -282,7 +286,7 @@ TEST(ChCmsAssembly, clear_and_copy) {
 // Populate a modal assembly with a cantilever beam of length L, as in RunModel: two boundary nodes, an internal mesh of
 // beam elements between them, and a fixed base body to which the first node is attached. A force on the free end (the
 // second boundary node) bends the beam. Return the free end.
-std::shared_ptr<ChNodeFEAxyzrot> PopulateCantilever(ChCmsAssembly& assembly, double L) {
+std::shared_ptr<ChNodeFEAxyzrot> PopulateCantilever(ChCmsAssembly& assembly, double L, int num_elements = 8) {
     auto mesh_internal = chrono_types::make_shared<ChMesh>();
     assembly.AddInternal(mesh_internal);
     auto mesh_boundary = chrono_types::make_shared<ChMesh>();
@@ -303,7 +307,7 @@ std::shared_ptr<ChNodeFEAxyzrot> PopulateCantilever(ChCmsAssembly& assembly, dou
     node_B->SetForce(ChVector3d(0, -1, 0.5));
 
     ChBuilderBeamEuler builder;
-    builder.BuildBeam(mesh_internal, section, 8, node_A, node_B, ChVector3d(0, 1, 0));
+    builder.BuildBeam(mesh_internal, section, num_elements, node_A, node_B, ChVector3d(0, 1, 0));
 
     auto base = chrono_types::make_shared<ChBodyEasyBox>(1, 2, 2, 200);
     base->SetFixed(true);
@@ -366,4 +370,37 @@ TEST(ChCmsAssembly, clear_returns_to_unreduced_state) {
     std::cout << "Free end after clearing and reducing again: " << tip->GetPos() << "  new assembly: " << tip_new->GetPos() << std::endl;
     ASSERT_GT((tip_new->GetPos() - ChVector3d(4, 0, 0)).Length(), 1e-6);
     EXPECT_NEAR((tip->GetPos() - tip_new->GetPos()).Length(), 0.0, 1e-10);
+}
+
+TEST(ChCmsAssembly, craig_bampton_small_part) {
+    // A cantilever of 5 elements has 24 internal coordinates. Reduced by Craig-Bampton with 12 modes, its fixed-interface
+    // problem is solved by Krylov-Schur, asked for twice as many eigenvalues, more than it can compute for a problem of
+    // that size. The part must still be reduced to its 12 lowest modes: reductions from two random start vectors of the
+    // eigensolver must move the free end alike.
+    const unsigned int num_modes = 12;
+    const double step_size = 0.005;
+    const int num_steps = 20;
+
+    ChVector3d tip_pos[2];
+    for (int k = 0; k < 2; k++) {
+        ChSystemNSC sys;
+        sys.SetGravitationalAcceleration(VNULL);
+        sys.SetSolver(chrono_types::make_shared<ChSolverSparseQR>());
+        auto assembly = chrono_types::make_shared<ChCmsAssembly>();
+        sys.Add(assembly);
+        auto tip = PopulateCantilever(*assembly, 6, 5);
+        auto eigen_solver = chrono_types::make_shared<ChGeneralizedEigenSolverKrylovSchur>();
+        ChModalAnalysisUndamped<ChGeneralizedEigenSolverKrylovSchur> modal_solver(num_modes, 1e-5, true, false, eigen_solver);
+        std::srand(k + 1);  // the eigensolver draws its start vector with std::rand
+        assembly->DoModalReduction(modal_solver);
+        EXPECT_EQ(assembly->GetNumCoordinatesModal(), static_cast<int>(num_modes));
+        for (int i = 0; i < num_steps; i++)
+            sys.DoStepDynamics(step_size);
+        tip_pos[k] = tip->GetPos();
+    }
+
+    std::cout << "Free end of the 5-element part, start vectors 1 and 2: " << tip_pos[0] << "  " << tip_pos[1] << std::endl;
+    double deflection = (tip_pos[0] - ChVector3d(6, 0, 0)).Length();
+    ASSERT_GT(deflection, 1e-6);
+    EXPECT_NEAR((tip_pos[1] - tip_pos[0]).Length(), 0.0, 1e-9 * deflection);
 }

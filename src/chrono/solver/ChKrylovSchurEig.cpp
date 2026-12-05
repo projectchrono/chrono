@@ -242,6 +242,11 @@ bool ChKrylovSchurEig::Solve(Operator& op,
                              int subspace_size,
                              ChMatrixDynamic<std::complex<double>>& eigvects,
                              ChVectorDynamic<std::complex<double>>& eigvals) {
+    // The basis of the Krylov subspace and the residual vector, subspace_size + 1 vectors in all, must be independent, and
+    // each restart must have room beyond the wanted Ritz pairs.
+    if (num_eigs < 1 || num_eigs >= subspace_size || subspace_size >= v0.size())
+        throw std::invalid_argument("ChKrylovSchurEig: the sizes must satisfy 1 <= num_eigs < subspace_size < problem size");
+
     ChMatrixDynamic<std::complex<double>> Q;  // orthonormal basis of the Krylov subspace
     ChMatrixDynamic<std::complex<double>> H;  // Rayleigh quotient over the residual row
     bool converged = RunKrylovSchur(Q, H, m_num_converged, m_num_iterations, op, v0, (int)v0.size(), num_eigs, subspace_size, m_max_iterations, m_tolerance);

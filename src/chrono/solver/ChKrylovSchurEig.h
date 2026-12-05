@@ -81,7 +81,8 @@ class ChApi ChKrylovSchurEig {
 
     /// Compute the eigenvalues of largest magnitude of the operator, and their eigenvectors.
     /// The size of the problem is the size of v0. Only the converged eigenpairs are returned, GetNumConverged() of them
-    /// (num_eigs if the method converged). Returns true if all requested eigenvalues converged.
+    /// (num_eigs if the method converged). Returns true if all requested eigenvalues converged. The sizes must satisfy
+    /// 1 <= num_eigs < subspace_size < v0.size(); otherwise, std::invalid_argument is thrown.
     bool Solve(Operator& op,                                     ///< operator A
                const ChVectorDynamic<std::complex<double>>& v0,  ///< start vector of the Krylov subspace (e.g., random)
                int num_eigs,                                     ///< number of requested eigenvalues

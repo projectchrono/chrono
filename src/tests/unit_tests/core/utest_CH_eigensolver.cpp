@@ -27,12 +27,15 @@
 #include "chrono/solver/ChGeneralizedEigenSolver.h"
 #include "chrono/solver/ChGeneralizedEigenSolverSym.h"
 #include "chrono/solver/ChGeneralizedEigenSolverBase.h"
+#include "chrono/solver/ChKrylovSchurEig.h"
 #include "chrono/physics/ChModalAnalysisUndamped.h"
 #include "chrono/physics/ChModalAnalysisDamped.h"
 
 #include "chrono/solver/ChDirectSolverLScomplex.h"
 
 #include "chrono_thirdparty/fast_matrix_market/app/Eigen.hpp"
+
+#include <Eigen/Eigenvalues>
 
 #include <algorithm>
 #include <iomanip>
@@ -989,4 +992,116 @@ TEST(ChModalAnalysisUndamped, failed_solve_keeps_the_solver_settings) {
     ASSERT_EQ(num_modes, 10);
     for (int i = 1; i < num_modes; i++)
         EXPECT_LE(freq(i - 1), freq(i)) << "modes " << i - 1 << " and " << i << " out of order";
+}
+
+// ---- Small problems ----
+
+// A steel Euler beam along x (5 elements, length 1) clamped at both ends, with a section of widths 0.01 and 0.02 and no
+// damping: 24 coordinates, as many as the fixed-interface problem of a small Craig-Bampton part.
+std::shared_ptr<ChAssembly> BuildClampedBeam(ChSystem& sys) {
+    auto assembly = chrono_types::make_shared<ChAssembly>();
+    sys.Add(assembly);
+    auto mesh = chrono_types::make_shared<ChMesh>();
+    mesh->SetAutomaticGravity(false);
+    assembly->Add(mesh);
+    auto section = chrono_types::make_shared<ChBeamSectionEulerEasyRectangular>(0.01, 0.02, 2e11, 8e10, 7800);
+    section->SetRayleighDamping(0);
+    ChBuilderBeamEuler builder;
+    builder.BuildBeam(mesh, section, 5, ChVector3d(0, 0, 0), ChVector3d(1, 0, 0), ChVector3d(0, 1, 0));
+    builder.GetLastBeamNodes().front()->SetFixed(true);
+    builder.GetLastBeamNodes().back()->SetFixed(true);
+    sys.Setup();
+    sys.Update(UpdateFlags::UPDATE_ALL);
+    return assembly;
+}
+
+// Natural frequencies of an assembly without constraints, by increasing value, from a dense solve of K v = w^2 M v.
+ChVectorDynamic<double> DenseFrequencies(std::shared_ptr<ChAssembly> assembly) {
+    ChSparseMatrix K, R, M, Cq;
+    generateKRMCqFromAssembly(assembly, K, R, M, Cq);
+    Eigen::MatrixXd K_dense(K);
+    Eigen::MatrixXd M_dense(M);
+    Eigen::GeneralizedSelfAdjointEigenSolver<Eigen::MatrixXd> dense_solver(K_dense, M_dense);
+    return dense_solver.eigenvalues().cwiseSqrt() / CH_2PI;
+}
+
+template <typename EigsolverType>
+void CheckSmallProblem() {
+    // Twelve modes of the clamped beam, which has 24 coordinates. With the Krylov-Schur solver, the undamped analysis asks
+    // for twice as many eigenvalues, more than the solver can compute for a problem of that size. The twelve lowest modes
+    // must come back with the frequencies of a dense solve.
+    ChSystemNSC sys;
+    auto assembly = BuildClampedBeam(sys);
+    ChVectorDynamic<double> freq_ref = DenseFrequencies(assembly);
+    ASSERT_EQ(freq_ref.size(), 24);
+
+    ChModalAnalysisUndamped<EigsolverType> modal_solver(12);
+    ChMatrixDynamic<typename EigsolverType::ScalarType> eigvects;
+    ChVectorDynamic<typename EigsolverType::ScalarType> eigvals;
+    ChVectorDynamic<double> freq;
+    ASSERT_EQ(modal_solver.Solve(*assembly, eigvects, eigvals, freq), 12);
+    for (int i = 0; i < 12; i++)
+        EXPECT_NEAR(freq(i), freq_ref(i), 1e-6 * freq_ref(i)) << "mode " << i;
+}
+
+TEST(ChModalAnalysisUndamped, small_problem_ChGeneralizedEigenSolverLanczos) {
+    CheckSmallProblem<ChGeneralizedEigenSolverLanczos>();
+}
+
+TEST(ChModalAnalysisUndamped, small_problem_ChGeneralizedEigenSolverKrylovSchur) {
+    CheckSmallProblem<ChGeneralizedEigenSolverKrylovSchur>();
+}
+
+TEST(ChGeneralizedEigenSolverKrylovSchur, request_beyond_problem_size) {
+    // The Krylov subspace of a problem with 24 coordinates has at most 23 dimensions, one more than the number of
+    // eigenvalues computed: a request of 30 eigenvalues of the clamped beam must return its 22 lowest modes.
+    ChSystemNSC sys;
+    auto assembly = BuildClampedBeam(sys);
+    ChVectorDynamic<double> freq_ref = DenseFrequencies(assembly);
+
+    ChSparseMatrix K, R, M, Cq;
+    generateKRMCqFromAssembly(assembly, K, R, M, Cq);
+    ChSparseMatrix A, B;
+    ChGeneralizedEigenSolverBase<std::complex<double>>::BuildUndampedSystem(M, K, Cq, A, B, true);
+
+    ChGeneralizedEigenSolverKrylovSchur eigen_solver;
+    ChMatrixDynamic<std::complex<double>> eigvects;
+    ChVectorDynamic<std::complex<double>> eigvals;
+    ASSERT_EQ(eigen_solver.Solve(A, B, eigvects, eigvals, 30, std::complex<double>(-1, 0)), 22);
+    for (int i = 0; i < 22; i++)
+        EXPECT_NEAR(std::sqrt(std::abs(eigvals(i))) / CH_2PI, freq_ref(i), 1e-6 * freq_ref(i)) << "mode " << i;
+}
+
+// Diagonal operator with the eigenvalues 1, 2, ..., n.
+class DiagonalOperator : public ChKrylovSchurEig::Operator {
+  public:
+    virtual void Apply(const ChVectorDynamic<std::complex<double>>& x, ChVectorDynamic<std::complex<double>>& y) override {
+        for (Eigen::Index i = 0; i < x.size(); i++)
+            y(i) = static_cast<double>(i + 1) * x(i);
+    }
+};
+
+TEST(ChKrylovSchurEig, sizes) {
+    // The basis of the Krylov subspace and the residual vector must be independent, and each restart needs room beyond the
+    // wanted Ritz pairs: unless 1 <= num_eigs < subspace_size < n, the solve must throw. With the largest valid sizes, it
+    // must find the eigenvalues of largest magnitude.
+    const int n = 10;
+    DiagonalOperator op;
+    ChVectorDynamic<std::complex<double>> v0 = ChVectorDynamic<std::complex<double>>::Ones(n);
+    ChKrylovSchurEig solver;
+    ChMatrixDynamic<std::complex<double>> eigvects;
+    ChVectorDynamic<std::complex<double>> eigvals;
+    EXPECT_THROW(solver.Solve(op, v0, 0, 5, eigvects, eigvals), std::invalid_argument);
+    EXPECT_THROW(solver.Solve(op, v0, 6, 5, eigvects, eigvals), std::invalid_argument);
+    EXPECT_THROW(solver.Solve(op, v0, 5, 5, eigvects, eigvals), std::invalid_argument);
+    EXPECT_THROW(solver.Solve(op, v0, 5, n, eigvects, eigvals), std::invalid_argument);
+
+    ASSERT_TRUE(solver.Solve(op, v0, n - 2, n - 1, eigvects, eigvals));
+    ASSERT_EQ(eigvals.size(), n - 2);
+    std::vector<double> found(n - 2);
+    for (int i = 0; i < n - 2; i++)
+        found[i] = std::abs(eigvals(i));
+    std::sort(found.begin(), found.end());
+    for (int i = 0; i < n - 2; i++)
+        EXPECT_NEAR(found[i], i + 3.0, 1e-6 * (i + 3.0));
 }
