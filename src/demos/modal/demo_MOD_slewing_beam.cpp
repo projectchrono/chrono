@@ -128,7 +128,6 @@ void RunSlewingBeam(bool do_modal_reduction, ChCmsAssembly::ReductionType reduct
     auto MakeSingleModalAssembly = [&](std::shared_ptr<ChCmsAssembly> mod_assem, int mn_ele, double mstart_x, double mend_x) {
         // Settings
         mod_assem->SetInternalNodesUpdate(true);
-        mod_assem->SetUseLinearInertialTerm(true);
         mod_assem->SetUseStaticCorrection(false);
         mod_assem->SetModalAutomaticGravity(false);  // no gravity
 

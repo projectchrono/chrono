@@ -999,10 +999,10 @@ void ChTimestepperNewmark::OnAdvance(double dt) {
     integrable->StateGather(X, V, T);  // state <- system
     integrable->StateGatherAcceleration(A);
 
-    // extrapolate a prediction as a warm start
-
-    Vnew = V;
-    Xnew = X + Vnew * dt;
+    // Prediction for Newton from the update formulas of the method (as in the iterations below), with zero new
+    // accelerations
+    Xnew = X + V * dt + A * (dt * dt * (0.5 - beta));
+    Vnew = V + A * (dt * (1.0 - gamma));
 
     // Use Newton to solve for a_new
     //

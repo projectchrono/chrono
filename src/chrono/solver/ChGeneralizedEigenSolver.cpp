@@ -59,10 +59,17 @@ int ChGeneralizedEigenSolverKrylovSchur::Solve(const ChSparseMatrix& A,  ///< in
                                                ChVectorDynamic<ScalarType>& eigvals,
                                                int num_modes,
                                                ScalarType sigma) const {
+    // The Krylov subspace has at most A.rows() - 1 dimensions, at least one more than the number of eigenvalues computed
     int m = std::max(2 * num_modes, m_min_subspace_size);
-
     if (m > A.rows() - 1)
         m = A.rows() - 1;
+    if (num_modes > m - 1)
+        num_modes = m - 1;
+    if (num_modes < 1) {
+        eigvects.resize(A.rows(), 0);
+        eigvals.resize(0);
+        return 0;
+    }
 
     // Setup the Krylov Schur solver:
     m_timer_eigen_setup.start();

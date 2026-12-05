@@ -19,9 +19,9 @@ SET(TESTS
     utest_CH_openmp
 )
 
-# The eigensolver test builds its models with FEA beams
+# The eigensolver and timestepper predictor tests build their models with FEA beams
 if(CH_ENABLE_MODULE_FEA)
-    list(APPEND TESTS utest_CH_eigensolver)
+    list(APPEND TESTS utest_CH_eigensolver utest_CH_timestepper_predictor)
 endif()
 
 SET(LIBS Chrono_core)

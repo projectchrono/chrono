@@ -46,6 +46,11 @@
 // that carry no load (a pendulum at rest with a generic orientation, and an FEA beam,
 // whose node masses come from KRM blocks).
 //
+// DoAssembly also reports the relative residuals of the position- and velocity-level
+// constraints at the state it leaves. They must be at roundoff level for a consistent
+// state, report a state that the ACCELERATION level keeps although it violates the
+// constraints, and be the same in meters and in millimeters.
+//
 // =============================================================================
 
 #include <cmath>
@@ -723,4 +728,77 @@ TEST(AssemblyAnalysis, accuracy_check_accepts_exact_solves) {
         EXPECT_NE(flag, AssemblyAnalysis::ExitFlag::ACCELERATION_INACCURATE);
         EXPECT_LT(sys.GetAssemblyAccelerationError(), 1e-9);
     }
+}
+
+TEST(AssemblyAnalysis, residual_report_of_a_consistent_state) {
+    // A pendulum in a consistent state, at rest and spinning: the velocity residual is zero at rest (all terms vanish)
+    // and at roundoff level when spinning, and the position residual is at roundoff level.
+    for (double omega : {0.0, 3.0}) {
+        Pendulum p(omega, 1.0, ChSolver::Type::SPARSE_QR);
+        p.sys.DoAssembly(AssemblyAnalysis::Level::ACCELERATION);
+        std::cout << "consistent pendulum, omega = " << omega << "  position residual = " << p.sys.GetAssemblyPositionResidual()
+                  << "  velocity residual = " << p.sys.GetAssemblyVelocityResidual() << std::endl;
+        EXPECT_LT(p.sys.GetAssemblyPositionResidual(), 1e-14);
+        if (omega == 0)
+            EXPECT_EQ(p.sys.GetAssemblyVelocityResidual(), 0.0);
+        else
+            EXPECT_LT(p.sys.GetAssemblyVelocityResidual(), 1e-14);
+    }
+}
+
+TEST(AssemblyAnalysis, residual_report_of_an_inconsistent_state) {
+    // The pendulum bob is moved off the rod by delta times its length and given a radial velocity of 0.1 along with its
+    // tangential velocity of 1. The ACCELERATION level keeps this state and reports its residuals: the position residual
+    // is the violation over the size of the model (the rod length) and the sum of the direction cosines of the rod
+    // (sin + cos of 35 degrees), so it is proportional to delta, and the velocity residual is the radial velocity over
+    // the sum of the magnitudes of the velocity terms of the rod equation (about 0.11). FULL then assembles the state
+    // and leaves both residuals at roundoff level.
+    const double deltas[2] = {1e-3, 2e-3};
+    double pos_residual[2];
+    for (int k = 0; k < 2; k++) {
+        Pendulum p(1.0, 1.0, ChSolver::Type::SPARSE_QR);
+        p.bob->SetPos(p.phat * (1.0 + deltas[k]));
+        p.bob->SetPosDt(p.bob->GetPosDt() + p.phat * 0.1);
+        auto flag = p.sys.DoAssembly(AssemblyAnalysis::Level::ACCELERATION);
+        EXPECT_NE(flag, AssemblyAnalysis::ExitFlag::NOT_CONVERGED);
+        EXPECT_EQ(p.bob->GetPos(), p.phat * (1.0 + deltas[k]));  // the state is kept
+        pos_residual[k] = p.sys.GetAssemblyPositionResidual();
+        double vel_residual = p.sys.GetAssemblyVelocityResidual();
+        std::cout << "inconsistent pendulum, delta = " << deltas[k] << "  position residual = " << pos_residual[k] << "  velocity residual = " << vel_residual << std::endl;
+        double expected = deltas[k] / ((1.0 + deltas[k]) * (std::sin(theta) + std::cos(theta)));
+        EXPECT_NEAR(pos_residual[k], expected, 1e-6 * expected);
+        EXPECT_GT(vel_residual, 0.1);
+        EXPECT_LT(vel_residual, 0.12);
+
+        p.sys.DoAssembly(AssemblyAnalysis::Level::FULL);
+        std::cout << "  after FULL: position residual = " << p.sys.GetAssemblyPositionResidual() << "  velocity residual = " << p.sys.GetAssemblyVelocityResidual() << std::endl;
+        EXPECT_LT(p.sys.GetAssemblyPositionResidual(), 1e-9);
+        EXPECT_LT(p.sys.GetAssemblyVelocityResidual(), 1e-12);
+    }
+}
+
+TEST(AssemblyAnalysis, residual_report_is_unit_independent) {
+    // The spinning pendulum in meters and in millimeters, its body moved off the revolute joint and rotated about an axis
+    // oblique to it, with velocities that violate the joint. The ACCELERATION level keeps the state, and the residuals of
+    // its length and angle constraints are ratios, so they must be the same in both units.
+    double pos_residual[2];
+    double vel_residual[2];
+    for (int k = 0; k < 2; k++) {
+        double scale = k == 0 ? 1.0 : 1000.0;
+        SpinningPendulum p(scale, 3.0, ChSolver::Type::SPARSE_QR);
+        auto body = p.sys.GetBodies()[1];
+        body->SetPos(body->GetPos() + ChVector3d(1e-3, -2e-3, 0.5e-3) * scale);
+        body->SetRot(QuatFromAngleAxis(1e-3, ChVector3d(1, 0, 0)) * body->GetRot());
+        body->SetPosDt(body->GetPosDt() + ChVector3d(0.01, 0.02, -0.01) * scale);
+        body->SetAngVelParent(body->GetAngVelParent() + ChVector3d(0, 0.01, 0));
+        p.sys.DoAssembly(AssemblyAnalysis::Level::ACCELERATION);
+        pos_residual[k] = p.sys.GetAssemblyPositionResidual();
+        vel_residual[k] = p.sys.GetAssemblyVelocityResidual();
+    }
+    std::cout << "unit change, position residual in m = " << pos_residual[0] << "  in mm = " << pos_residual[1] << "  velocity residual in m = " << vel_residual[0]
+              << "  in mm = " << vel_residual[1] << std::endl;
+    EXPECT_GT(pos_residual[0], 1e-4);
+    EXPECT_GT(vel_residual[0], 1e-3);
+    EXPECT_NEAR(pos_residual[1], pos_residual[0], 1e-8 * pos_residual[0]);
+    EXPECT_NEAR(vel_residual[1], vel_residual[0], 1e-8 * vel_residual[0]);
 }
