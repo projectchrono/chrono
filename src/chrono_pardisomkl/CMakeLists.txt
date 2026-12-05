@@ -143,6 +143,16 @@ target_link_libraries(Chrono_pardisomkl
                       MKL::MKL
                       )
 
+if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" AND CH_ENABLE_OPENMP AND NOT OpenMP_CXX_FLAGS MATCHES "openmp:llvm")
+  # With MSVC's native OpenMP, consumers of this library also link MKL's Intel OpenMP runtime (libiomp5md), which
+  # exports the omp_* functions too. When its import library precedes VCOMP on a consumer's link line, the parallel
+  # regions compiled into the consumer run on VCOMP while omp_get_num_threads() and omp_get_thread_num() come from the
+  # Intel runtime: every thread then reports thread 0 of a team of 1, and Eigen's OpenMP-parallel products compiled
+  # into the consumer can return wrong results or hang. A link option puts VCOMP's import library first; a transitive
+  # link library alone does not preserve that order.
+  target_link_options(Chrono_pardisomkl INTERFACE "$<IF:$<CONFIG:Debug>,vcompd.lib,vcomp.lib>")
+endif()
+
 target_compile_definitions(Chrono_pardisomkl PRIVATE "CH_API_COMPILE_PARDISOMKL")
 target_compile_definitions(Chrono_pardisomkl PRIVATE "EIGEN_USE_MKL_ALL")
 target_compile_definitions(Chrono_pardisomkl PRIVATE "MKL_LP64") # who needs this? Eigen?
