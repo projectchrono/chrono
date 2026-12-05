@@ -73,7 +73,8 @@ class ChApi ChGeneralizedEigenSolverKrylovSchur : public ChGeneralizedEigenSolve
     /// Solve the generalized eigenvalue problem A*eigvects = B*eigvects*diag(eigvals).
     /// A and B are real and possibly unsymmetric. Only the converged eigenpairs are returned: 'eigvects' is resized to
     /// [A.rows() x nconv] and 'eigvals' to [nconv], where nconv <= num_modes is the number of converged eigenvalues.
-    /// Returns nconv.
+    /// Returns nconv. At most A.rows() - 2 eigenvalues are computed: the Krylov subspace has at most A.rows() - 1
+    /// dimensions, and at least one more than the number of eigenvalues.
     virtual int Solve(const ChSparseMatrix& A,
                       const ChSparseMatrix& B,
                       ChMatrixDynamic<ScalarType>& eigvects,

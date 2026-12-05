@@ -66,7 +66,6 @@ double step_size = 0.01;
 unsigned int num_modes = 12;
 bool USE_STATIC_CORRECTION = false;
 bool UPDATE_INTERNAL_NODES = true;
-bool USE_LINEAR_INERTIAL_TERM = true;
 bool USE_GRAVITY = true;
 
 // static stuff for GUI:
@@ -111,7 +110,6 @@ void CreateCantilever(ChSystem& sys,
     // to compute the modal frequencies etc.; objects not added into this won't be counted.
     auto modal_assembly = chrono_types::make_shared<ChCmsAssembly>();
     modal_assembly->SetInternalNodesUpdate(UPDATE_INTERNAL_NODES);
-    modal_assembly->SetUseLinearInertialTerm(USE_LINEAR_INERTIAL_TERM);
     modal_assembly->SetUseStaticCorrection(USE_STATIC_CORRECTION);
     modal_assembly->SetModalAutomaticGravity(USE_GRAVITY);
     sys.Add(modal_assembly);

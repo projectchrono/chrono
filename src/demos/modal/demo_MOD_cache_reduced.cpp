@@ -84,7 +84,6 @@ void RunModel(bool load_from_file) {
     sys.Add(modal_assembly);
 
     modal_assembly->SetInternalNodesUpdate(true);
-    modal_assembly->SetUseLinearInertialTerm(true);
     modal_assembly->SetUseStaticCorrection(true);
     modal_assembly->SetModalAutomaticGravity(true);
 
