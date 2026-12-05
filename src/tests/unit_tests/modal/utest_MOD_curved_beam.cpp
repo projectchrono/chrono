@@ -41,7 +41,8 @@
 
 #include "chrono/fea/ChElementBeamTaperedTimoshenkoFPM.h"
 #include "chrono/fea/ChMesh.h"
-#include "chrono_modal/ChModalAssembly.h"
+#include "chrono_modal/ChCmsAssembly.h"
+#include "chrono/solver/ChGeneralizedEigenSolver.h"
 
 #include "chrono/solver/ChDirectSolverLS.h"
 #ifdef CHRONO_PARDISO_MKL
@@ -144,17 +145,15 @@ ChVector3d RunCurvedBeam(bool do_modal_reduction, bool use_herting, bool use_gra
     tapered_section->SetSectionB(section);
 
     // A function to make a single modal assembly
-    auto MakeSingleModalAssembly = [&](std::shared_ptr<ChModalAssembly> mod_assem, int mn_ele, double mstart_angle,
-                                       double mend_angle) {
+    auto MakeSingleModalAssembly = [&](std::shared_ptr<ChCmsAssembly> mod_assem, int mn_ele, double mstart_angle, double mend_angle) {
         // Settings
         mod_assem->SetInternalNodesUpdate(true);
-        mod_assem->SetUseLinearInertialTerm(true);
         mod_assem->SetUseStaticCorrection(false);
         mod_assem->SetModalAutomaticGravity(use_gravity);
         if (use_herting)
-            mod_assem->SetReductionType(chrono::modal::ChModalAssembly::ReductionType::HERTING);
+            mod_assem->SetReductionType(chrono::modal::ChCmsAssembly::ReductionType::HERTING);
         else
-            mod_assem->SetReductionType(chrono::modal::ChModalAssembly::ReductionType::CRAIG_BAMPTON);
+            mod_assem->SetReductionType(chrono::modal::ChCmsAssembly::ReductionType::CRAIG_BAMPTON);
         sys.Add(mod_assem);
 
         // Initialize mesh
@@ -204,10 +203,10 @@ ChVector3d RunCurvedBeam(bool do_modal_reduction, bool use_herting, bool use_gra
     };
 
     // Mesh the curved beam with several separate modal assemblies to deal with the significant geometrical nonlinearity
-    std::vector<std::shared_ptr<ChModalAssembly>> modal_assembly_list;
+    std::vector<std::shared_ptr<ChCmsAssembly>> modal_assembly_list;
     double delta_angle = rotangle / n_parts;
     for (int i_part = 0; i_part < n_parts; i_part++) {
-        auto my_assembly = chrono_types::make_shared<ChModalAssembly>();
+        auto my_assembly = chrono_types::make_shared<ChCmsAssembly>();
         modal_assembly_list.push_back(my_assembly);
         MakeSingleModalAssembly(my_assembly, n_totalelements / n_parts, delta_angle * i_part,
                                 delta_angle * (i_part + 1));
@@ -272,12 +271,12 @@ ChVector3d RunCurvedBeam(bool do_modal_reduction, bool use_herting, bool use_gra
 
     // Do modal reduction for all modal assemblies
     if (do_modal_reduction) {
-        auto eigen_solver = chrono_types::make_shared<ChUnsymGenEigenvalueSolverKrylovSchur>();
+        auto eigen_solver = chrono_types::make_shared<ChGeneralizedEigenSolverKrylovSchur>();
 
         // The success of eigen solve is sensitive to the frequency shift (1e-4). If the eigen solver fails, try to
         // tune the shift value.
-        ChModalSolverUndamped<ChUnsymGenEigenvalueSolverKrylovSchur> modal_solver(12, 1e-4, true, false, eigen_solver);
-        auto damping_beam = ChModalDampingRayleigh(damping_alpha, damping_beta);
+        ChModalAnalysisUndamped<ChGeneralizedEigenSolverKrylovSchur> modal_solver(12, 1e-4, true, false, eigen_solver);
+        auto damping_beam = ChCmsDampingRayleigh(damping_alpha, damping_beta);
 
         for (int i_part = 0; i_part < n_parts; i_part++) {
             modal_assembly_list.at(i_part)->DoModalReduction(modal_solver, damping_beam);

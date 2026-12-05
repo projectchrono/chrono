@@ -13,13 +13,14 @@
 // =============================================================================
 
 #include "chrono/physics/ChPhysicsItem.h"
+#include "chrono/physics/ChSystem.h"
 
 namespace chrono {
 
 // Register into the object factory, to enable run-time dynamic creation and persistence
 CH_FACTORY_REGISTER(ChPhysicsItem)
 
-ChPhysicsItem::ChPhysicsItem() : system(nullptr), offset_x(0), offset_w(0), offset_L(0) {}
+ChPhysicsItem::ChPhysicsItem() : system(nullptr), offset_x(0), offset_w(0), offset_L(0), m_init_stage(InitPhase::NONE) {}
 
 ChPhysicsItem::ChPhysicsItem(const ChPhysicsItem& other) : ChObj(other) {
     // Do not copy the system; this is initialized at insertion time
@@ -27,6 +28,8 @@ ChPhysicsItem::ChPhysicsItem(const ChPhysicsItem& other) : ChObj(other) {
     offset_x = other.offset_x;
     offset_w = other.offset_w;
     offset_L = other.offset_L;
+    // A copy is not initialized; it records its own reference configuration
+    m_init_stage = InitPhase::NONE;
 }
 
 ChPhysicsItem::~ChPhysicsItem() {
@@ -45,6 +48,31 @@ ChAABB ChPhysicsItem::GetTotalAABB() const {
 ChVector3d ChPhysicsItem::GetCenter() const {
     auto bbox = GetTotalAABB();
     return (bbox.min + bbox.max) * 0.5;
+}
+
+void ChPhysicsItem::InitializePhase(InitPhase phase) {
+    if (phase == InitPhase::STATE && m_init_stage == InitPhase::NONE)
+        InitializePhase(InitPhase::STRUCTURE);
+
+    if (m_init_stage < phase) {
+        if (phase == InitPhase::STRUCTURE)
+            SetupInitial();
+        else if (phase == InitPhase::STATE)
+            SetupInitialState();
+        m_init_stage = phase;
+    }
+
+    InitializeChildren(phase);
+}
+
+void ChPhysicsItem::ResetInitialization() {
+    m_init_stage = InitPhase::NONE;
+    SetInitializationPending();
+}
+
+void ChPhysicsItem::SetInitializationPending() {
+    if (system)
+        system->m_items_pending = true;
 }
 
 void ChPhysicsItem::Update(double time, UpdateFlags update_flags) {
@@ -72,6 +100,9 @@ void ChPhysicsItem::ArchiveIn(ChArchiveIn& archive_in) {
 
     // deserialize parent class
     ChObj::ArchiveIn(archive_in);
+
+    // A deserialized item is not initialized
+    m_init_stage = InitPhase::NONE;
 
     // stream in all member data:
     // archive_in >> CHNVP(system); ***TODO***

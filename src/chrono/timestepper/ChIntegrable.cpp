@@ -67,28 +67,12 @@ bool ChIntegrableIIorder::StateSolveA(ChStateDelta& Dvdt,        // result: comp
 
     if (!lumping) {
         ChVectorDynamic<> Qc(GetNumConstraints());
-        const double Delta = 1e-6;
 
         R.setZero();
         Qc.setZero();
 
         LoadResidual_F(R, 1.0);
-        LoadConstraint_C(Qc, -2.0 / (Delta * Delta), -1.0 / Delta);
-
-        // numerical differentiation to get the Qc term in constraints
-        ChStateDelta dx(v);
-        dx *= Delta;
-        ChState xdx(x.size(), this);
-
-        StateIncrement(xdx, x, dx);
-        StateScatter(xdx, v, T + Delta, update_flags);
-        LoadConstraint_C(Qc, 1.0 / (Delta * Delta), 1.0 / Delta);
-
-        StateIncrement(xdx, x, -dx);
-        StateScatter(xdx, v, T - Delta, update_flags);
-        LoadConstraint_C(Qc, 1.0 / (Delta * Delta), 0.0);
-
-        StateScatter(x, v, T, update_flags);  // back to original state
+        LoadConstraint_Bias(Qc, x, v, T, 1.0, update_flags);  // numerical differentiation; ends at the original state
 
         bool success = StateSolveCorrection(Dvdt, L, R, Qc, 1.0, 0, 0, x, v, T, false, UpdateFlags::UPDATE_ALL_NO_VISUAL, true, true);
 
@@ -118,6 +102,35 @@ bool ChIntegrableIIorder::StateSolveA(ChStateDelta& Dvdt,        // result: comp
 
         return (err == 0);
     }
+}
+
+void ChIntegrableIIorder::LoadConstraint_Bias(ChVectorDynamic<>& Qc, const ChState& x, const ChStateDelta& v, const double T, const double c, UpdateFlags update_flags) {
+    if (GetNumConstraints() == 0)
+        return;
+
+    // Central differences along the motion at fixed v. The scaling factors select the rows: Ct only for the constraints
+    // at position level (c_vel = 0), C only for the constraints at speed level (c = 0). The product Cq*v enters for all
+    // constraints, but it does not change along the motion for those at speed level.
+    const double delta = 1e-6;
+    const double s = c / (2 * delta);
+
+    ChStateDelta dx(v);
+    dx *= delta;
+    ChState xdx(x.size(), this);
+
+    StateIncrement(xdx, x, dx);
+    StateScatter(xdx, v, T + delta, update_flags);
+    LoadConstraint_Cqv(Qc, v, s);
+    LoadConstraint_Ct(Qc, s, 0);
+    LoadConstraint_C(Qc, 0, s);
+
+    StateIncrement(xdx, x, -dx);
+    StateScatter(xdx, v, T - delta, update_flags);
+    LoadConstraint_Cqv(Qc, v, -s);
+    LoadConstraint_Ct(Qc, -s, 0);
+    LoadConstraint_C(Qc, 0, -s);
+
+    StateScatter(x, v, T, update_flags);  // back to the current state
 }
 
 void ChIntegrableIIorder::StateIncrementX(ChState& x_new, const ChState& x, const ChStateDelta& Dx) {

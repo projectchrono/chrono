@@ -18,6 +18,7 @@
 #include <iostream>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 
 #include <vsg/all.h>
 #include <vsgXchange/all.h>
@@ -28,21 +29,6 @@
 #include <vsgImGui/implot.h>
 
 #include "chrono/assets/ChVisualSystem.h"
-#include "chrono/assets/ChVisualModel.h"
-#include "chrono/assets/ChColormap.h"
-
-#include "chrono/assets/ChVisualShapeBox.h"
-#include "chrono/assets/ChVisualShapeSphere.h"
-#include "chrono/assets/ChVisualShapeEllipsoid.h"
-#include "chrono/assets/ChVisualShapeCylinder.h"
-#include "chrono/assets/ChVisualShapeCapsule.h"
-#include "chrono/assets/ChVisualShapeBarrel.h"
-#include "chrono/assets/ChVisualShapeCone.h"
-#include "chrono/assets/ChVisualShapeTriangleMesh.h"
-#include "chrono/assets/ChVisualShapeSurface.h"
-#include "chrono/assets/ChVisualShapeModelFile.h"
-#include "chrono/assets/ChVisualShapeLine.h"
-#include "chrono/assets/ChVisualShapePath.h"
 
 #include "chrono/physics/ChBody.h"
 #include "chrono/physics/ChLink.h"
@@ -89,10 +75,11 @@ class CH_VSG_API ChVisualSystemVSG : virtual public ChVisualSystem {
     /// Attach a custom plugin.
     /// Plugins offer a mechanism for extending a base VSG visual system with custom functionality; e.g., for rendering,
     /// controlling, and displaying information for specific types of Chrono systems. An arbitrary number of plugins can
-    /// be attached to a VSG visual system. Attaching plugins must be done *before* initialization of the VSG system.
+    /// be attached to a VSG visual system.
     void AttachPlugin(std::shared_ptr<ChVisualSystemVSGPlugin> plugin);
 
     /// Initialize the visualization system.
+    /// Throws std::runtime_error on failure, e.g., if the fonts cannot be read from the Chrono data directory.
     virtual void Initialize() override;
 
     /// Process all visual assets in the associated ChSystem.
@@ -104,6 +91,13 @@ class CH_VSG_API ChVisualSystemVSG : virtual public ChVisualSystem {
     /// This function must be called if a new physics item is added to the system or if changes to its visual model
     /// occur after the call to Initialize().
     virtual void BindItem(std::shared_ptr<ChPhysicsItem> item) override;
+
+    /// Exclude the specified body from the default binding of visual assets.
+    /// The visual and collision shapes, frames, and labels of an excluded body are not bound, so that a plugin can draw
+    /// the body by other means (for example, as GPU instances with ChInstancedShapesVSG). This function must be called
+    /// before the body is bound: for bodies in the system at initialization, before or during Initialize() (e.g., in the
+    /// OnBindAssets() function of a plugin).
+    void ExcludeFromBinding(std::shared_ptr<ChBody> body);
 
     /// Check if rendering is running.
     /// Returns `false` if the viewer was closed.
@@ -184,21 +178,27 @@ class CH_VSG_API ChVisualSystemVSG : virtual public ChVisualSystem {
 
     /// Set scale for rendering reference frames.
     void SetRefFrameScale(double axis_length);
-    /// Toggle on/off visibility of reference frames.
-    void ToggleRefFrameVisibility();
+
+    /// Set the visibility of reference frames for objects with specified tag.
+    /// A tag value of -1 indicates that the visibility flag should be applied to all objects.
+    void SetRefFrameVisibility(bool vis, int tag = -1);
 
     /// Render COM frames for all bodies in the system.
     void SetCOMFrameScale(double axis_length);
-    /// Toggle on/off visibility of COM frames.
-    void ToggleCOMFrameVisibility();
+
+    /// Set the visibility of COM frames for bodies with specified tag.
+    /// A tag value of -1 indicates that the visibility flag should be applied to all bodies.
+    void SetCOMFrameVisibility(bool vis, int tag = -1);
 
     /// Render COM symbol for all bodies in the system.
     void ToggleCOMSymbolVisibility();
 
     /// Render link frames for all links in the system.
     void SetLinkFrameScale(double axis_length);
-    /// Toggle on/off visibility of link frames.
-    void ToggleLinkFrameVisibility();
+
+    /// Set the visibility of joint frames for joints with specified tag.
+    /// A tag value of -1 indicates that the visibility flag should be applied to all joints.
+    void SetLinkFrameVisibility(bool vis, int tag = -1);
 
     // --- Labels
 
@@ -334,7 +334,7 @@ class CH_VSG_API ChVisualSystemVSG : virtual public ChVisualSystem {
                          double y_step,     ///< spacing in y direction
                          int nx,            ///< number of divisions in x direction
                          int ny,            ///< number of divisions in y direction
-                         ChCoordsys<> pos,  ///< grid reference frame
+                         ChCoordsysd pos,   ///< grid reference frame
                          ChColor col        ///< grid line color
                          ) override;
 
@@ -354,7 +354,7 @@ class CH_VSG_API ChVisualSystemVSG : virtual public ChVisualSystem {
     size_t AddGuiComponent(std::shared_ptr<ChGuiComponentVSG> gc);
 
     /// Add a colorbar as a GUI component.
-    /// Returns the index of the new component. This function must be called before Initialize().
+    /// Returns the index of the new component.
     size_t AddGuiColorbar(const std::string& title,  ///< GUI window title
                           const ChVector2d& range,   ///< data range
                           ChColormap::Type type,     ///< colormap
@@ -630,10 +630,10 @@ class CH_VSG_API ChVisualSystemVSG : virtual public ChVisualSystem {
     void BindParticleCloud(const std::shared_ptr<ChParticleCloud>& pcloud);
 
     /// Bind the reference frame for the given ChObj.
-    void BindReferenceFrame(const std::shared_ptr<ChObj>& obj);
+    void BindReferenceFrame(const std::shared_ptr<ChObj>& obj, ObjectType type);
 
     /// Bind the body COM frame.
-    void BindCOMFrame(const std::shared_ptr<ChBody>& body);
+    void BindBodyCOMFrame(const std::shared_ptr<ChBody>& body);
 
     /// Bind the mobilized body COM frame.
     void BindCOMFrame(const std::shared_ptr<soa::ChSoaMobilizedBody>& mbody);
@@ -691,6 +691,8 @@ class CH_VSG_API ChVisualSystemVSG : virtual public ChVisualSystem {
 
     /// Export screen image as file (png, bmp, tga, jpg).
     void ExportScreenImage();
+
+    std::unordered_set<const ChBody*> m_excluded_bodies;  ///< bodies excluded from the default binding
 
     std::map<std::size_t, vsg::ref_ptr<vsg::Node>> m_objCache;
     std::hash<std::string> m_stringHash;

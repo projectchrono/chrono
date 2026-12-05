@@ -10,7 +10,6 @@ if(CH_ENABLE_MODULE_FEA)
 
     if(CH_ENABLE_MODULE_IRRLICHT)
         set(DEMOS ${DEMOS}
-            demo_MOD_analysis
             demo_MOD_reduction
             demo_MOD_cache_reduced
         )
@@ -28,10 +27,6 @@ endif()
 
 if(CH_ENABLE_MODULE_PARDISO_MKL)
   list(APPEND LIBS Chrono_pardisomkl)
-endif()
-
-if(CH_ENABLE_MODULE_MATLAB)
-  list(APPEND LIBS Chrono_matlab)
 endif()
 
 if(CH_ENABLE_MODULE_POSTPROCESS)

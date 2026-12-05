@@ -20,6 +20,7 @@
 #define CH_PART_H
 
 #include <string>
+#include <cstdint>
 #include <vector>
 
 #include "chrono/physics/ChAssembly.h"
@@ -237,6 +238,7 @@ class CH_VEHICLE_API ChPart {
     friend class ChWheeledVehicle;
     friend class ChTrackedVehicle;
     friend class ChTrackAssembly;
+    friend class ChWheelTestRig;
 };
 
 /// @} vehicle

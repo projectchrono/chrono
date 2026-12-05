@@ -12,7 +12,7 @@
 // Authors: Alessandro Tasora, Radu Serban, Dario Mangoni
 // =============================================================================
 //
-// Show how to save and restore the reduced model of a ChModalAssembly
+// Show how to save and restore the reduced model of a ChCmsAssembly
 // This is not a full Archiving, so the source file that builds the model is
 // required to restore the simulation.
 // The model is first built and stored on file; then is simulated.
@@ -30,9 +30,9 @@
 
 #include "chrono/serialization/ChArchiveJSON.h"
 
-#include "chrono_modal/ChModalAssembly.h"
-#include "chrono_modal/ChModalSolverUndamped.h"
-#include "chrono_modal/ChUnsymGenEigenvalueSolver.h"
+#include "chrono_modal/ChCmsAssembly.h"
+#include "chrono/physics/ChModalAnalysisUndamped.h"
+#include "chrono/solver/ChGeneralizedEigenSolver.h"
 #include "chrono_irrlicht/ChVisualSystemIrrlicht.h"
 
 #include "chrono/solver/ChDirectSolverLS.h"
@@ -77,21 +77,20 @@ void RunModel(bool load_from_file) {
 
     // CREATE THE ASSEMBLY.
     //
-    // The ChModalAssembly is the most important item when doing modal analysis.
+    // The ChCmsAssembly is the most important item when doing modal reduction.
     // You must add finite elements, bodies and constraints into this assembly in order
     // to compute the modal frequencies etc.; objects not added into this won't be counted.
-    auto modal_assembly = chrono_types::make_shared<ChModalAssembly>();
+    auto modal_assembly = chrono_types::make_shared<ChCmsAssembly>();
     sys.Add(modal_assembly);
 
     modal_assembly->SetInternalNodesUpdate(true);
-    modal_assembly->SetUseLinearInertialTerm(true);
     modal_assembly->SetUseStaticCorrection(true);
     modal_assembly->SetModalAutomaticGravity(true);
 
     // Specify the modal reduction method used:
     // 1. HERTING: free-free modes are used as the modal basis;
     // 2. CRAIG_BAMPTON: clamped-clamped modes are used as the modal basis.
-    modal_assembly->SetReductionType(ChModalAssembly::ReductionType::HERTING);
+    modal_assembly->SetReductionType(ChCmsAssembly::ReductionType::HERTING);
 
     // Now populate the assembly to analyze.
     // In this demo, make a cantilever with fixed end
@@ -158,10 +157,9 @@ void RunModel(bool load_from_file) {
     modal_assembly->Add(my_root);
 
     if (!load_from_file) {
-        auto eigen_solver = chrono_types::make_shared<ChUnsymGenEigenvalueSolverKrylovSchur>();
-        ChModalSolverUndamped<ChUnsymGenEigenvalueSolverKrylovSchur> modal_solver(num_modes, 1e-5, true, false,
-                                                                                  eigen_solver);
-        ChModalDampingRayleigh modal_damping(damping_alpha, damping_beta);
+        auto eigen_solver = chrono_types::make_shared<ChGeneralizedEigenSolverKrylovSchur>();
+        ChModalAnalysisUndamped<ChGeneralizedEigenSolverKrylovSchur> modal_solver(num_modes, 1e-5, true, false, eigen_solver);
+        ChCmsDampingRayleigh modal_damping(damping_alpha, damping_beta);
         modal_assembly->DoModalReduction(modal_solver, modal_damping);
         sys.Setup();
         sys.Update(UpdateFlags::UPDATE_ALL);

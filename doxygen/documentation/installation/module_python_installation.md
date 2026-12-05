@@ -9,25 +9,24 @@ This is an optional module that adds Python support in Chrono.
 
 The **PYTHON module** allows users to use Chrono modeling, simulation, and visualization capabilities using [Python](http://www.python.org).
 
-This module consists of *two* build targets:
+This module builds the Python modules for [PyChrono](@ref pychrono_introduction).
+Python wrappers are generated for the following Chrono modules (if they are enabled during CMake configuration):
 
-- The Python modules for [PyChrono](@ref pychrono_introduction). <br>
-  Python wrappers are generated for the following Chrono modules (if they are enabled during CMake configuration):
-    - *pychrono*, which wraps most Chrono classes, equivalent to the chrono namespace
-    - *pychrono.fea*, which wraps FEA classes, equivalent to the chrono::fea namespace.
-    - *pychrono.fsi*, which wraps FSI classes, equivalent to the chrono::fsi namespace (not available on the Mac Apple Silicon).
-    - *pychrono.vehicle*, which wraps the Chrono::Vehicle classes and ground vehicle models in the chrono::vehicle namespace.
-    - *pychrono.robot*, which wraps the various models in the Chrono robotics models library.
-    - *pychrono.ros*, which wraps the Chrono::ROS classes.
-    - *pychrono.sensor*, which wraps the Chrono::Sensor classes (not available on the Mac Apple Silicon).
-    - *pychrono.postprocess*, which wraps the Chrono::Postprocess module.
-    - *pychrono.irrlicht*, which wraps the Chrono::Irrlicht module for run-time visualization.
-    - *pychrono.vsg3d*, which wraps the Chrono::VSG module for run-time visualization, equivalent to the chrono::vsg3d namespace (not available in conda version yet).
-    - *pychrono.pardisomkl*, which wraps the Chrono::PardisoMKL module (not available on the Mac Apple Silicon).
-    - *pychrono.cascade*, which wraps the Chrono::Cascade module.
-<br><br>
-- A *PYPARSER module*, which is a C++ module for parsing / executing / interpreting 
-  Python instructions from C++ programs.
+- *pychrono*, which wraps most Chrono classes, equivalent to the chrono namespace
+- *pychrono.fea*, which wraps FEA classes, equivalent to the chrono::fea namespace.
+- *pychrono.fsi*, which wraps FSI classes, equivalent to the chrono::fsi namespace (not available on the Mac Apple Silicon).
+- *pychrono.vehicle*, which wraps the Chrono::Vehicle classes and ground vehicle models in the chrono::vehicle namespace.
+- *pychrono.robot*, which wraps the various models in the Chrono robotics models library.
+- *pychrono.ros*, which wraps the Chrono::ROS classes.
+- *pychrono.sensor*, which wraps the Chrono::Sensor classes (not available on the Mac Apple Silicon).
+- *pychrono.postprocess*, which wraps the Chrono::Postprocess module.
+- *pychrono.irrlicht*, which wraps the Chrono::Irrlicht module for run-time visualization.
+- *pychrono.vsg3d*, which wraps the Chrono::VSG module for run-time visualization, equivalent to the chrono::vsg3d namespace (not available in conda version yet).
+- *pychrono.pardisomkl*, which wraps the Chrono::PardisoMKL module (not available on the Mac Apple Silicon).
+- *pychrono.cascade*, which wraps the Chrono::Cascade module.
+
+The Python parser, which runs Python code from C++ programs, is part of the [Chrono::Parsers module](@ref module_parsers_installation).
+Its use is shown in the [Python parser tutorials](@ref tutorial_table_of_content_chrono_python).
 
 <div class="ce-info">
 **NOTE**: If you are only interested in using PyChrono, an alternative to building the Chrono Python module is to install the precompiled [PyChrono conda package](@ref pychrono_installation).
@@ -62,8 +61,8 @@ Building PyChrono requires SWIG version **4.0.0** or newer.
 3. Set `CH_ENABLE_MODULE_PYTHON` as 'on', then press 'Configure' (to refresh the variable list) 
 
 4. The Python package should be detected by CMake automatically.
-If prompted, set the `CH_PYTHONDIR` variable to the directory where you have your copy of Python. 
-   For example, it could be <tt>C:/Python33</tt>
+   If it is not found, add a `Python3_ROOT_DIR` entry ('Add Entry' in the CMake GUI) set to the directory where you have your copy of Python, then press 'Configure' again.
+   For example, it could be <tt>C:/Program Files/Python312</tt>
 
 5. If prompted, set the CMake <tt>SWIG_EXECUTABLE</tt> variable to specify the SWIG executable. 
    On Linux, this should be detected automatically. On Windows, depending on how SWIG was installed, you may need to set this manually. 
@@ -73,12 +72,12 @@ If prompted, set the `CH_PYTHONDIR` variable to the directory where you have you
 If you have multiple Python installations on the same machine, you may need to explicitly specify which one to use in the call to CMake.  For example, under Linux (Mac is similar to Linux):
 
 <pre>
-% ccmake -DPYTHON_EXECUTABLE:FILEPATH=/usr/local/python/3.6.0/bin/python3
-  -DPYTHON_LIBRARY=/usr/local/python/3.6.0/lib/libpython3.so
-  -DPYTHON_INCLUDE_DIR=/usr/local/python/3.6.0/include
+% ccmake -DPython3_EXECUTABLE:FILEPATH=/usr/local/python/3.12/bin/python3
+  -DPython3_LIBRARY=/usr/local/python/3.12/lib/libpython3.12.so
+  -DPython3_INCLUDE_DIR=/usr/local/python/3.12/include/python3.12
   ../../chrono
 On the Mac:
-% ccmake -DPYTHON_EXECUTABLE:FILEPATH=$(which python3) ../../chrono
+% ccmake -DPython3_EXECUTABLE:FILEPATH=$(which python3) ../../chrono
 </pre>
 
 After successful compilation, the [PyChrono](@ref pychrono_introduction) modules can be used either from the *BUILD* tree or, after installation, from the *INSTALL* tree.  In order for the generated Python modules to be accessible, you must set/append to the <tt>PYTHONPATH</tt> environment variable.  During configuration, the Chrono CMake script will output the proper paths to be used in setting the PYTHONPATH environment variables; for example:
@@ -112,15 +111,10 @@ six        1.16.0</tt><br>
 You can install the missing modules with:<br>
 <tt>pip3 install numpy six</tt><br>
 
-For more details on how to use the resulting modules, look here:
+For more details on how to use [PyChrono](@ref pychrono_introduction), look here:
 
-- C++ functions (as Python parser)
-    - Look at the [API section](group__python__module.html) of this module for documentation about C++ functions.
-    - Look at the C++ source of [demos](@ref tutorial_root) to learn how to use the C++ functions of this module.
-
-- Python functions (as [PyChrono](@ref pychrono_introduction) )
-    - Look at the [reference](@ref pychrono_reference) of PyChrono, about using Chrono from the Python side.
-    - Look at the Python source of [demos](@ref tutorial_table_of_content_pychrono).
+- Look at the [reference](@ref pychrono_reference) of PyChrono, about using Chrono from the Python side.
+- Look at the Python source of [demos](@ref tutorial_table_of_content_pychrono).
 
 ## Notes
 
@@ -140,21 +134,24 @@ Support for Python 2.7 is discontinued.
 </div>
 
 <div class="ce-warning">
-In some distributions of Python, the debug library 'python33_d.lib' (the debug version of the python33.lib library) is not included by default. 
-If you need it because you recompile the python module in debug mode, either you recompile the entire Python source, or you modify pyconfig.h to force the use of python33.lib by following these steps:
-1. Comment out the line:
-   ~~~{.py}
-   //#define Py_DEBUG
+In some distributions of Python, the debug library (for example 'python312_d.lib', the debug version of 'python312.lib' for Python 3.12) is not included by default. 
+If you need it because you recompile the python module in debug mode, either you recompile the entire Python source, or you modify pyconfig.h (in the 'Include' directory of your Python installation) to force the use of the release library by following these steps:
+1. Comment out the line that defines `Py_DEBUG`:
+   ~~~{.c}
+   #ifdef _DEBUG
+   //#       define Py_DEBUG
+   #endif
    ~~~
 2. Modify
-   ~~~{.py}
+   ~~~{.c}
    #if defined(_DEBUG)
-   #pragma comment(lib,"python33_d.lib")
+   #pragma comment(lib,"python312_d.lib")
    ~~~
    to
-   ~~~{.py}
+   ~~~{.c}
    #if defined(_DEBUG)
-   #pragma comment(lib,"python33.lib")
+   #pragma comment(lib,"python312.lib")
    ~~~
-3. Press 'Advanced' in CMake, set the PYTHON_DEBUG_LIBRARY to the same lib that you have in PYTHON_LIBRARY, and press 'Generate' so that your project will link 'python33.lib' instead than 'python33_d.lib'.
+
+No change is needed in CMake: when it does not find the debug library, CMake links the release library in all configurations.
 </div>

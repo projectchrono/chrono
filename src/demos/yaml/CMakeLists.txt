@@ -6,12 +6,16 @@ set(DEMOS
     demo_YAML_mbs_controller
 )
 
+if(CH_ENABLE_MODULE_FEA)
+  set(DEMOS ${DEMOS} demo_YAML_fea)
+endif()
+
 if(CH_ENABLE_MODULE_FSI)
   set(DEMOS ${DEMOS} demo_YAML_fsi)
 endif()
 
 if(CH_ENABLE_MODULE_VEHICLE)
-  set(DEMOS ${DEMOS} demo_YAML_vehicle)
+  set(DEMOS ${DEMOS} demo_YAML_vehicle demo_YAML_wheel_rig)
 endif()
 
 #--------------------------------------------------------------

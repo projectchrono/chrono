@@ -31,6 +31,7 @@ ChObj::ChObj(const std::string& name) : ChTime(0), m_name(name), m_tag(-1) {
 ChObj::ChObj(const ChObj& other) {
     m_identifier = GenerateUniqueIdentifier();
 
+    m_tag = -1;
     m_name = other.m_name;
     ChTime = other.ChTime;
 }

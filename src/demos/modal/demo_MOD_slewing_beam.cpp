@@ -38,8 +38,9 @@
 #include "chrono/fea/ChElementBeamEuler.h"
 #include "chrono/fea/ChBuilderBeam.h"
 #include "chrono/fea/ChMesh.h"
-#include "chrono_modal/ChModalAssembly.h"
-#include "chrono_modal/ChModalSolverUndamped.h"
+#include "chrono_modal/ChCmsAssembly.h"
+#include "chrono/physics/ChModalAnalysisUndamped.h"
+#include "chrono/solver/ChGeneralizedEigenSolver.h"
 
 #include "chrono/solver/ChDirectSolverLS.h"
 #ifdef CHRONO_PARDISO_MKL
@@ -57,10 +58,7 @@ ChSolver::Type solver_type = ChSolver::Type::SPARSE_QR;
 
 // -----------------------------------------------------------------------------
 
-void RunSlewingBeam(bool do_modal_reduction,
-                    ChModalAssembly::ReductionType reduction_type,
-                    ChMatrixDynamic<>& res,
-                    bool verbose) {
+void RunSlewingBeam(bool do_modal_reduction, ChCmsAssembly::ReductionType reduction_type, ChMatrixDynamic<>& res, bool verbose) {
     double time_step = 0.002;
     double time_step_prt = 0.5;
     double time_length = 50;
@@ -127,11 +125,9 @@ void RunSlewingBeam(bool do_modal_reduction,
     section->SetRayleighDampingAlpha(damping_alpha);
 
     // A function to make a single modal assembly
-    auto MakeSingleModalAssembly = [&](std::shared_ptr<ChModalAssembly> mod_assem, int mn_ele, double mstart_x,
-                                       double mend_x) {
+    auto MakeSingleModalAssembly = [&](std::shared_ptr<ChCmsAssembly> mod_assem, int mn_ele, double mstart_x, double mend_x) {
         // Settings
         mod_assem->SetInternalNodesUpdate(true);
-        mod_assem->SetUseLinearInertialTerm(true);
         mod_assem->SetUseStaticCorrection(false);
         mod_assem->SetModalAutomaticGravity(false);  // no gravity
 
@@ -170,10 +166,10 @@ void RunSlewingBeam(bool do_modal_reduction,
     };
 
     // Mesh the slewing beam with several separate modal assemblies
-    std::vector<std::shared_ptr<ChModalAssembly>> modal_assembly_list;
+    std::vector<std::shared_ptr<ChCmsAssembly>> modal_assembly_list;
     double delta_x = beam_L / n_parts;
     for (int i_part = 0; i_part < n_parts; i_part++) {
-        auto my_assembly = chrono_types::make_shared<ChModalAssembly>();
+        auto my_assembly = chrono_types::make_shared<ChCmsAssembly>();
         modal_assembly_list.push_back(my_assembly);
         MakeSingleModalAssembly(my_assembly, n_totalelements / n_parts, delta_x * i_part, delta_x * (i_part + 1));
     }
@@ -233,12 +229,12 @@ void RunSlewingBeam(bool do_modal_reduction,
 
     // Do modal reduction for all modal assemblies
     if (do_modal_reduction) {
-        auto eigen_solver = chrono_types::make_shared<ChUnsymGenEigenvalueSolverKrylovSchur>();
+        auto eigen_solver = chrono_types::make_shared<ChGeneralizedEigenSolverKrylovSchur>();
 
         // The success of eigen solve is sensitive to the frequency shift (1e-4). If the eigen solver fails, try to
         // tune the shift value.
-        ChModalSolverUndamped<ChUnsymGenEigenvalueSolverKrylovSchur> modal_solver(12, 1e-4, true, false, eigen_solver);
-        auto damping_beam = ChModalDampingRayleigh(damping_alpha, damping_beta);
+        ChModalAnalysisUndamped<ChGeneralizedEigenSolverKrylovSchur> modal_solver(12, 1e-4, true, false, eigen_solver);
+        auto damping_beam = ChCmsDampingRayleigh(damping_alpha, damping_beta);
 
         for (int i_part = 0; i_part < n_parts; i_part++) {
             modal_assembly_list.at(i_part)->DoModalReduction(modal_solver, damping_beam);
@@ -392,19 +388,19 @@ int main(int argc, char* argv[]) {
     bool verbose = true;
 
     std::cout << "1. Run full corotational beam model:\n";
-    // ChModalAssembly should be able to run successfully in the full state
+    // ChCmsAssembly should be able to run successfully in the full state
     ChMatrixDynamic<> res_corot;
-    RunSlewingBeam(false, ChModalAssembly::ReductionType::CRAIG_BAMPTON, res_corot, verbose);
+    RunSlewingBeam(false, ChCmsAssembly::ReductionType::CRAIG_BAMPTON, res_corot, verbose);
 
     std::cout << "\n\n2. Run modal reduction model (Craig Bampton method):\n";
     ChMatrixDynamic<> res_modal_CraigBampton;
-    RunSlewingBeam(true, ChModalAssembly::ReductionType::CRAIG_BAMPTON, res_modal_CraigBampton, verbose);
+    RunSlewingBeam(true, ChCmsAssembly::ReductionType::CRAIG_BAMPTON, res_modal_CraigBampton, verbose);
     bool check_CraigBampton = CompareResults(res_corot, res_modal_CraigBampton);
     std::cout << "\nCraig-Bampton reduced model check: " << (check_CraigBampton ? "PASSED" : "FAILED") << std::endl;
 
     std::cout << "\n\n3. Run modal reduction model (Herting method):\n";
     ChMatrixDynamic<> res_modal_Herting;
-    RunSlewingBeam(true, ChModalAssembly::ReductionType::HERTING, res_modal_Herting, verbose);
+    RunSlewingBeam(true, ChCmsAssembly::ReductionType::HERTING, res_modal_Herting, verbose);
     bool check_Herting = CompareResults(res_corot, res_modal_Herting);
     std::cout << "\nHerting reduced model check: " << (check_Herting ? "PASSED" : "FAILED") << std::endl;
 

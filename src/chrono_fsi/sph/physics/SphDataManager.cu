@@ -32,12 +32,14 @@
 #include <thrust/functional.h>
 #include <thrust/transform.h>
 #include <thrust/partition.h>
+#include <thrust/scatter.h>
 #include <thrust/zip_function.h>
 
 #include "chrono/utils/ChUtils.h"
 
 #include "chrono_fsi/sph/physics/SphDataManager.cuh"
 #include "chrono_fsi/sph/math/SphCustomMath.cuh"
+#include "chrono_fsi/sph/utils/SphUtilsTypeConvert.cuh"
 
 namespace chrono {
 namespace fsi {
@@ -176,7 +178,7 @@ void ProximityDataD::resize(size_t s) {
 
 //---------------------------------------------------------------------------------------
 
-FsiDataManager::FsiDataManager(std::shared_ptr<ChFsiParamsSPH> params) : paramsH(params) {
+FsiDataManager::FsiDataManager(std::shared_ptr<ChFsiParamsSPH> params) : paramsH(params), has_ad(false) {
     countersH = chrono_types::make_shared<Counters>();
 
     sphMarkers_D = chrono_types::make_shared<SphMarkerDataD>();
@@ -206,21 +208,22 @@ FsiDataManager::FsiDataManager(std::shared_ptr<ChFsiParamsSPH> params) : paramsH
 
 FsiDataManager::~FsiDataManager() {}
 
-void FsiDataManager::AddSphParticle(Real3 pos, Real rho, Real pres, Real mu, Real3 vel, Real3 tauXxYyZz, Real3 tauXyXzYz, Real pc) {
+void FsiDataManager::AddSphParticle(Real3 pos, Real rho, Real pres, Real mu, Real3 vel, Real3 tau_diag, Real3 tau_offdiag, Real pc) {
     sphMarkers_H->posRadH.push_back(mR4(pos, paramsH->h));
     sphMarkers_H->velMasH.push_back(vel);
     sphMarkers_H->rhoPresMuH.push_back(mR4(rho, pres, mu, -1));
 
-    //// TODO: do this only for elasticSPH!
-    sphMarkers_H->tauXyXzYzH.push_back(tauXyXzYz);
-    sphMarkers_H->tauXxYyZzH.push_back(tauXxYyZz);
-    // Initial condition from -
-    // https://docs.itascacg.com/flac3d700/common/models/camclay/doc/modelcamclay.html#modelcamclay-ss1
-    //// TODO: Make sure that the parameter is set (creates dependency on when AddSphParticle is called)
-    Real confining_stress = pres;
-    Real p1 = 1000;
-    Real Sv = paramsH->mcc_v_lambda - paramsH->mcc_lambda * std::log(pc / p1) + paramsH->mcc_kappa * std::log(pc / confining_stress);
-    sphMarkers_H->pcEvSvH.push_back(mR3(pc, 0.0, Sv));
+    if (paramsH->physics_problem == PhysicsProblem::CRM) {
+        sphMarkers_H->tauXyXzYzH.push_back(tau_offdiag);
+        sphMarkers_H->tauXxYyZzH.push_back(tau_diag);
+        if (paramsH->rheology_model_crm == RheologyCRM::MCC) {
+            // Initial condition from https://docs.itascacg.com/flac3d700/common/models/camclay/doc/modelcamclay.html#modelcamclay-ss1
+            Real confining_stress = pres;
+            Real p1 = 1000;
+            Real Sv = paramsH->mcc_v_lambda - paramsH->mcc_lambda * std::log(pc / p1) + paramsH->mcc_kappa * std::log(pc / confining_stress);
+            sphMarkers_H->pcEvSvH.push_back(mR3(pc, 0.0, Sv));
+        }
+    }
 }
 
 void FsiDataManager::AddBceMarker(MarkerType type, Real3 pos, Real3 vel) {
@@ -228,19 +231,26 @@ void FsiDataManager::AddBceMarker(MarkerType type, Real3 pos, Real3 vel) {
     sphMarkers_H->velMasH.push_back(vel);
     sphMarkers_H->rhoPresMuH.push_back(mR4(paramsH->rho0, paramsH->base_pressure, paramsH->mu0, GetMarkerCode(type)));
 
-    //// TODO: do this only for elasticSPH!
-    sphMarkers_H->tauXyXzYzH.push_back(mR3(0.0));
-    sphMarkers_H->tauXxYyZzH.push_back(mR3(0.0));
-    //// TODO: Figure out how to initialize the correct Sv without putting the burden on the user
-    sphMarkers_H->pcEvSvH.push_back(mR3(1e3, 0.0, 0.0));
+    if (paramsH->physics_problem == PhysicsProblem::CRM) {
+        sphMarkers_H->tauXyXzYzH.push_back(mR3(0.0));
+        sphMarkers_H->tauXxYyZzH.push_back(mR3(0.0));
+        if (paramsH->rheology_model_crm == RheologyCRM::MCC) {
+            //// TODO: Figure out how to initialize the correct Sv without putting the burden on the user
+            sphMarkers_H->pcEvSvH.push_back(mR3(1e3, 0.0, 0.0));
+        }
+    }
 }
 
 void FsiDataManager::SetCounters(unsigned int num_fsi_bodies,
+                                 unsigned int num_fsi_meshes1D,
                                  unsigned int num_fsi_nodes1D,
                                  unsigned int num_fsi_elements1D,
+                                 unsigned int num_fsi_meshes2D,
                                  unsigned int num_fsi_nodes2D,
                                  unsigned int num_fsi_elements2D) {
     countersH->numFsiBodies = num_fsi_bodies;
+    countersH->numFsiMeshes1D = num_fsi_meshes1D;
+    countersH->numFsiMeshes2D = num_fsi_meshes2D;
     countersH->numFsiElements1D = num_fsi_elements1D;
     countersH->numFsiElements2D = num_fsi_elements2D;
     countersH->numFsiNodes1D = num_fsi_nodes1D;
@@ -251,14 +261,14 @@ void FsiDataManager::SetCounters(unsigned int num_fsi_bodies,
     countersH->numFluidMarkers = 0;       // Number of fluid SPH particles
     countersH->numBoundaryMarkers = 0;    // Number of boundary BCE markers
     countersH->numRigidMarkers = 0;       // Number of rigid BCE markers
-    countersH->numFlexMarkers1D = 0;      // Number of flexible 1-D segment BCE markers
-    countersH->numFlexMarkers2D = 0;      // Number of flexible 2-D face BCE markers
+    countersH->numMesh1DMarkers = 0;      // Number of flexible 1-D segment BCE markers
+    countersH->numMesh2DMarkers = 0;      // Number of flexible 2-D face BCE markers
     countersH->numBceMarkers = 0;         // Total number of BCE markers
     countersH->numAllMarkers = 0;         // Total number of SPH + BCE particles
     countersH->startBoundaryMarkers = 0;  // Start index of the boundary BCE markers
     countersH->startRigidMarkers = 0;     // Start index of the rigid BCE markers
-    countersH->startFlexMarkers1D = 0;    // Start index of the 1-D flexible BCE markers
-    countersH->startFlexMarkers2D = 0;    // Start index of the 2-D flexible BCE markers
+    countersH->startMesh1DMarkers = 0;    // Start index of the 1-D flexible BCE markers
+    countersH->startMesh2DMarkers = 0;    // Start index of the 2-D flexible BCE markers
 
     size_t rSize = referenceArray.size();
 
@@ -283,10 +293,10 @@ void FsiDataManager::SetCounters(unsigned int num_fsi_bodies,
                 countersH->numRigidMarkers += numMarkers;
                 break;
             case 2:
-                countersH->numFlexMarkers1D += numMarkers;
+                countersH->numMesh1DMarkers += numMarkers;
                 break;
             case 3:
-                countersH->numFlexMarkers2D += numMarkers;
+                countersH->numMesh2DMarkers += numMarkers;
                 break;
             default:
                 std::cerr << "ERROR SetCounters: particle type not defined." << std::endl;
@@ -297,17 +307,17 @@ void FsiDataManager::SetCounters(unsigned int num_fsi_bodies,
 
     countersH->numFluidMarkers += countersH->numGhostMarkers + countersH->numHelperMarkers;
     countersH->numBceMarkers = countersH->numBoundaryMarkers + countersH->numRigidMarkers +  //
-                               countersH->numFlexMarkers1D + countersH->numFlexMarkers2D;
+                               countersH->numMesh1DMarkers + countersH->numMesh2DMarkers;
     countersH->numAllMarkers = countersH->numFluidMarkers + countersH->numBceMarkers;
 
     countersH->startBoundaryMarkers = countersH->numFluidMarkers;
     countersH->startRigidMarkers = countersH->startBoundaryMarkers + countersH->numBoundaryMarkers;
-    countersH->startFlexMarkers1D = countersH->startRigidMarkers + countersH->numRigidMarkers;
-    countersH->startFlexMarkers2D = countersH->startFlexMarkers1D + countersH->numFlexMarkers1D;
+    countersH->startMesh1DMarkers = countersH->startRigidMarkers + countersH->numRigidMarkers;
+    countersH->startMesh2DMarkers = countersH->startMesh1DMarkers + countersH->numMesh1DMarkers;
 }
 
 struct sphTypeCompEqual {
-    __host__ bool operator()(const Real4& o1, const Real4& o2) { return o1.w == o2.w; }
+    __host__ bool operator()(const Real4& o1, const Real4& o2) const { return o1.w == o2.w; }
 };
 
 void FsiDataManager::ConstructReferenceArray() {
@@ -373,6 +383,7 @@ void FsiDataManager::ResetData() {
     thrust::fill(derivVelRhoD.begin(), derivVelRhoD.end(), zero4);
     thrust::fill(derivVelRhoOriginalD.begin(), derivVelRhoOriginalD.end(), zero4);
     thrust::fill(freeSurfaceIdD.begin(), freeSurfaceIdD.end(), 0);
+    thrust::fill(posDivergenceD.begin(), posDivergenceD.end(), Real(0));
 
     thrust::fill(vel_XSPH_D.begin(), vel_XSPH_D.end(), zero3);
 
@@ -382,9 +393,10 @@ void FsiDataManager::ResetData() {
     //// TODO: ISPH only
     thrust::fill(bceAcc.begin(), bceAcc.end(), zero3);
 
-    //// TODO: elasticSPH only
+    //// TODO: CRM only
     thrust::fill(derivTauXxYyZzD.begin(), derivTauXxYyZzD.end(), zero3);
     thrust::fill(derivTauXyXzYzD.begin(), derivTauXyXzYzD.end(), zero3);
+
     //// Time step vectors
     thrust::fill(courantViscousTimeStepD.begin(), courantViscousTimeStepD.end(), std::numeric_limits<Real>::max());
     thrust::fill(accelerationTimeStepD.begin(), accelerationTimeStepD.end(), std::numeric_limits<Real>::max());
@@ -417,6 +429,7 @@ void FsiDataManager::ResizeArrays(uint numExtended) {
         sortedSphMarkers1_D->tauXyXzYzD.reserve(new_capacity);
         sortedSphMarkers1_D->pcEvSvD.reserve(new_capacity);
         freeSurfaceIdD.reserve(new_capacity);
+        posDivergenceD.reserve(new_capacity);
         vel_XSPH_D.reserve(new_capacity);
         courantViscousTimeStepD.reserve(new_capacity);
         accelerationTimeStepD.reserve(new_capacity);
@@ -450,6 +463,7 @@ void FsiDataManager::ResizeArrays(uint numExtended) {
     derivTauXxYyZzD.resize(numExtended);
     derivTauXyXzYzD.resize(numExtended);
     freeSurfaceIdD.resize(numExtended);
+    posDivergenceD.resize(numExtended);
     vel_XSPH_D.resize(numExtended);
     courantViscousTimeStepD.resize(numExtended);
     accelerationTimeStepD.resize(numExtended);
@@ -473,6 +487,7 @@ void FsiDataManager::ResizeArrays(uint numExtended) {
         derivTauXxYyZzD.shrink_to_fit();
         derivTauXyXzYzD.shrink_to_fit();
         freeSurfaceIdD.shrink_to_fit();
+        posDivergenceD.shrink_to_fit();
         vel_XSPH_D.shrink_to_fit();
         courantViscousTimeStepD.shrink_to_fit();
         accelerationTimeStepD.shrink_to_fit();
@@ -484,42 +499,50 @@ void FsiDataManager::ResizeArrays(uint numExtended) {
 //--------------------------------------------------------------------------------------------------------------------------------
 
 void FsiDataManager::Initialize(unsigned int num_fsi_bodies,
+                                unsigned int num_fsi_meshes1D,
                                 unsigned int num_fsi_nodes1D,
                                 unsigned int num_fsi_elements1D,
+                                unsigned int num_fsi_meshes2D,
                                 unsigned int num_fsi_nodes2D,
                                 unsigned int num_fsi_elements2D,
+                                bool ad_defined,
+                                const std::vector<ChAABB>& ad_body,
+                                const std::vector<ChAABB>& ad_node1D,
+                                const std::vector<ChAABB>& ad_node2D,
                                 NodeDirections node_directions_mode) {
     ConstructReferenceArray();
-    SetCounters(num_fsi_bodies, num_fsi_nodes1D, num_fsi_elements1D, num_fsi_nodes2D, num_fsi_elements2D);
+    SetCounters(num_fsi_bodies, num_fsi_meshes1D, num_fsi_nodes1D, num_fsi_elements1D, num_fsi_meshes2D, num_fsi_nodes2D, num_fsi_elements2D);
+    const auto& num_all_markers = countersH->numAllMarkers;
 
-    if (countersH->numAllMarkers != sphMarkers_H->rhoPresMuH.size()) {
+    if (num_all_markers != sphMarkers_H->rhoPresMuH.size()) {
         std::cerr << "ERROR (Initialize): mismatch in total number of markers." << std::endl;
         throw std::runtime_error("Mismatch in total number of markers.");
     }
 
-    sphMarkers_D->resize(countersH->numAllMarkers);
-    sphMarkers_H->resize(countersH->numAllMarkers);
-    markersProximity_D->resize(countersH->numAllMarkers);
+    sphMarkers_D->resize(num_all_markers);
+    sphMarkers_H->resize(num_all_markers);
+    markersProximity_D->resize(num_all_markers);
 
-    derivVelRhoOriginalD.resize(countersH->numAllMarkers);  // unsorted
+    derivVelRhoOriginalD.resize(num_all_markers);  // unsorted
 
     if (paramsH->integration_scheme == IntegrationScheme::IMPLICIT_SPH) {
         Real tiny = Real(1e-20);
-        vis_vel_SPH_D.resize(countersH->numAllMarkers, mR3(tiny));
-        sr_tau_I_mu_i.resize(countersH->numAllMarkers, mR4(tiny));           // sorted
-        sr_tau_I_mu_i_Original.resize(countersH->numAllMarkers, mR4(tiny));  // unsorted
+        vis_vel_SPH_D.resize(num_all_markers, mR3(tiny));
+        sr_tau_I_mu_i.resize(num_all_markers, mR4(tiny));           // sorted
+        sr_tau_I_mu_i_Original.resize(num_all_markers, mR4(tiny));  // unsorted
     }
 
     //// TODO: why is this sized for both WCSPH and ISPH?!?
-    bceAcc.resize(countersH->numAllMarkers, mR3(0));  // Rigid/flex body accelerations from motion
+    bceAcc.resize(num_all_markers, mR3(0));  // Rigid/flex body accelerations from motion
 
-    activityIdentifierOriginalD.resize(countersH->numAllMarkers, 1);
-    activityIdentifierSortedD.resize(countersH->numAllMarkers, 1);
-    extendedActivityIdentifierOriginalD.resize(countersH->numAllMarkers, 1);
-    prefixSumExtendedActivityIdD.resize(countersH->numAllMarkers, 1);
-    activeListD.resize(countersH->numAllMarkers, 1);
+    activityIdentifierOriginalD.resize(num_all_markers, 1);
+    activityIdentifierSortedD.resize(num_all_markers, 1);
+    extendedActivityIdentifierOriginalD.resize(num_all_markers, 1);
+    prefixSumExtendedActivityIdD.resize(num_all_markers, 1);
+    activeListD.resize(num_all_markers, 1);
+
     // Number of neighbors for the particle of given index
-    numNeighborsPerPart.resize(countersH->numAllMarkers + 1, 0);
+    numNeighborsPerPart.resize(num_all_markers + 1, 0);
 
     thrust::copy(sphMarkers_H->posRadH.begin(), sphMarkers_H->posRadH.end(), sphMarkers_D->posRadD.begin());
     thrust::copy(sphMarkers_H->velMasH.begin(), sphMarkers_H->velMasH.end(), sphMarkers_D->velMasD.begin());
@@ -528,187 +551,306 @@ void FsiDataManager::Initialize(unsigned int num_fsi_bodies,
     thrust::copy(sphMarkers_H->tauXyXzYzH.begin(), sphMarkers_H->tauXyXzYzH.end(), sphMarkers_D->tauXyXzYzD.begin());
     thrust::copy(sphMarkers_H->pcEvSvH.begin(), sphMarkers_H->pcEvSvH.end(), sphMarkers_D->pcEvSvD.begin());
 
-    fsiBodyState_D->Resize(countersH->numFsiBodies);
-    fsiBodyState_H->Resize(countersH->numFsiBodies);
+    fsiBodyState_D->Resize(num_fsi_bodies);
+    fsiBodyState_H->Resize(num_fsi_bodies);
 
-    rigid_FSI_ForcesD.resize(countersH->numFsiBodies);
-    rigid_FSI_TorquesD.resize(countersH->numFsiBodies);
+    rigid_FSI_ForcesD.resize(num_fsi_bodies);
+    rigid_FSI_TorquesD.resize(num_fsi_bodies);
 
     bool use_node_directions = (node_directions_mode != NodeDirections::NONE);
-    fsiMesh1DState_D->Resize(countersH->numFsiNodes1D, use_node_directions);
-    fsiMesh1DState_H->Resize(countersH->numFsiNodes1D, use_node_directions);
-    fsiMesh2DState_D->Resize(countersH->numFsiNodes2D, use_node_directions);
-    fsiMesh2DState_H->Resize(countersH->numFsiNodes2D, use_node_directions);
+    fsiMesh1DState_D->Resize(num_fsi_nodes1D, use_node_directions);
+    fsiMesh1DState_H->Resize(num_fsi_nodes1D, use_node_directions);
+    fsiMesh2DState_D->Resize(num_fsi_nodes2D, use_node_directions);
+    fsiMesh2DState_H->Resize(num_fsi_nodes2D, use_node_directions);
 
-    flex1D_FSIforces_D.resize(countersH->numFsiNodes1D);
-    flex2D_FSIforces_D.resize(countersH->numFsiNodes2D);
+    flex1D_FSIforces_D.resize(num_fsi_nodes1D);
+    flex2D_FSIforces_D.resize(num_fsi_nodes2D);
+
+    // Load solid active boxes (on host, expressed in local frames).
+    // Convert the AABBs in the argument vectors to use thrust host vectors, calculate the extended AABBs
+    // (inflated by an envelope based on the SPH kernel length), and set the boolean flag indicating whether
+    // an AABB is valid or inverted.
+
+    has_ad = ad_defined;
+
+    if (has_ad) {
+        static_assert(std::is_trivially_copyable_v<ActiveDomain>);
+        static_assert(std::is_standard_layout_v<ActiveDomain>);
+        ChAssertAlways(ad_body.size() == num_fsi_bodies);
+        ChAssertAlways(ad_node1D.size() == num_fsi_nodes1D);
+        ChAssertAlways(ad_node2D.size() == num_fsi_nodes2D);
+
+        Real3 envelope = mR3(2 * paramsH->h_multiplier * paramsH->h);
+
+        if (num_fsi_bodies > 0) {
+            ad_body_H.resize(num_fsi_bodies);
+            ad_body_D.resize(num_fsi_bodies);
+            for (size_t i = 0; i < num_fsi_bodies; i++) {
+                Real3 a_min = ToReal3(ad_body[i].min);
+                Real3 a_max = ToReal3(ad_body[i].max);
+                Real3 e_min = a_min - envelope;
+                Real3 e_max = a_max + envelope;
+                ActiveDomain ab({ad_body[i].IsInverted(), a_min, a_max, e_min, e_max});
+                ad_body_H[i] = ab;
+            }
+        }
+
+        if (num_fsi_meshes1D > 0) {
+            ad_node1D_H.resize(num_fsi_nodes1D);
+            ad_node1D_D.resize(num_fsi_nodes1D);
+            for (size_t i = 0; i < num_fsi_nodes1D; i++) {
+                Real3 a_min = ToReal3(ad_node1D[i].min);
+                Real3 a_max = ToReal3(ad_node1D[i].max);
+                Real3 e_min = a_min - envelope;
+                Real3 e_max = a_max + envelope;
+                ActiveDomain ab({ad_node1D[i].IsInverted(), a_min, a_max, e_min, e_max});
+                ad_node1D_H[i] = ab;
+            }
+        }
+
+        if (num_fsi_meshes2D > 0) {
+            ad_node2D_H.resize(num_fsi_nodes2D);
+            ad_node2D_D.resize(num_fsi_nodes2D);
+            for (size_t i = 0; i < num_fsi_nodes2D; i++) {
+                Real3 a_min = ToReal3(ad_node2D[i].min);
+                Real3 a_max = ToReal3(ad_node2D[i].max);
+                Real3 e_min = a_min - envelope;
+                Real3 e_max = a_max + envelope;
+                ActiveDomain ab({ad_node2D[i].IsInverted(), a_min, a_max, e_min, e_max});
+                ad_node2D_H[i] = ab;
+            }
+        }
+    }
+}
+
+// Transform the AABB defined by (min, max) - expressed in a local frame - to the absolute frame defined by (pos, rot),
+// using the algorithm of Jim Arvo (Graphics Gems, 1990): for each output axis, accumulate the min/max contribution of
+// each input axis after applying the corresponding row of the rotation matrix built from the quaternion rot.
+// If the input AABB is inverted (invalid), the output is set to a fresh inverted AABB and the frame transform is not evaluated.
+static void TransformAABB(bool inverted, const Real3& min, const Real3& max, const Real3& pos, const Real4& rot, Real3& out_min, Real3& out_max) {
+    if (inverted) {
+        out_min = mR3(+Real_max);
+        out_max = mR3(-Real_max);
+        return;
+    }
+
+    // Rows of the rotation matrix corresponding to rot (same convention as RotationMatrixFromQuaternion)
+    const Real3 R[3] = {2 * mR3(Real(0.5) - rot.z * rot.z - rot.w * rot.w, rot.y * rot.z - rot.x * rot.w, rot.y * rot.w + rot.x * rot.z),
+                        2 * mR3(rot.y * rot.z + rot.x * rot.w, Real(0.5) - rot.y * rot.y - rot.w * rot.w, rot.z * rot.w - rot.x * rot.y),
+                        2 * mR3(rot.y * rot.w - rot.x * rot.z, rot.z * rot.w + rot.x * rot.y, Real(0.5) - rot.y * rot.y - rot.z * rot.z)};
+
+    out_min = pos;
+    out_max = pos;
+
+    for (int irow = 0; irow < 3; irow++) {
+        for (int icol = 0; icol < 3; icol++) {
+            Real a = Get(R[irow], icol) * Get(min, icol);
+            Real b = Get(R[irow], icol) * Get(max, icol);
+            Get(out_min, irow) += a < b ? a : b;
+            Get(out_max, irow) += a < b ? b : a;
+        }
+    }
+}
+
+void FsiDataManager::UpdateActiveDomains() {
+    if (!has_ad)
+        return;
+
+    auto num_bodies = countersH->numFsiBodies;
+    auto num_meshes1D = countersH->numFsiMeshes1D;
+    auto num_meshes2D = countersH->numFsiMeshes2D;
+    auto num_nodes1D = countersH->numFsiNodes1D;
+    auto num_nodes2D = countersH->numFsiNodes2D;
+
+    // The host arrays (ad_body_H, ad_node1D_H, and ad_node2D_H) contain AABB, expressed in
+    // the local frames for bodies and nodes. Re-express these AABBs in the absolute frame
+    // (shifting by the current position of the associated object) and copy to device vectors.
+
+    if (num_bodies > 0) {
+        thrust::host_vector<ActiveDomain> abs_ad_body_H(ad_body_H.size());
+        for (size_t ib = 0; ib < num_bodies; ib++) {
+            const Real3& pos = fsiBodyState_H->pos[ib];
+            const Real4& rot = fsiBodyState_H->rot[ib];
+            abs_ad_body_H[ib].inverted = ad_body_H[ib].inverted;
+            TransformAABB(ad_body_H[ib].inverted, ad_body_H[ib].a_min, ad_body_H[ib].a_max, pos, rot, abs_ad_body_H[ib].a_min, abs_ad_body_H[ib].a_max);
+            TransformAABB(ad_body_H[ib].inverted, ad_body_H[ib].e_min, ad_body_H[ib].e_max, pos, rot, abs_ad_body_H[ib].e_min, abs_ad_body_H[ib].e_max);
+        }
+        ad_body_D = abs_ad_body_H;
+    }
+
+    if (num_meshes1D > 0) {
+        thrust::host_vector<ActiveDomain> abs_ad_node1D_H(ad_node1D_H.size());
+        for (size_t in = 0; in < num_nodes1D; in++) {
+            const Real3& pos = fsiMesh1DState_H->pos[in];
+            abs_ad_node1D_H[in].inverted = ad_node1D_H[in].inverted;
+            abs_ad_node1D_H[in].a_min = ad_node1D_H[in].a_min + pos;
+            abs_ad_node1D_H[in].a_max = ad_node1D_H[in].a_max + pos;
+            abs_ad_node1D_H[in].e_min = ad_node1D_H[in].e_min + pos;
+            abs_ad_node1D_H[in].e_max = ad_node1D_H[in].e_max + pos;
+        }
+        ad_node1D_D = abs_ad_node1D_H;
+    }
+
+    if (num_meshes2D > 0) {
+        thrust::host_vector<ActiveDomain> abs_ad_node2D_H(ad_node2D_H.size());
+        for (size_t in = 0; in < num_nodes2D; in++) {
+            const Real3& pos = fsiMesh2DState_H->pos[in];
+            abs_ad_node2D_H[in].inverted = ad_node2D_H[in].inverted;
+            abs_ad_node2D_H[in].a_min = ad_node2D_H[in].a_min + pos;
+            abs_ad_node2D_H[in].a_max = ad_node2D_H[in].a_max + pos;
+            abs_ad_node2D_H[in].e_min = ad_node2D_H[in].e_min + pos;
+            abs_ad_node2D_H[in].e_max = ad_node2D_H[in].e_max + pos;
+        }
+        ad_node2D_D = abs_ad_node2D_H;
+    }
 }
 
 //--------------------------------------------------------------------------------------------------------------------------------
 
 struct extract_functor {
     extract_functor() {}
-    __device__ Real3 operator()(Real4& x) const { return mR3(x); }
+    __device__ Real3 operator()(const Real4& x) const { return mR3(x); }
 };
 
-struct scale_functor {
-    scale_functor(Real a) : m_a(a) {}
-    Real3 operator()(Real3& x) const { return m_a * x; }
+struct extract_scale_functor {
+    extract_scale_functor(Real a) : m_a(a) {}
+    __device__ Real3 operator()(const Real4& x) const { return m_a * mR3(x); }
     const Real m_a;
 };
 
-std::vector<Real3> FsiDataManager::GetPositions() {
-    auto& pos4_D = sphMarkers_D->posRadD;
-
-    // Extract positions only (drop radius)
-    thrust::device_vector<Real3> pos_D(pos4_D.size());
-    thrust::transform(thrust::device,  // execution policy
-                      pos4_D.begin(), pos4_D.end(), pos_D.begin(), extract_functor());
-
-    // Copy to output
-    std::vector<Real3> pos_H(pos_D.size());
-    thrust::copy(pos_D.begin(), pos_D.end(), pos_H.begin());
-    return pos_H;
+std::pair<size_t, size_t> FsiDataManager::GetMarkerRange(MarkerGroup group) const {
+    switch (group) {
+        case MarkerGroup::FLUID:
+            return {0, countersH->numFluidMarkers};
+        case MarkerGroup::SOLID:
+            return {countersH->startRigidMarkers, countersH->numAllMarkers};
+        default:
+            return {0, countersH->numAllMarkers};
+    }
 }
 
-std::vector<Real3> FsiDataManager::GetVelocities() {
-    const auto& vel_D = sphMarkers_D->velMasD;
+// Copy the specified range of a device array of Real4 to a host array of Real3, scaling each entry.
+static std::vector<Real3> CopyRange(const thrust::device_vector<Real4>& data4_D, std::pair<size_t, size_t> range, Real scale = 1) {
+    thrust::device_vector<Real3> data_D(range.second - range.first);
+    thrust::transform(data4_D.begin() + range.first, data4_D.begin() + range.second, data_D.begin(), extract_scale_functor(scale));
+    std::vector<Real3> data_H(data_D.size());
+    thrust::copy(data_D.begin(), data_D.end(), data_H.begin());
+    return data_H;
+}
 
-    // Copy to output
-    std::vector<Real3> vel_H(vel_D.size());
-    thrust::copy(vel_D.begin(), vel_D.end(), vel_H.begin());
+// Copy the specified range of a device array of Real3 to a host array.
+static std::vector<Real3> CopyRange(const thrust::device_vector<Real3>& data_D, std::pair<size_t, size_t> range) {
+    std::vector<Real3> data_H(range.second - range.first);
+    thrust::copy(data_D.begin() + range.first, data_D.begin() + range.second, data_H.begin());
+    return data_H;
+}
+
+std::vector<Real3> FsiDataManager::GetPositions(MarkerGroup group) {
+    return CopyRange(sphMarkers_D->posRadD, GetMarkerRange(group));
+}
+
+std::vector<Real3> FsiDataManager::GetVelocities(MarkerGroup group) {
+    auto range = GetMarkerRange(group);
+    const auto& vel_D = sphMarkers_D->velMasD;
+    std::vector<Real3> vel_H(range.second - range.first);
+    thrust::copy(vel_D.begin() + range.first, vel_D.begin() + range.second, vel_H.begin());
     return vel_H;
 }
 
-std::vector<Real3> FsiDataManager::GetAccelerations() {
-    // Copy data for SPH particles only
-    const auto n = countersH->numFluidMarkers;
-    thrust::device_vector<Real4> acc4_D(n);
-    thrust::copy_n(derivVelRhoD.begin(), n, acc4_D.begin());
+std::vector<Real3> FsiDataManager::GetSphAccelerations(MarkerGroup group) {
+    // With implicit SPH, the derivatives hold the force on each marker rather than its acceleration
+    Real scale = (paramsH->integration_scheme == IntegrationScheme::IMPLICIT_SPH) ? 1 / paramsH->markerMass : 1;
+    auto range = GetMarkerRange(group);
+    auto acc_H = CopyRange(derivVelRhoOriginalD, range, scale);
 
-    // Extract acceleration (drop density)
-    thrust::device_vector<Real3> acc_D(n);
-    thrust::transform(acc4_D.begin(), acc4_D.end(), acc_D.begin(), extract_functor());
-
-    // Copy to output
-    std::vector<Real3> acc_H(acc_D.size());
-    thrust::copy(acc_D.begin(), acc_D.end(), acc_H.begin());
+    // Zero the entries of all BCE markers
+    if (range.second > countersH->numFluidMarkers) {
+        size_t first_bce = std::max(range.first, countersH->numFluidMarkers);
+        std::fill(acc_H.begin() + (first_bce - range.first), acc_H.end(), mR3(0));
+    }
     return acc_H;
 }
 
-std::vector<Real3> FsiDataManager::GetForces() {
-    std::vector<Real3> frc_H = GetAccelerations();
-    std::transform(frc_H.begin(), frc_H.end(), frc_H.begin(), scale_functor(paramsH->markerMass));
+std::vector<Real3> FsiDataManager::GetForces(MarkerGroup group) {
+    // With implicit SPH, the derivatives hold the force on each marker; otherwise they hold the force per unit mass
+    Real scale = (paramsH->integration_scheme == IntegrationScheme::IMPLICIT_SPH) ? 1 : paramsH->markerMass;
+    auto range = GetMarkerRange(group);
+    auto frc_H = CopyRange(derivVelRhoOriginalD, range, scale);
+
+    // Zero the entries of BCE markers on fixed boundaries, where the fluid force is not calculated
+    size_t first_wall = std::max(range.first, countersH->startBoundaryMarkers);
+    size_t last_wall = std::min(range.second, countersH->startRigidMarkers);
+    if (first_wall < last_wall)
+        std::fill(frc_H.begin() + (first_wall - range.first), frc_H.begin() + (last_wall - range.first), mR3(0));
     return frc_H;
 }
 
-std::vector<Real3> FsiDataManager::GetProperties() {
-    auto& prop4_D = sphMarkers_D->rhoPresMuD;
+std::vector<Real3> FsiDataManager::GetProperties(MarkerGroup group) {
+    return CopyRange(sphMarkers_D->rhoPresMuD, GetMarkerRange(group));
+}
 
-    // Extract fluid properties only (drop particle type)
-    thrust::device_vector<Real3> prop_D(prop4_D.size());
-    thrust::transform(prop4_D.begin(), prop4_D.end(), prop_D.begin(), extract_functor());
+std::vector<Real3> FsiDataManager::GetStressDiagonal(MarkerGroup group) {
+    return CopyRange(sphMarkers_D->tauXxYyZzD, GetMarkerRange(group));
+}
 
-    // Copy to output
-    std::vector<Real3> prop_H(prop_D.size());
-    thrust::copy(prop_D.begin(), prop_D.end(), prop_H.begin());
-    return prop_H;
+std::vector<Real3> FsiDataManager::GetStressOffDiagonal(MarkerGroup group) {
+    return CopyRange(sphMarkers_D->tauXyXzYzD, GetMarkerRange(group));
+}
+
+// Predicate selecting the markers whose free-surface flag is meaningful: active fluid particles.
+// Marker state is provided as a (activity identifier, rhoPresMu) tuple, both in sorted order.
+struct report_free_surface_functor {
+    __host__ __device__ bool operator()(const thrust::tuple<int32_t, Real4>& state) const { return thrust::get<0>(state) == 1 && IsFluidParticle(thrust::get<1>(state).w); }
+};
+
+std::vector<int> FsiDataManager::GetFreeSurfaceFlags(MarkerGroup group) {
+    // The flags are calculated and stored in sorted order; scatter them back to original marker order through the
+    // sort map. Markers that are filtered out keep the initial zero: BCE markers, inactive particles, and any
+    // marker beyond the extended set.
+    thrust::device_vector<int> flags_D(countersH->numAllMarkers, 0);
+
+    auto marker_state = thrust::make_zip_iterator(thrust::make_tuple(activityIdentifierSortedD.begin(), sortedSphMarkers2_D->rhoPresMuD.begin()));
+
+    thrust::scatter_if(freeSurfaceIdD.begin(), freeSurfaceIdD.begin() + countersH->numExtendedParticles,  //
+                       markersProximity_D->gridMarkerIndexD.begin(),                                      //
+                       thrust::make_transform_iterator(marker_state, report_free_surface_functor()),      //
+                       flags_D.begin());                                                                  //
+
+    // Copy the requested range to output
+    auto range = GetMarkerRange(group);
+    std::vector<int> flags_H(range.second - range.first);
+    thrust::copy(flags_D.begin() + range.first, flags_D.begin() + range.second, flags_H.begin());
+    return flags_H;
 }
 
 //--------------------------------------------------------------------------------------------------------------------------------
 
 std::vector<Real3> FsiDataManager::GetPositions(const std::vector<int>& indices) {
-    thrust::device_vector<int> indices_D(indices.size());
-    thrust::copy(indices.begin(), indices.end(), indices_D.begin());
+    thrust::device_vector<int> indices_D(indices.begin(), indices.end());
 
-    // Get all extended positions
-    auto& allpos4_D = sphMarkers_D->posRadD;
-
-    // Gather only those for specified indices
-    thrust::device_vector<Real4> pos4_D(allpos4_D.size());
-    auto end = thrust::gather(thrust::device,                      // execution policy
-                              indices_D.begin(), indices_D.end(),  // range of gather locations
-                              allpos4_D.begin(),                   // beginning of source
-                              pos4_D.begin()                       // beginning of destination
-    );
-
-    // Extract positions only (drop radius)
-    thrust::device_vector<Real3> pos_D(pos4_D.size());
+    // Gather the specified positions and drop the radius
+    const auto& allpos4_D = sphMarkers_D->posRadD;
+    thrust::device_vector<Real4> pos4_D(indices.size());
+    thrust::gather(thrust::device, indices_D.begin(), indices_D.end(), allpos4_D.begin(), pos4_D.begin());
+    thrust::device_vector<Real3> pos_D(indices.size());
     thrust::transform(pos4_D.begin(), pos4_D.end(), pos_D.begin(), extract_functor());
 
-    // Trim the output vector of particle positions
-    size_t num_active = (size_t)(end - pos4_D.begin());
-    assert(num_active == indices_D.size());
-    pos_D.resize(num_active);
-
-    // Copy to output
     std::vector<Real3> pos_H(pos_D.size());
     thrust::copy(pos_D.begin(), pos_D.end(), pos_H.begin());
     return pos_H;
 }
 
 std::vector<Real3> FsiDataManager::GetVelocities(const std::vector<int>& indices) {
-    thrust::device_vector<int> indices_D(indices.size());
-    thrust::copy(indices.begin(), indices.end(), indices_D.begin());
+    thrust::device_vector<int> indices_D(indices.begin(), indices.end());
 
-    // Get all velocities
-    auto allvel_D = sphMarkers_D->velMasD;
+    // Gather the specified velocities
+    const auto& allvel_D = sphMarkers_D->velMasD;
+    thrust::device_vector<Real3> vel_D(indices.size());
+    thrust::gather(thrust::device, indices_D.begin(), indices_D.end(), allvel_D.begin(), vel_D.begin());
 
-    // Gather only those for specified indices
-    thrust::device_vector<Real3> vel_D(allvel_D.size());
-    auto end = thrust::gather(thrust::device,                      // execution policy
-                              indices_D.begin(), indices_D.end(),  // range of gather locations
-                              allvel_D.begin(),                    // beginning of source
-                              vel_D.begin()                        // beginning of destination
-    );
-
-    // Trim the output vector of particle positions
-    size_t num_active = (size_t)(end - vel_D.begin());
-    assert(num_active == indices_D.size());
-    vel_D.resize(num_active);
-
-    // Copy to output
     std::vector<Real3> vel_H(vel_D.size());
     thrust::copy(vel_D.begin(), vel_D.end(), vel_H.begin());
     return vel_H;
-}
-
-std::vector<Real3> FsiDataManager::GetAccelerations(const std::vector<int>& indices) {
-    thrust::device_vector<int> indices_D(indices.size());
-    thrust::copy(indices.begin(), indices.end(), indices_D.begin());
-
-    // Get all extended accelerations
-    const auto n = countersH->numFluidMarkers;
-    thrust::device_vector<Real4> allacc4_D(n);
-    thrust::copy_n(derivVelRhoD.begin(), n, allacc4_D.begin());
-
-    // Gather only those for specified indices
-    thrust::device_vector<Real4> acc4_D(allacc4_D.size());
-    auto end = thrust::gather(thrust::device,                      // execution policy
-                              indices_D.begin(), indices_D.end(),  // range of gather locations
-                              allacc4_D.begin(),                   // beginning of source
-                              acc4_D.begin()                       // beginning of destination
-    );
-
-    // Extract acceleration (drop density)
-    thrust::device_vector<Real3> acc_D(n);
-    thrust::transform(acc4_D.begin(), acc4_D.end(), acc_D.begin(), extract_functor());
-
-    // Trim the output vector of particle positions
-    size_t num_active = (size_t)(end - acc4_D.begin());
-    assert(num_active == indices_D.size());
-    acc_D.resize(num_active);
-
-    // Copy to output
-    std::vector<Real3> acc_H(acc_D.size());
-    thrust::copy(acc_D.begin(), acc_D.end(), acc_H.begin());
-    return acc_H;
-}
-
-std::vector<Real3> FsiDataManager::GetForces(const std::vector<int>& indices) {
-    std::vector<Real3> frc_H = GetAccelerations(indices);
-    std::transform(frc_H.begin(), frc_H.end(), frc_H.begin(), scale_functor(paramsH->markerMass));
-    return frc_H;
 }
 
 //--------------------------------------------------------------------------------------------------------------------------------
@@ -725,13 +867,13 @@ std::vector<Real3> FsiDataManager::GetRigidTorques() {
     return out_H;
 }
 
-std::vector<Real3> FsiDataManager::GetFlex1dForces() {
+std::vector<Real3> FsiDataManager::GetMesh1DForces() {
     std::vector<Real3> out_H(flex1D_FSIforces_D.size());
     thrust::copy(flex1D_FSIforces_D.begin(), flex1D_FSIforces_D.end(), out_H.begin());
     return out_H;
 }
 
-std::vector<Real3> FsiDataManager::GetFlex2dForces() {
+std::vector<Real3> FsiDataManager::GetMesh2DForces() {
     std::vector<Real3> out_H(flex2D_FSIforces_D.size());
     thrust::copy(flex2D_FSIforces_D.begin(), flex2D_FSIforces_D.end(), out_H.begin());
     return out_H;
@@ -742,7 +884,7 @@ std::vector<Real3> FsiDataManager::GetFlex2dForces() {
 struct in_box {
     in_box() {}
 
-    __device__ bool operator()(const Real4 v) {
+    __device__ bool operator()(const Real4 v) const {
         // Convert location in box frame
         auto d = mR3(v) - pos;
         auto w = mR3(                              //
@@ -761,44 +903,27 @@ struct in_box {
     Real3 az;
 };
 
-std::vector<int> FsiDataManager::FindParticlesInBox(const Real3& hsize, const Real3& pos, const Real3& ax, const Real3& ay, const Real3& az) {
-    // Extract indices of SPH particles contained in the OBB
-    auto& ref = referenceArray;
-    auto& pos_D = sphMarkers_D->posRadD;
+std::vector<int> FsiDataManager::FindParticlesInBox(MarkerGroup group, const Real3& hsize, const Real3& pos, const Real3& ax, const Real3& ay, const Real3& az) {
+    auto range = GetMarkerRange(group);
+    const auto& pos_D = sphMarkers_D->posRadD;
 
-    // Find start and end locations for SPH particles (exclude ghost and BCE markers)
-    int haveHelper = (ref[0].z == -3) ? 1 : 0;
-    int haveGhost = (ref[0].z == -2 || ref[1].z == -2) ? 1 : 0;
-    auto sph_start = ref[haveHelper + haveGhost].x;
-    auto sph_end = ref[haveHelper + haveGhost].y;
-    auto num_sph = sph_end - sph_start;
-
-    // Preallocate output vector of indices
-    thrust::device_vector<int> indices_D(num_sph);
-
-    // Extract indices of SPH particles inside OBB
-    thrust::counting_iterator<int> first(0);
-    thrust::counting_iterator<int> last(num_sph);
+    // Extract indices of markers in the specified group that are inside the OBB
+    thrust::device_vector<int> indices_D(range.second - range.first);
     in_box predicate;
     predicate.hsize = hsize;
     predicate.pos = pos;
     predicate.ax = ax;
     predicate.ay = ay;
     predicate.az = az;
-    auto end = thrust::copy_if(thrust::device,     // execution policy
-                               first, last,        // range of all particle indices
-                               pos_D.begin(),      // stencil vector
-                               indices_D.begin(),  // beginning of destination
-                               predicate           // predicate for stencil elements
-    );
-
-    // Trim the output vector of indices
-    size_t num_active = (size_t)(end - indices_D.begin());
-    indices_D.resize(num_active);
+    auto end = thrust::copy_if(thrust::device,                                                                                       //
+                               thrust::counting_iterator<int>((int)range.first), thrust::counting_iterator<int>((int)range.second),  //
+                               pos_D.begin() + range.first,                                                                          //
+                               indices_D.begin(),                                                                                    //
+                               predicate);
 
     // Copy to output
-    std::vector<int> indices_H;
-    thrust::copy(indices_D.begin(), indices_D.end(), indices_H.begin());
+    std::vector<int> indices_H(end - indices_D.begin());
+    thrust::copy(indices_D.begin(), end, indices_H.begin());
     return indices_H;
 }
 
@@ -853,6 +978,11 @@ size_t FsiDataManager::GetCurrentGPUMemoryUsage() const {
     total_bytes += fsiMesh2DState_D->vel.capacity() * sizeof(Real3);
     total_bytes += fsiMesh2DState_D->acc.capacity() * sizeof(Real3);
 
+    // FSI solid activity domains
+    total_bytes += ad_body_D.capacity() * sizeof(ActiveDomain);
+    total_bytes += ad_node1D_D.capacity() * sizeof(ActiveDomain);
+    total_bytes += ad_node2D_D.capacity() * sizeof(ActiveDomain);
+
     // Fluid data
     total_bytes += derivVelRhoD.capacity() * sizeof(Real4);
     total_bytes += derivVelRhoOriginalD.capacity() * sizeof(Real4);
@@ -875,6 +1005,7 @@ size_t FsiDataManager::GetCurrentGPUMemoryUsage() const {
     total_bytes += numNeighborsPerPart.capacity() * sizeof(uint);
     total_bytes += neighborList.capacity() * sizeof(uint);
     total_bytes += freeSurfaceIdD.capacity() * sizeof(uint);
+    total_bytes += posDivergenceD.capacity() * sizeof(Real);
 
     // BCE data
     total_bytes += rigid_BCEcoords_D.capacity() * sizeof(Real3);
@@ -892,6 +1023,7 @@ size_t FsiDataManager::GetCurrentGPUMemoryUsage() const {
 
     // FSI nodes
     total_bytes += flex1D_Nodes_D.capacity() * sizeof(int2);
+    total_bytes += flex1D_Normals_D.capacity() * sizeof(Real3);
     total_bytes += flex2D_Nodes_D.capacity() * sizeof(int3);
 
     return total_bytes;

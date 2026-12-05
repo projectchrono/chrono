@@ -49,10 +49,6 @@ namespace chrono {
 // Forward references
 class ChVisualSystem;
 
-namespace modal {
-class ChModalAssembly;
-}
-
 /// Chrono simulation system.
 ///
 /// This class is the main simulation object used to collect:
@@ -170,7 +166,7 @@ class ChApi ChSystem : public ChIntegrableIIorder {
     /// Set gravitational acceleration (9.8 m/s^2) in negative Z direction.
     void SetGravityZ() { G_acc = ChVector3d(0, 0, -9.8); }
 
-    /// Get the gravitatoinal acceleration vector.
+    /// Get the gravitational acceleration vector.
     const ChVector3d& GetGravitationalAcceleration() const { return G_acc; }
 
     /// Get the simulation time of this system.
@@ -228,7 +224,7 @@ class ChApi ChSystem : public ChIntegrableIIorder {
     /// Solve the position of static equilibrium (and the reactions).
     /// This function solves the equilibrium for the nonlinear problem (large displacements),
     /// but differently from DoStaticNonlinear it considers rheonomic constraints (ex. ChLinkMotorRotationSpeed)
-    /// that can impose steady-state speeds&accelerations to the mechanism, ex. to generate centrifugal forces in
+    /// that can impose steady-state speeds and accelerations to the mechanism, ex. to generate centrifugal forces in
     /// turbine blades. This version uses a nonlinear static analysis solver with default parameters.
     bool DoStaticNonlinearRheonomic(int max_num_iterations = 10, bool verbose = false, std::shared_ptr<ChStaticNonLinearRheonomicAnalysis::IterationCallback> callback = nullptr);
 
@@ -250,14 +246,74 @@ class ChApi ChSystem : public ChIntegrableIIorder {
     /// Assemble the system.
     /// The assembling is performed by satisfying constraints at position, velocity, and acceleration levels.
     /// Position-level assembling requires Newton-Raphson iterations.
-    /// Velocity-level assembling is performed by taking a small integration step.
-    /// Acceleration-level assembling is obtained through finite differentation.
+    /// Velocity-level assembling projects the velocities onto the velocity-level constraints: a consistent velocity is
+    /// kept, and so are the states that items keep at velocity level without any constraint on them (e.g., the
+    /// integrated angle of a speed motor).
+    /// Acceleration-level assembling computes the accelerations and reactions from the acceleration-level equations, at
+    /// the positions and velocities left by the other levels or, if requested alone, at the current state. Whether a
+    /// unilateral constraint (e.g., a joint limit) acts is decided at velocity level: with unilateral constraints, the
+    /// accelerations come from a small linearized step that follows the velocity level (see ChAssemblyAnalysis), and
+    /// without the velocity level, no assembly is performed, the system state is left unchanged, and the function
+    /// returns UNSUPPORTED_UNILATERAL.
     /// Argument 'action' can be one of AssemblyLevel enum values (POSITION, VELOCITY, ACCELERATION, or FULL).
     /// These values can also be combined using bit operations.
-    /// Returns true if the assembling converged, false otherwise (impossible assembly?)
+    /// Returns NOT_CONVERGED if the assembly failed (impossible assembly?) and ACCELERATION_INACCURATE if the
+    /// accelerations and reactions are not accurate to the tolerance set with SetAssemblyAccelerationTolerance().
+    /// The relative residuals of the position- and velocity-level constraints at the state left by the assembly are
+    /// recorded without changing it (see GetAssemblyPositionResidual() and GetAssemblyVelocityResidual()).
     /// The maximum number of iterations and the tolerance refer to the Newton-Raphson iteration for position-level.
-    /// Iterations and tolerance for the inner linear solver must be set on the solver itself.
+    /// Iterations and tolerance for the inner linear solver must be set on the solver itself. Accurate accelerations
+    /// require an accurate solver: prefer a direct solver, MINRES, GMRES or, with unilateral constraints,
+    /// BARZILAIBORWEIN over the default PSOR.
+    /// Contacts: assembly does not run collision detection; it uses the contacts found by the last one, in a dynamics
+    /// step or a call to ComputeCollisions() (which also works before the first step). NSC contacts are not supported
+    /// by the assembly analysis (see ChAssemblyAnalysis): if an NSC system has contacts at the call, no assembly is
+    /// performed, the system state is left unchanged, and the function returns UNSUPPORTED_CONTACTS. To obtain
+    /// consistent accelerations or reactions with contacts, use an SMC system (where contacts enter as forces and
+    /// assemble correctly; SMC contact forces are evaluated at collision detection, so call ComputeCollisions() after
+    /// changing the state) or a short settling run with DoStepDynamics().
     AssemblyAnalysis::ExitFlag DoAssembly(int action, int max_num_iterationsNR = 6, double abstol_residualNR = 1e-10, double reltol_updateNR = 1e-6, double abstol_updateNR = 1e-6);
+
+    /// Set the tolerance for the accuracy check of the acceleration-level assembly (default: 1e-4).
+    /// For each acceleration-level constraint equation Cq_i a + b_i = 0, the check divides the residual left by the
+    /// solver by the sum of the magnitudes of the terms of that equation: |Cq_i a|, |b_i| and, for each connected body
+    /// or node, the largest acceleration along the constraint that forces as large as those acting on it (its applied
+    /// forces plus the magnitudes of all constraint reactions on it) can produce, whatever their direction. The largest
+    /// of these ratios is dimensionless, so the tolerance does not depend on the units of the model; if it exceeds the
+    /// tolerance, DoAssembly() returns ACCELERATION_INACCURATE (see GetAssemblyAccelerationError()). With unilateral
+    /// constraints and the velocity level, the accelerations are a velocity increment over a 1e-6 internal step, and the
+    /// residual of that step is divided by the step. Direct solvers, MINRES and GMRES leave ratios of about 1e-10 or
+    /// less. The check covers the constraint equations only, so it cannot detect an inaccurate solution of the equations
+    /// of motion themselves, as may be returned by BICGSTAB.
+    void SetAssemblyAccelerationTolerance(double tol) { assembly_acc_tol = tol; }
+
+    /// Get the tolerance for the accuracy check of the acceleration-level assembly.
+    double GetAssemblyAccelerationTolerance() const { return assembly_acc_tol; }
+
+    /// Get the estimate of the accuracy check of the last acceleration-level assembly.
+    /// This is the ratio that DoAssembly() compared with the tolerance (see SetAssemblyAccelerationTolerance()), or 0
+    /// if the last assembly did not include the acceleration level or returned NOT_CONVERGED.
+    double GetAssemblyAccelerationError() const { return assembly_acc_error; }
+
+    /// Get the relative residual of the position-level constraints at the state left by the last assembly.
+    /// For each constraint equation C_i = 0 imposed at position level, |C_i| is divided by the change of C_i under a
+    /// displacement of the model by its own size: the translations of bodies and nodes by the size of the model (the
+    /// diagonal of the bounding box of the bodies that are not fixed, the mesh nodes and the frames of the links), and
+    /// rotations and other coordinates by 1. The largest ratio is returned: for a constraint on lengths, it is the
+    /// violation as a fraction of the size of the model (divided by a factor of order 1), and for one on angles, about the
+    /// violation in radians; it does not depend on the units of the model. DoAssembly() computes it at every call that
+    /// performs an assembly, without changing the state, so it also tells whether a state kept by an acceleration-level
+    /// assembly requested alone satisfies the constraints; it is 0 if the last call performed no assembly. A unilateral
+    /// constraint counts only when violated.
+    double GetAssemblyPositionResidual() const { return m_assembly_pos_residual; }
+
+    /// Get the relative residual of the velocity-level constraints at the state left by the last assembly.
+    /// For each velocity-level constraint equation Cq_i v + Ct_i = 0, its residual is divided by the sum of the
+    /// magnitudes of its terms (|Ct_i| and |Cq_ik v_k| for each coordinate k), and the largest ratio is returned; an
+    /// equation whose terms all vanish, as at rest, contributes 0. The ratio does not depend on the units of the model.
+    /// Like GetAssemblyPositionResidual(), it is computed by DoAssembly() at every call that performs an assembly. A
+    /// unilateral constraint counts only when it is closed and approaching.
+    double GetAssemblyVelocityResidual() const { return m_assembly_vel_residual; }
 
     /// Remove redundant constraints through QR decomposition of the constraints Jacobian matrix.
     /// This function can be used to improve the stability and performance of the system by removing redundant
@@ -296,6 +352,16 @@ class ChApi ChSystem : public ChIntegrableIIorder {
     /// Get the underlying assembly containing all physics items.
     const ChAssembly& GetAssembly() const { return assembly; }
 
+    /// Return true if the internal state of all physics items in this system can be saved in a checkpoint.
+    /// This includes the contact container.
+    bool SupportsCheckpoint() const { return assembly.SupportsCheckpoint() && (!contact_container || contact_container->SupportsCheckpoint()); }
+
+    /// Save the internal state of all physics items (data not stored in the system state vectors).
+    void SaveInternalState(ChCheckpointWriter& writer) const { assembly.SaveInternalState(writer); }
+
+    /// Load the internal state of all physics items, as saved by SaveInternalState.
+    void LoadInternalState(ChCheckpointReader& reader) { assembly.LoadInternalState(reader); }
+
     /// Attach a body to the underlying assembly.
     virtual void AddBody(std::shared_ptr<ChBody> body);
 
@@ -328,6 +394,11 @@ class ChApi ChSystem : public ChIntegrableIIorder {
     /// If some items are queued for addition in the assembly, using AddBatch(), this will
     /// effectively add them and clean the batch. Called automatically at each Setup().
     void FlushBatch() { assembly.FlushBatch(); }
+
+    // Removal functions.
+    // The collision models of the removed items are also removed from the collision system and, if an item that can be
+    // in contact is removed, all current contacts are discarded (they are recreated by the next collision detection).
+    // Note that removal of collision models is not supported by the Multicore collision system.
 
     /// Remove a body from this assembly.
     virtual void RemoveBody(std::shared_ptr<ChBody> body);
@@ -442,11 +513,12 @@ class ChApi ChSystem : public ChIntegrableIIorder {
     /// readable form, mostly for debugging purposes. Level is the tab spacing at the left.
     void ShowHierarchy(std::ostream& m_file, int level = 0) const { assembly.ShowHierarchy(m_file, level); }
 
-    /// Removes all bodies/marker/forces/links/contacts, also resets timers and events.
+    /// Remove all physics items (bodies, shafts, links, meshes, and other items), their collision models, and all
+    /// contacts.
     void Clear();
 
     /// Return the contact method supported by this system.
-    /// Contactables (bodies, FEA nodes, FEA traiangles, etc.) added to this system must be compatible.
+    /// Contactables (bodies, FEA nodes, FEA triangles, etc.) added to this system must be compatible.
     virtual ChContactMethod GetContactMethod() const = 0;
 
     // UTILITY FUNCTIONS
@@ -457,7 +529,9 @@ class ChApi ChSystem : public ChIntegrableIIorder {
 
     /// Perform the collision detection, returning the number of contacts.
     /// New contacts are inserted in the ChContactContainer object(s), and old ones are removed.
-    /// This is mostly called automatically by time integration.
+    /// This is mostly called automatically by time integration. Like the analysis functions, it first initializes the
+    /// system if needed, which binds the collision models at the first call, so it also finds the contacts before the
+    /// first step. Without a collision system, it finds no contacts and returns 0.
     unsigned int ComputeCollisions();
 
     /// Class to be used as a callback interface for user defined actions performed at each collision detection step.
@@ -549,7 +623,7 @@ class ChApi ChSystem : public ChIntegrableIIorder {
 
     /// Enable/disable debug output of system matrices.
     /// Set this to "true" to enable automatic saving of solver matrices at each time step, for debugging purposes.
-    /// Matrices will be saved in 'out_dir' (default to the the working directory of the executable).
+    /// Matrices will be saved in 'out_dir' (default to the working directory of the executable).
     /// The name pattern is solve_numstep_numsubstep_objectname.dat
     /// where 'objectname' can be either:
     /// - Z: the assembled optimization matrix [H, -Cq'; Cq, -E]
@@ -560,8 +634,8 @@ class ChApi ChSystem : public ChIntegrableIIorder {
     /// - Dv: the state variation
     /// - Dl: the Lagrange multipliers variation
     /// if the solver is direct then also the following are output:
-    /// - f, b: subparts of 'rhs'
-    /// - H, Cq, E: the submatrices of Z
+    /// - f, b: sub-parts of 'rhs'
+    /// - H, Cq, E: the sub-matrices of Z
     /// as passed to the solver in the problem
     /// <pre>
     /// | H  Cq'|*| q|-| f|=|0|
@@ -585,7 +659,7 @@ class ChApi ChSystem : public ChIntegrableIIorder {
 
     /// Compute the system-level stiffness matrix and load in the provided sparse matrix.
     /// This is the Jacobian -dF/dq, where F are stiff loads.
-    /// Note that not all loads provide a jacobian, as this is optional in their implementation.
+    /// Note that not all loads provide a Jacobian, as this is optional in their implementation.
     void GetStiffnessMatrix(ChSparseMatrix& K);
 
     /// Compute the system-level damping matrix and load in the provided sparse matrix.
@@ -630,6 +704,12 @@ class ChApi ChSystem : public ChIntegrableIIorder {
     /// call.
     void ForceUpdate();
 
+    /// Check if the system was initialized.
+    bool IsInitialized() const { return is_initialized; }
+
+    /// Check if the system was updated.
+    bool IsUpdated() const { return is_updated; }
+
     void IntToDescriptor(const unsigned int off_v,
                          const ChStateDelta& v,
                          const ChVectorDynamic<>& R,
@@ -645,14 +725,13 @@ class ChApi ChSystem : public ChIntegrableIIorder {
     void InjectConstraints(ChSystemDescriptor& sys_descriptor);
 
     /// Compute and load current Jacobians in encapsulated ChConstraint objects.
-    void LoadConstraintJacobians();
+    virtual void LoadConstraintJacobians() override;
 
     /// Register with the given system descriptor any ChKRMBlock objects associated with items in the system.
     void InjectKRMMatrices(ChSystemDescriptor& sys_descriptor);
 
-    /// Compute and load current stiffnes (K), damping (R), and mass (M) matrices in encapsulated ChKRMBlock objects.
-    /// The resulting KRM blocks represent linear combinations of the K, R, and M matrices, with the specified
-    /// coefficients Kfactor, Rfactor,and Mfactor, respectively.
+    /// Compute and load current stiffness (K), damping (R), and mass (M) matrices in encapsulated ChKRMBlock objects.
+    /// The resulting KRM blocks represent linear combinations of the K, R, and M matrices, with the specified coefficients.
     void LoadKRMMatrices(double Kfactor, double Rfactor, double Mfactor);
 
     // Old bookkeeping system
@@ -694,7 +773,7 @@ class ChApi ChSystem : public ChIntegrableIIorder {
     /// From state Y={x,v} to system. This also triggers an update operation.
     virtual void StateScatter(const ChState& x, const ChStateDelta& v, const double T, UpdateFlags update_flags) override;
 
-    /// From system to state derivative (acceleration), some timesteppers might need last computed accel.
+    /// From system to state derivative (acceleration), some time steppers might need last computed accel.
     virtual void StateGatherAcceleration(ChStateDelta& a) override;
 
     /// From state derivative (acceleration) to system, sometimes might be needed
@@ -798,6 +877,15 @@ class ChApi ChSystem : public ChIntegrableIIorder {
                                    const double c_vel      ///< scaling factor for constraints at speed level
                                    ) override;
 
+    /// Increment a vector Qc with the product of the constraint Jacobian and a vector w:
+    ///    Qc += c*Cq*w
+    /// The Jacobians are evaluated at the current state. The system descriptor must be prepared (see
+    /// DescriptorPrepareInject).
+    virtual void LoadConstraint_Cqv(ChVectorDynamic<>& Qc,       ///< result: the Qc residual, Qc += c*Cq*w
+                                    const ChVectorDynamic<>& w,  ///< the w vector
+                                    const double c               ///< a scaling factor
+                                    ) override;
+
     /// Collect all variables and constraints for physical components into the underlying system descriptor.
     void DescriptorPrepareInject();
 
@@ -806,10 +894,10 @@ class ChApi ChSystem : public ChIntegrableIIorder {
     virtual void DescriptorPrepareInject(ChSystemDescriptor& sys_descriptor);
 
     /// Initial system setup before analysis.
-    /// This function performs an initial system setup, once system construction is completed and before an analysis.
-    /// This function also initializes the collision system (if any), as well as any visualization system to which this
-    /// Chrono system was attached. The initialization function is called automatically before starting any type of
-    /// analysis.
+    /// This function initializes all physics items that are not yet initialized (see ChPhysicsItem::InitializePhase).
+    /// The first call also initializes the collision system (if any), as well as any visualization system to which
+    /// this Chrono system was attached. The initialization function is called automatically before starting any type
+    /// of analysis and can be safely called at any time.
     void Initialize();
 
     /// Return the resultant applied force on the specified body.
@@ -834,6 +922,20 @@ class ChApi ChSystem : public ChIntegrableIIorder {
     /// Optionally, the collision detection phase can be skipped for this step (if do_collision=false).
     virtual bool AdvanceDynamics(bool do_collision = true);
 
+    /// Run both initialization phases on all physics items that are not yet initialized.
+    void InitializeItems();
+
+    /// Return the accuracy estimate of the acceleration-level solve of the assembly analysis just performed.
+    /// See SetAssemblyAccelerationTolerance(). If the accelerations come from the linearized step over the internal step
+    /// dt (direct = false), the system descriptor holds that step, which this function replaces with the
+    /// acceleration-level problem.
+    double ComputeAssemblyAccelerationError(bool direct, double dt);
+
+    /// Compute the relative residuals of the position- and velocity-level constraints at the current state.
+    /// See GetAssemblyPositionResidual() and GetAssemblyVelocityResidual(). The state is not changed; the system
+    /// descriptor is used as workspace.
+    void ComputeAssemblyResiduals();
+
     std::string m_name;                                     ///< system name
     ChAssembly assembly;                                    ///< underlying mechanical assembly
     std::shared_ptr<ChContactContainer> contact_container;  ///< the container of contacts
@@ -842,6 +944,7 @@ class ChApi ChSystem : public ChIntegrableIIorder {
 
     bool is_initialized;  ///< if false, an initial setup is required (i.e. a call to Initialize)
     bool is_updated;      ///< if false, a new update is required (i.e. a call to Update)
+    bool m_items_pending;  ///< if true, some physics items may need initialization
 
     unsigned int m_num_coords_pos;  ///< num of scalar coordinates at position level for all active bodies
     unsigned int m_num_coords_vel;  ///< num of scalar coordinates at velocity level for all active bodies
@@ -851,6 +954,11 @@ class ChApi ChSystem : public ChIntegrableIIorder {
 
     double ch_time;  ///< simulation time of the system
     double step;     ///< time step
+
+    double assembly_acc_tol;         ///< tolerance for the accuracy check of the acceleration-level assembly
+    double assembly_acc_error;       ///< estimate of that check in the last acceleration-level assembly
+    double m_assembly_pos_residual;  ///< relative residual of the position-level constraints after the last assembly
+    double m_assembly_vel_residual;  ///< relative residual of the velocity-level constraints after the last assembly
 
     bool use_sleeping;  ///< if true, put to sleep objects that come to rest
 
@@ -898,6 +1006,7 @@ class ChApi ChSystem : public ChIntegrableIIorder {
 
     // Friend class declarations
 
+    friend class ChPhysicsItem;
     friend class ChAssembly;
     friend class ChBody;
 #ifdef CHRONO_FEA
@@ -909,8 +1018,6 @@ class ChApi ChSystem : public ChIntegrableIIorder {
 
     friend class ChVisualSystem;
     friend class ChCollisionSystem;
-
-    friend class modal::ChModalAssembly;
 };
 
 CH_CLASS_VERSION(ChSystem, 0)

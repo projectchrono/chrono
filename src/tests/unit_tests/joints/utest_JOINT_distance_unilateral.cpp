@@ -100,5 +100,11 @@ int main() {
     }
     std::cout << "Object on sphere? " << (on_sphere ? "YES: PASSED" : "NO: FAILED") << "\n";
 
-    return !(straight_fall && proper_hit_time && on_sphere);
+    // CHECK 4: check if the link and the system count the constraint as unilateral
+    bool link_count = unilink->GetNumConstraintsBilateral() == 0 && unilink->GetNumConstraintsUnilateral() == 1;
+    bool system_count = system.GetNumConstraintsBilateral() == 0 && system.GetNumConstraintsUnilateral() == 1;
+    bool unilateral_count = link_count && system_count;
+    std::cout << "Constraint counted as unilateral? " << (unilateral_count ? "YES: PASSED" : "NO: FAILED") << "\n";
+
+    return !(straight_fall && proper_hit_time && on_sphere && unilateral_count);
 }

@@ -147,8 +147,7 @@ bool ChSystemMulticore::AdvanceDynamics(bool do_collision) {
             body->Update(ch_time, UpdateFlags::UPDATE_ALL);
 
             pos_pointer[i] = real3(body->GetPos().x(), body->GetPos().y(), body->GetPos().z());
-            rot_pointer[i] = quaternion(body->GetRot().e0(), body->GetRot().e1(),
-                                        body->GetRot().e2(), body->GetRot().e3());
+            rot_pointer[i] = quaternion(body->GetRot().e0(), body->GetRot().e1(), body->GetRot().e2(), body->GetRot().e3());
         }
     }
 
@@ -214,6 +213,9 @@ void ChSystemMulticore::AddBody(std::shared_ptr<ChBody> body) {
     // collision shapes to the collision system if not already done.
     body->SetSystem(this);
 
+    // Let the system initialize the body before the next step.
+    m_items_pending = true;
+
     // Reserve space for this body in the system-wide vectors. Note that the
     // actual data is set in UpdateBodies().
     data_manager->host_data.pos_rigid.push_back(real3());
@@ -231,6 +233,7 @@ void ChSystemMulticore::AddBody(std::shared_ptr<ChBody> body) {
 void ChSystemMulticore::AddShaft(std::shared_ptr<ChShaft> shaft) {
     shaft->index = data_manager->num_shafts;
     shaft->SetSystem(this);
+    m_items_pending = true;
 
     assembly.shaftlist.push_back(shaft);
     data_manager->num_shafts++;
@@ -264,6 +267,7 @@ void ChSystemMulticore::AddLink(std::shared_ptr<ChLinkBase> link) {
 void ChSystemMulticore::AddOtherPhysicsItem(std::shared_ptr<ChPhysicsItem> newitem) {
     newitem->SetSystem(this);
     assembly.otherphysicslist.push_back(newitem);
+    m_items_pending = true;
 
     ////if (newitem->IsCollisionEnabled()) {
     ////    newitem->AddCollisionModelsToSystem();
@@ -446,7 +450,9 @@ void ChSystemMulticore::UpdateLinks() {
 
         link->InjectConstraints(*descriptor);
 
-        for (unsigned int j = 0; j < link->GetNumConstraintsBilateral(); j++)
+        // One type entry for each constraint injected above, unilateral ones included: Chrono::Multicore solves every
+        // link constraint as a bilateral one.
+        for (unsigned int j = 0; j < link->GetNumConstraints(); j++)
             data_manager->host_data.bilateral_type.push_back(BilateralType::BODY_BODY);
     }
 }
@@ -556,8 +562,7 @@ void ChSystemMulticore::Setup() {
     data_manager->settings.gravity = real3(G_acc.x(), G_acc.y(), G_acc.z());
 
     // Calculate the total number of degrees of freedom (6 per rigid body, 1 per shaft, 1 per motor).
-    data_manager->num_dof = data_manager->num_rigid_bodies * 6 + data_manager->num_shafts + data_manager->num_motors +
-                            data_manager->num_particles * 3;
+    data_manager->num_dof = data_manager->num_rigid_bodies * 6 + data_manager->num_shafts + data_manager->num_motors + data_manager->num_particles * 3;
 
     // Set variables that are stored in the ChSystem class
     assembly.m_num_bodies_active = data_manager->num_rigid_bodies;
@@ -569,8 +574,7 @@ void ChSystemMulticore::Setup() {
     m_num_constr_bil = 0;
     m_num_constr_uni = 0;
     if (data_manager->cd_data)
-        ncontacts = data_manager->cd_data->num_rigid_contacts + data_manager->cd_data->num_rigid_particle_contacts +
-                    data_manager->cd_data->num_particle_contacts;
+        ncontacts = data_manager->cd_data->num_rigid_contacts + data_manager->cd_data->num_rigid_particle_contacts + data_manager->cd_data->num_particle_contacts;
     assembly.m_num_bodies_sleep = 0;
     assembly.m_num_bodies_fixed = 0;
 }
@@ -647,8 +651,7 @@ unsigned int ChSystemMulticore::GetNumContacts() const {
     if (!data_manager->cd_data)
         return 0;
 
-    return data_manager->cd_data->num_rigid_contacts + data_manager->cd_data->num_rigid_particle_contacts +
-           data_manager->cd_data->num_particle_contacts;
+    return data_manager->cd_data->num_rigid_contacts + data_manager->cd_data->num_rigid_particle_contacts + data_manager->cd_data->num_particle_contacts;
 }
 
 // -------------------------------------------------------------
@@ -708,8 +711,7 @@ void ChSystemMulticore::EnableThreadTuning(int min_threads, int max_threads) {
 
 // -------------------------------------------------------------
 
-void ChSystemMulticore::SetMaterialCompositionStrategy(
-    std::unique_ptr<ChContactMaterialCompositionStrategy>&& strategy) {
+void ChSystemMulticore::SetMaterialCompositionStrategy(std::unique_ptr<ChContactMaterialCompositionStrategy>&& strategy) {
     data_manager->composition_strategy = std::move(strategy);
 }
 

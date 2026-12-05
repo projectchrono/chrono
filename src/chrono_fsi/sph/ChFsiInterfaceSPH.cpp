@@ -104,6 +104,9 @@ void ChFsiInterfaceSPH::ExchangeSolidStates() {
         }
     }
 #endif
+
+    // Update solid AABBs (expressed in absolute frame)
+    m_data_mgr->UpdateActiveDomains();
 }
 
 void ChFsiInterfaceSPH::ExchangeSolidForces() {
@@ -127,14 +130,14 @@ void ChFsiInterfaceSPH::ExchangeSolidForces() {
 #ifdef CHRONO_FEA
     {
         // Transfer to host
-        auto forces_H = m_data_mgr->GetFlex1dForces();
+        auto forces_H = m_data_mgr->GetMesh1DForces();
 
         // Apply to FEA 1-D mesh nodes
         int index = 0;
         for (const auto& fsi_mesh : m_fsi_meshes1D) {
-            ////int num_nodes = (int)fsi_mesh->ind2ptr_map.size();
-            for (auto& node : fsi_mesh->ind2ptr_map) {
-                node.second->SetForce(ToChVector(forces_H[index]));
+            for (const auto& [inode, node] : fsi_mesh->ind2ptr_map) {
+                node->EmptyAccumulator(fsi_mesh->fsi_accumulators[inode]);
+                node->AccumulateForce(fsi_mesh->fsi_accumulators[inode], ToChVector(forces_H[index]));
                 index++;
             }
         }
@@ -142,14 +145,14 @@ void ChFsiInterfaceSPH::ExchangeSolidForces() {
 
     {
         // Transfer to host
-        auto forces_H = m_data_mgr->GetFlex2dForces();
+        auto forces_H = m_data_mgr->GetMesh2DForces();
 
         // Apply to FEA 2-D mesh nodes
         int index = 0;
         for (const auto& fsi_mesh : m_fsi_meshes2D) {
-            ////int num_nodes = (int)fsi_mesh->ind2ptr_map.size();
-            for (auto& node : fsi_mesh->ind2ptr_map) {
-                node.second->SetForce(ToChVector(forces_H[index]));
+            for (const auto& [inode, node] : fsi_mesh->ind2ptr_map) {
+                node->EmptyAccumulator(fsi_mesh->fsi_accumulators[inode]);
+                node->AccumulateForce(fsi_mesh->fsi_accumulators[inode], ToChVector(forces_H[index]));
                 index++;
             }
         }

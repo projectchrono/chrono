@@ -87,15 +87,19 @@ void ChTimestepperHHT::FinalizeStep() {
 
 // Prepare attempting a step of size h (assuming a converged state at the current time t):
 // - Initialize residual vector with terms at current time
-// - Obtain a prediction at T+h for Newton using extrapolation from solution at current time.
-// - If no step size control, start with zero acceleration guess (previous step not guaranteed to have converged)
+// - Obtain a prediction at T+h for Newton from the update formulas of the method (as in Increment), with an initial
+//   guess of the new accelerations: the current accelerations with step size control, zero otherwise (the previous step
+//   is then not guaranteed to have converged)
 // - Set the error weight vectors (using solution at current time)
+// - Set the factor converting the constraint residual Qc = C/(beta*h^2) to the constraint violation C
 void ChTimestepperHHT::PrepareStep() {
+    Qc_scale = beta * h * h;
     if (step_control)
         Anew = A;
-    Vnew = V + Anew * h;
-    Xnew = X + Vnew * h + Anew * (h * h);
+    Xnew = X + V * h + A * (h * h * (0.5 - beta)) + Anew * (h * h * beta);
+    Vnew = V + A * (h * (1.0 - gamma)) + Anew * (h * gamma);
     integrable->LoadResidual_F(Rold, -alpha / (1.0 + alpha));       // -alpha/(1.0+alpha) * f_old
+    integrable->LoadConstraintJacobians();                          // Cq at the state at time T
     integrable->LoadResidual_CqL(Rold, L, -alpha / (1.0 + alpha));  // -alpha/(1.0+alpha) * Cq'*l_old
     CalcErrorWeights(A, reltol, abstolS, ewtS);
 

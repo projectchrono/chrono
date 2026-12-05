@@ -12,8 +12,8 @@
 // Authors: Alessandro Tasora, Radu Serban
 // =============================================================================
 //
-// Show how to use the ChModalAssembly to do a basic modal analysis (eigenvalues
-// and eigenvector of the ChModalAssembly, which can also contain constraints.
+// Show how to use a ChCmsAssembly to reduce a subassembly, which can also
+// contain constraints, to a few modal coordinates.
 //
 // =============================================================================
 
@@ -29,9 +29,9 @@
 #include "chrono/physics/ChLoadsNodeXYZ.h"
 #include "chrono/physics/ChLoadContainer.h"
 
-#include "chrono_modal/ChModalAssembly.h"
-#include "chrono_modal/ChModalSolverUndamped.h"
-#include "chrono_modal/ChUnsymGenEigenvalueSolver.h"
+#include "chrono_modal/ChCmsAssembly.h"
+#include "chrono/physics/ChModalAnalysisUndamped.h"
+#include "chrono/solver/ChGeneralizedEigenSolver.h"
 #include "chrono_irrlicht/ChVisualSystemIrrlicht.h"
 
 #include "chrono/solver/ChDirectSolverLS.h"
@@ -66,7 +66,6 @@ double step_size = 0.01;
 unsigned int num_modes = 12;
 bool USE_STATIC_CORRECTION = false;
 bool UPDATE_INTERNAL_NODES = true;
-bool USE_LINEAR_INERTIAL_TERM = true;
 bool USE_GRAVITY = true;
 
 // static stuff for GUI:
@@ -106,12 +105,11 @@ void CreateCantilever(ChSystem& sys,
 
     // CREATE THE ASSEMBLY.
     //
-    // The ChModalAssembly is the most important item when doing modal analysis.
+    // The ChCmsAssembly is the most important item when doing modal reduction.
     // You must add finite elements, bodies and constraints into this assembly in order
     // to compute the modal frequencies etc.; objects not added into this won't be counted.
-    auto modal_assembly = chrono_types::make_shared<ChModalAssembly>();
+    auto modal_assembly = chrono_types::make_shared<ChCmsAssembly>();
     modal_assembly->SetInternalNodesUpdate(UPDATE_INTERNAL_NODES);
-    modal_assembly->SetUseLinearInertialTerm(USE_LINEAR_INERTIAL_TERM);
     modal_assembly->SetUseStaticCorrection(USE_STATIC_CORRECTION);
     modal_assembly->SetModalAutomaticGravity(USE_GRAVITY);
     sys.Add(modal_assembly);
@@ -119,7 +117,7 @@ void CreateCantilever(ChSystem& sys,
     // Specify the modal reduction method used:
     // 1. HERTING: free-free modes are used as the modal basis;
     // 2. CRAIG_BAMPTON: clamped-clamped modes are used as the modal basis.
-    modal_assembly->SetReductionType(ChModalAssembly::ReductionType::HERTING);
+    modal_assembly->SetReductionType(ChCmsAssembly::ReductionType::HERTING);
 
 #ifdef CHRONO_PARDISO_MKL
     // Provide MKL solver to compute modal reduction
@@ -259,10 +257,10 @@ void CreateCantilever(ChSystem& sys,
     }
 
     if (add_other_assemblies) {
-        // Test how to connect the boundary nodes/bodies of a ChModalAssembly to some other ChAssembly
+        // Test how to connect the boundary nodes/bodies of a ChCmsAssembly to some other ChAssembly
         // or to other items (bodies, etc.) that are added to the ChSystem, like in this way
         //   ChSystem
-        //       ChModalAssembly
+        //       ChCmsAssembly
         //           internal ChBody, ChNode, etc.
         //           boundary ChBody, ChNode, etc.
         //       ChBody
@@ -323,10 +321,9 @@ void CreateCantilever(ChSystem& sys,
     // modal_assembly->WriteSubassemblyMatrices(true, true, true, true, out_dir + "/dump");
 
     if (do_modal_reduction) {
-        auto eigen_solver = chrono_types::make_shared<ChUnsymGenEigenvalueSolverKrylovSchur>();
-        ChModalSolverUndamped<ChUnsymGenEigenvalueSolverKrylovSchur> modal_solver(num_modes, 1e-5, true, false,
-                                                                                  eigen_solver);
-        ChModalDampingRayleigh modal_damping(damping_alpha, damping_beta);
+        auto eigen_solver = chrono_types::make_shared<ChGeneralizedEigenSolverKrylovSchur>();
+        ChModalAnalysisUndamped<ChGeneralizedEigenSolverKrylovSchur> modal_solver(num_modes, 1e-5, true, false, eigen_solver);
+        ChCmsDampingRayleigh modal_damping(damping_alpha, damping_beta);
         modal_assembly->DoModalReduction(modal_solver, modal_damping);
     }
 
@@ -450,7 +447,7 @@ int main(int argc, char* argv[]) {
         vis.GetGUIEnvironment()->addStaticText(L" ", irr::core::rect<irr::s32>(400, 80, 850, 200), false, true, 0);
 
     // Set linear solver for system simulation
-    // The linear solver for modal reduction shall be set directly on ChModalAssembly if neeeded
+    // The linear solver for modal reduction shall be set directly on ChCmsAssembly if needed
 #ifdef CHRONO_PARDISO_MKL
     auto mkl_solver = chrono_types::make_shared<ChSolverPardisoMKL>();
     sys.SetSolver(mkl_solver);

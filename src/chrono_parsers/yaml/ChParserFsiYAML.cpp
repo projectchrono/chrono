@@ -31,7 +31,7 @@ using std::endl;
 namespace chrono {
 namespace parsers {
 
-ChParserFsiYAML::ChParserFsiYAML(const std::string& yaml_filename, bool verbose) : ChParserYAML() {
+ChParserFsiYAML::ChParserFsiYAML(const std::string& yaml_filename, bool verbose) : ChParserYAML(), m_node_directions(fsi::NodeDirectionsMode::NONE) {
     SetVerbose(verbose);
     LoadFile(yaml_filename);
 }
@@ -39,66 +39,6 @@ ChParserFsiYAML::ChParserFsiYAML(const std::string& yaml_filename, bool verbose)
 ChParserFsiYAML::~ChParserFsiYAML() {}
 
 // -----------------------------------------------------------------------------
-
-std::shared_ptr<utils::ChBodyGeometry> ChParserFsiYAML::ReadCollisionGeometry(const YAML::Node& a) {
-    auto geometry = chrono_types::make_shared<utils::ChBodyGeometry>();
-
-    size_t num_shapes = a.size();
-
-    for (size_t i = 0; i < num_shapes; i++) {
-        const YAML::Node& shape = a[i];
-        ChAssertAlways(shape["type"]);
-        std::string type = ChToUpper(shape["type"].as<std::string>());
-
-        if (type == "SPHERE") {
-            ChAssertAlways(shape["location"]);
-            ChAssertAlways(shape["radius"]);
-            ChVector3d pos = ReadVector(shape["location"]);
-            double radius = shape["radius"].as<double>();
-            geometry->coll_spheres.push_back(utils::ChBodyGeometry::SphereShape(pos, radius, -1));
-        } else if (type == "BOX") {
-            ChAssertAlways(shape["location"]);
-            ChAssertAlways(shape["orientation"]);
-            ChAssertAlways(shape["dimensions"]);
-            ChVector3d pos = ReadVector(shape["location"]);
-            ChQuaterniond rot = ReadRotation(shape["orientation"], m_use_degrees);
-            ChVector3d dims = ReadVector(shape["dimensions"]);
-            geometry->coll_boxes.push_back(utils::ChBodyGeometry::BoxShape(pos, rot, dims, -1));
-        } else if (type == "CYLINDER") {
-            ChAssertAlways(shape["location"]);
-            ChAssertAlways(shape["axis"]);
-            ChAssertAlways(shape["radius"]);
-            ChAssertAlways(shape["length"]);
-            ChVector3d pos = ReadVector(shape["location"]);
-            ChVector3d axis = ReadVector(shape["axis"]);
-            double radius = shape["radius"].as<double>();
-            double length = shape["length"].as<double>();
-            geometry->coll_cylinders.push_back(utils::ChBodyGeometry::CylinderShape(pos, axis, radius, length, -1));
-        } else if (type == "HULL") {
-            ChAssertAlways(shape["filename"]);
-            std::string filename = shape["filename"].as<std::string>();
-            geometry->coll_hulls.push_back(utils::ChBodyGeometry::ConvexHullsShape(m_file_handler.GetFilename(filename), -1));
-        } else if (type == "MESH") {
-            ChAssertAlways(shape["filename"]);
-            std::string filename = shape["filename"].as<std::string>();
-            ChVector3d pos = VNULL;
-            ChQuaterniond rot = QUNIT;
-            double scale = 1;
-            double radius = 0;
-            if (shape["location"])
-                pos = ReadVector(shape["location"]);
-            if (shape["orientation"])
-                rot = ReadRotation(shape["orientation"], m_use_degrees);
-            if (shape["scale"])
-                scale = shape["scale"].as<double>();
-            if (shape["contact_radius"])
-                radius = shape["contact_radius"].as<double>();
-            geometry->coll_meshes.push_back(utils::ChBodyGeometry::TrimeshShape(pos, rot, m_file_handler.GetFilename(filename), scale, radius, -1));
-        }
-    }
-
-    return geometry;
-}
 
 void ChParserFsiYAML::LoadFile(const std::string& yaml_filename) {
     YAML::Node yaml;
@@ -178,8 +118,57 @@ void ChParserFsiYAML::LoadFsiData(const YAML::Node& yaml) {
         for (int i = 0; i < fsi_bodies.size(); i++) {
             FsiBody fsi_body;
             fsi_body.name = fsi_bodies[i]["name"].as<std::string>();
-            fsi_body.geometry = ReadCollisionGeometry(fsi_bodies[i]["shapes"]);
+            fsi_body.geometry = ReadCollisionGeometry(fsi_bodies[i]["shapes"], m_file_handler, m_use_degrees);
             m_fsi_bodies.push_back(fsi_body);
+        }
+    }
+
+    // Read FSI FEA meshes
+    if (yaml["node_directions"]) {
+        auto val = ChToUpper(yaml["node_directions"].as<std::string>());
+        if (val == "NONE")
+            m_node_directions = fsi::NodeDirectionsMode::NONE;
+        else if (val == "AVERAGE")
+            m_node_directions = fsi::NodeDirectionsMode::AVERAGE;
+        else if (val == "EXACT")
+            m_node_directions = fsi::NodeDirectionsMode::EXACT;
+        else {
+            cerr << "Unknown FEA node directions mode '" << val << "'" << endl;
+            throw std::runtime_error("Unknown FEA node directions mode");
+        }
+    }
+
+    if (yaml["fsi_meshes"]) {
+#ifndef CHRONO_FEA
+        throw std::runtime_error("FSI meshes require the Chrono::FEA module");
+#endif
+        auto fsi_meshes = yaml["fsi_meshes"];
+        ChAssertAlways(fsi_meshes.IsSequence());
+        for (int i = 0; i < fsi_meshes.size(); i++) {
+            ChAssertAlways(fsi_meshes[i]["name"]);
+            FsiMesh fsi_mesh;
+            fsi_mesh.name = fsi_meshes[i]["name"].as<std::string>();
+            fsi_mesh.bce_pattern_1D = "FULL";
+            fsi_mesh.bce_pattern_2D = "CENTERED";
+            fsi_mesh.remove_center = false;
+            fsi_mesh.check_embedded = true;
+            if (fsi_meshes[i]["bce_pattern_1D"])
+                fsi_mesh.bce_pattern_1D = ChToUpper(fsi_meshes[i]["bce_pattern_1D"].as<std::string>());
+            if (fsi_meshes[i]["bce_pattern_2D"])
+                fsi_mesh.bce_pattern_2D = ChToUpper(fsi_meshes[i]["bce_pattern_2D"].as<std::string>());
+            if (fsi_meshes[i]["remove_center"])
+                fsi_mesh.remove_center = fsi_meshes[i]["remove_center"].as<bool>();
+            if (fsi_meshes[i]["check_embedded"])
+                fsi_mesh.check_embedded = fsi_meshes[i]["check_embedded"].as<bool>();
+            if (fsi_mesh.bce_pattern_1D != "FULL" && fsi_mesh.bce_pattern_1D != "STAR") {
+                cerr << "Unknown 1-D BCE pattern '" << fsi_mesh.bce_pattern_1D << "' for FSI mesh '" << fsi_mesh.name << "'" << endl;
+                throw std::runtime_error("Unknown 1-D BCE pattern");
+            }
+            if (fsi_mesh.bce_pattern_2D != "CENTERED" && fsi_mesh.bce_pattern_2D != "OUTWARD" && fsi_mesh.bce_pattern_2D != "INWARD") {
+                cerr << "Unknown 2-D BCE pattern '" << fsi_mesh.bce_pattern_2D << "' for FSI mesh '" << fsi_mesh.name << "'" << endl;
+                throw std::runtime_error("Unknown 2-D BCE pattern");
+            }
+            m_fsi_meshes.push_back(fsi_mesh);
         }
     }
 
@@ -187,10 +176,22 @@ void ChParserFsiYAML::LoadFsiData(const YAML::Node& yaml) {
         cout << "model name: '" << m_name << "'" << endl;
         cout << "angles in degrees? " << (m_use_degrees ? "true" : "false") << endl;
         m_file_handler.PrintInfo();
+        cout << "FSI rigid bodies: " << m_fsi_bodies.size() << endl;
+        for (const auto& fsi_body : m_fsi_bodies)
+            cout << "   '" << fsi_body.name << "'" << endl;
+        cout << "FSI FEA meshes: " << m_fsi_meshes.size() << endl;
+        for (const auto& fsi_mesh : m_fsi_meshes) {
+            cout << "   '" << fsi_mesh.name << "'  BCE patterns: " << fsi_mesh.bce_pattern_1D << " (1-D) " << fsi_mesh.bce_pattern_2D << " (2-D)";
+            cout << "  remove center: " << (fsi_mesh.remove_center ? "true" : "false");
+            cout << "  check embedded: " << (fsi_mesh.check_embedded ? "true" : "false") << endl;
+        }
     }
 }
 
 void ChParserFsiYAML::LoadSimData(const YAML::Node& yaml) {
+    // Read common simulation settings
+    ChParserYAML::LoadSimData(yaml);
+
     // Simulation settings
     ChAssertAlways(yaml["simulation"]);
     auto sim = yaml["simulation"];
@@ -200,41 +201,12 @@ void ChParserFsiYAML::LoadSimData(const YAML::Node& yaml) {
         m_sim.end_time = sim["end_time"].as<double>();
     if (sim["gravity"])
         m_sim.gravity = ReadVector(sim["gravity"]);
-
-    // Run-time visualization (optional)
-    if (yaml["visualization"]) {
-        m_vis.render = true;
-        auto vis = yaml["visualization"];
-        ChAssertAlways(vis["render_fps"]);
-        m_vis.render_fps = vis["render_fps"].as<double>();
-        if (vis["enable_shadows"])
-            m_vis.enable_shadows = vis["enable_shadows"].as<bool>();
-        if (vis["camera"]) {
-            if (vis["camera"]["vertical"]) {
-                auto camera_vertical = ChToUpper(vis["camera"]["vertical"].as<std::string>());
-                if (camera_vertical == "Y")
-                    m_vis.camera_vertical = CameraVerticalDir::Y;
-                else if (camera_vertical == "Z")
-                    m_vis.camera_vertical = CameraVerticalDir::Z;
-                else {
-                    cerr << "Incorrect camera vertical " << vis["camera"]["vertical"].as<std::string>() << endl;
-                    throw std::runtime_error("Incorrect camera vertical");
-                }
-            }
-            if (vis["camera"]["location"])
-                m_vis.camera_location = ReadVector(vis["camera"]["location"]);
-            if (vis["camera"]["target"])
-                m_vis.camera_target = ReadVector(vis["camera"]["target"]);
-        }
-
-    } else {
-        m_vis.render = false;
-    }
+    ReadFrameAcceleration(sim);
 
     if (m_verbose) {
         m_sim.PrintInfo();
         cout << endl;
-        m_vis.PrintInfo();
+        m_vis_settings.PrintInfo();
     }
 }
 
@@ -269,8 +241,31 @@ void ChParserFsiYAML::CreateFsiSystem() {
                     problemSPH->AddRigidBody(body, fsi_body.geometry, true);
             }
 
+    #ifdef CHRONO_FEA
+            // Create FSI FEA meshes
+            if (!m_fsi_meshes.empty())
+                problemSPH->UseNodeDirections(m_node_directions);
+            for (const auto& fsi_mesh : m_fsi_meshes) {
+                auto meshes = m_parserMBS->FindMeshesByName(fsi_mesh.name);
+                if (meshes.empty())
+                    cerr << "  Warning: No FEA mesh with name '" << fsi_mesh.name << "' was found. Ignoring." << endl;
+                auto pattern1D = (fsi_mesh.bce_pattern_1D == "STAR") ? fsi::sph::BcePatternMesh1D::STAR : fsi::sph::BcePatternMesh1D::FULL;
+                auto pattern2D = (fsi_mesh.bce_pattern_2D == "OUTWARD")  ? fsi::sph::BcePatternMesh2D::OUTWARD
+                                 : (fsi_mesh.bce_pattern_2D == "INWARD") ? fsi::sph::BcePatternMesh2D::INWARD
+                                                                         : fsi::sph::BcePatternMesh2D::CENTERED;
+                problemSPH->SetBcePattern1D(pattern1D, fsi_mesh.remove_center);
+                problemSPH->SetBcePattern2D(pattern2D, fsi_mesh.remove_center);
+                for (const auto& mesh : meshes)
+                    problemSPH->AddFeaMesh(mesh, fsi_mesh.check_embedded);
+            }
+    #endif
+
             // Initialize the FSI problem (now that an MBS system and FSI solids are specified)
             problemSPH->Initialize();
+
+            // Prescribed frame acceleration (if any), applied to both phases
+            if (m_frame_acc)
+                m_sysFSI->SetFrameAcceleration(m_frame_acc_dir, m_frame_acc);
 
             m_parserCFD = parserSPH;
 
@@ -280,6 +275,8 @@ void ChParserFsiYAML::CreateFsiSystem() {
                 cout << "  Attached MBS system" << endl;
                 if (!m_fsi_bodies.empty())
                     cout << "  Associated FSI rigid bodies" << endl;
+                if (!m_fsi_meshes.empty())
+                    cout << "  Associated FSI FEA meshes" << endl;
                 cout << "  Initialized FSI problem" << endl;
                 cout << endl;
             }
@@ -293,6 +290,12 @@ void ChParserFsiYAML::CreateFsiSystem() {
             // Create  a TDPF YAML parser and the underlying FSI problem, but do not initialize the FSI problem
             auto parserTDPF = std::static_pointer_cast<ChParserTdpfYAML>(m_parserCFD);
             auto problemTDPF = parserTDPF->CreateFsiSystemTDPF(false);
+
+            // Chrono::FSI-TDPF does not support flexible FSI solids or a prescribed frame acceleration
+            if (!m_fsi_meshes.empty())
+                throw std::runtime_error("FSI FEA meshes are not supported with a Chrono::FSI-TDPF fluid system");
+            if (m_frame_acc)
+                throw std::runtime_error("A frame acceleration is not supported with a Chrono::FSI-TDPF fluid system");
 
             // Cache the underlying FSI and CFD systems
             m_sysFSI = parserTDPF->GetFsiSystem();
@@ -308,7 +311,7 @@ void ChParserFsiYAML::CreateFsiSystem() {
                 if (bodies.empty())
                     cerr << "  Warning: No body with name '" << fsi_body.name << "' was found. Ignoring." << endl;
                 for (const auto& body : bodies)
-                    problemTDPF->AddFsiBody(body, fsi_body.geometry, true);
+                    problemTDPF->AddRigidBody(body, fsi_body.geometry, true);
             }
 
             // Initialize the FSI problem (now that an MBS system and FSI solids are specified)
@@ -336,16 +339,31 @@ void ChParserFsiYAML::CreateFsiSystem() {
 
 // -----------------------------------------------------------------------------
 
-bool ChParserFsiYAML::Output() const {
-    if (m_parserMBS && m_parserCFD)
-        return m_parserMBS->Output() || m_parserCFD->Output();
+bool ChParserFsiYAML::VisualizationEnabled() const {
+    if (m_parserMBS && m_parserMBS->VisualizationEnabled())
+        return true;
+
+    if (m_parserCFD && m_parserCFD->VisualizationEnabled())
+        return true;
+
+    return false;
+}
+
+bool ChParserFsiYAML::OutputEnabled() const {
+    if (m_parserMBS && m_parserMBS->OutputEnabled())
+        return true;
+
+    if (m_parserCFD && m_parserCFD->OutputEnabled())
+        return true;
+
     return false;
 }
 
 void ChParserFsiYAML::SetOutputDir(const std::string& out_dir) {
     ChParserYAML::SetOutputDir(out_dir);
 
-    if (m_parserMBS) {
+    // Create output subdirectories only for the systems that generate output
+    if (m_parserMBS && m_parserMBS->OutputEnabled()) {
         std::string out_dir_MBS = out_dir + "/mbs";
         if (CreateOutputDirectory(std::filesystem::path(out_dir_MBS))) {
             m_parserMBS->SetOutputDir(out_dir_MBS);
@@ -355,7 +373,7 @@ void ChParserFsiYAML::SetOutputDir(const std::string& out_dir) {
         }
     }
 
-    if (m_parserCFD) {
+    if (m_parserCFD && m_parserCFD->OutputEnabled()) {
         std::string out_dir_CFD = out_dir + "/fluid";
         if (CreateOutputDirectory(std::filesystem::path(out_dir_CFD))) {
             m_parserCFD->SetOutputDir(out_dir_CFD);
@@ -366,32 +384,30 @@ void ChParserFsiYAML::SetOutputDir(const std::string& out_dir) {
     }
 }
 
+void ChParserFsiYAML::Output(double time) {
+    static int output_frame_MBS = 0;
+    static int output_frame_CFD = 0;
+
+    if (m_parserMBS->OutputEnabled() && time >= output_frame_MBS / m_parserMBS->GetOutputFPS()) {
+        m_parserMBS->WriteOutput(output_frame_MBS, time);
+        output_frame_MBS++;
+    }
+
+    if (m_parserCFD->OutputEnabled() && time >= output_frame_CFD / m_parserCFD->GetOutputFPS()) {
+        m_parserCFD->WriteOutput(output_frame_CFD, time);
+        output_frame_CFD++;
+    }
+}
+
 // -----------------------------------------------------------------------------
 
 ChParserFsiYAML::SimParams::SimParams() : end_time(-1), gravity({0, 0, -9.8}) {}
 
-void ChParserFsiYAML::SimParams::PrintInfo() {
+void ChParserFsiYAML::SimParams::PrintInfo() const {
     cout << "co-simulation parameters" << endl;
     cout << "   co-sim meta-step:  " << step << endl;
     cout << "   end time:          " << (end_time > 0 ? std::to_string(end_time) : "undefined") << endl;
     cout << "   gravitational acc: " << gravity << endl;
-}
-
-ChParserFsiYAML::VisParams::VisParams()
-    : render(false), render_fps(120), camera_vertical(CameraVerticalDir::Z), camera_location({0, -1, 0}), camera_target({0, 0, 0}), enable_shadows(true) {}
-
-void ChParserFsiYAML::VisParams::PrintInfo() {
-    if (!render) {
-        cout << "no run-time visualization" << endl;
-        return;
-    }
-
-    cout << "run-time visualization" << endl;
-    cout << "  render FPS:           " << render_fps << endl;
-    cout << "  enable shadows?       " << std::boolalpha << enable_shadows << endl;
-    cout << "  camera vertical dir:  " << (camera_vertical == CameraVerticalDir::Y ? "Y" : "Z") << endl;
-    cout << "  camera location:      " << camera_location << endl;
-    cout << "  camera target:        " << camera_target << endl;
 }
 
 }  // namespace parsers

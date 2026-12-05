@@ -1,0 +1,24 @@
+chrono-version: 11.0
+type: MBS
+
+model:  "model_cables.yaml"
+
+solver: "solver.yaml"
+
+simulation:
+  end_time: 100
+  enforce_realtime: true
+  
+output:
+  format: HDF5
+  mode: SERIES
+  fps: 20
+
+visualization:
+  type: Model_file
+  render_fps: 120
+  enable_shadows: true
+  camera:
+    vertical: Z
+    location: [-1.2, -3.0, -0.2]
+    target: [0, 0, -0.35]

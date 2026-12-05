@@ -12,7 +12,8 @@
 // Authors: Radu Serban
 // =============================================================================
 //
-// Test for the assembly analysis.
+// Tests for the assembly analysis and for populating a sub-assembly before it is
+// added to a system.
 //
 // =============================================================================
 
@@ -20,11 +21,14 @@
 ////unsigned int fp_control_state = _controlfp(_EM_INEXACT, _MCW_EM);
 
 #include <cmath>
+#include <iostream>
 
 #include "gtest/gtest.h"
 
 #include "chrono/physics/ChSystemNSC.h"
+#include "chrono/physics/ChAssembly.h"
 #include "chrono/physics/ChBody.h"
+#include "chrono/physics/ChLinkLock.h"
 
 using namespace chrono;
 
@@ -57,9 +61,7 @@ TEST(FullAssembly, Assemble) {
 
     // Integrator settings
     sys.SetTimestepperType(ChTimestepper::Type::EULER_IMPLICIT_LINEARIZED);
-    sys.SetSolverType(ChSolver::Type::PSOR);
-    sys.GetSolver()->AsIterative()->SetMaxIterations(300);
-    sys.GetSolver()->AsIterative()->SetTolerance(1e-10);
+    sys.SetSolverType(ChSolver::Type::BARZILAIBORWEIN);
 
     // Create the ground body
     auto ground = chrono_types::make_shared<ChBody>();
@@ -87,7 +89,9 @@ TEST(FullAssembly, Assemble) {
     sys.AddLink(revoluteJoint);
 
     // Perform a full system assembly
-    sys.DoAssembly(AssemblyAnalysis::Level::FULL);
+    auto flag = sys.DoAssembly(AssemblyAnalysis::Level::FULL);
+    ASSERT_NE(flag, AssemblyAnalysis::ExitFlag::NOT_CONVERGED);
+    ASSERT_NE(flag, AssemblyAnalysis::ExitFlag::ACCELERATION_INACCURATE);
 
     // Extract position, velocity, and acceleration of pendulum body.
     ChVector3d pos = pendulum->GetPos();
@@ -148,4 +152,58 @@ TEST(FullAssembly, Assemble) {
     TestVector(ang_acc, ang_acc_ref, 1e-2);
     TestVector(rfrc, rfrc_ref, 1e-2);
     TestVector(rtrq, rtrq_ref, 1e-2);
+}
+
+// Simulate a pendulum held in a sub-assembly and return its final position. With populate_first, the sub-assembly is
+// populated (including a body that is added and removed again) before it is added to the system; otherwise after.
+static ChVector3d RunSubassemblyPendulum(bool populate_first) {
+    ChSystemNSC sys;
+    sys.SetGravitationalAcceleration(ChVector3d(0, 0, -9.81));
+
+    auto assembly = chrono_types::make_shared<ChAssembly>();
+    if (!populate_first)
+        sys.Add(assembly);
+
+    auto ground = chrono_types::make_shared<ChBody>();
+    ground->SetFixed(true);
+    assembly->Add(ground);
+
+    auto pendulum = chrono_types::make_shared<ChBody>();
+    pendulum->SetPos(ChVector3d(1, 0, 0));
+    assembly->Add(pendulum);
+
+    // Revolute joint with a horizontal axis (the global Y axis)
+    auto joint = chrono_types::make_shared<ChLinkLockRevolute>();
+    joint->Initialize(pendulum, ground, ChFrame<>(VNULL, QuatFromAngleX(CH_PI_2)));
+    assembly->Add(joint);
+
+    auto extra = chrono_types::make_shared<ChBody>();
+    assembly->Add(extra);
+    assembly->Remove(extra);
+
+    if (populate_first)
+        sys.Add(assembly);
+
+    EXPECT_EQ(pendulum->GetSystem(), &sys);
+    EXPECT_EQ(joint->GetSystem(), &sys);
+    EXPECT_EQ(extra->GetSystem(), nullptr);
+
+    for (int i = 0; i < 100; i++)
+        sys.DoStepDynamics(1e-3);
+
+    return pendulum->GetPos();
+}
+
+TEST(SubAssembly, PopulateBeforeAdding) {
+    auto pos_added_first = RunSubassemblyPendulum(false);
+    auto pos_populated_first = RunSubassemblyPendulum(true);
+
+    std::cout << "Pendulum position (sub-assembly added first):     " << pos_added_first << std::endl;
+    std::cout << "Pendulum position (sub-assembly populated first): " << pos_populated_first << std::endl;
+
+    // The pendulum must have moved
+    ASSERT_GT((pos_added_first - ChVector3d(1, 0, 0)).Length(), 1e-3);
+
+    // The order of populating the sub-assembly and adding it to the system must not matter
+    ASSERT_NEAR((pos_populated_first - pos_added_first).Length(), 0.0, 1e-12);
 }

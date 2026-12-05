@@ -52,3 +52,5 @@ Chrono Core User Manual {#manual_core}
 	* [Time steppers](@ref time_steppers)
 	* [Solvers](@ref solvers)
 	* [Other simulation parameters](@ref other_simulation_parameters)
+
+* @subpage manual_modal_analysis

@@ -17,7 +17,9 @@
 //// - output
 
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
+#include <limits>
 
 #include "chrono/utils/ChUtils.h"
 #include "chrono/input_output/ChOutputASCII.h"
@@ -38,6 +40,7 @@ ChParserSphYAML::ChParserSphYAML(const std::string& yaml_filename, bool verbose)
     : ChParserCfdYAML(verbose),
       m_has_wavetank(false),
       m_depth_based_pressure(false),
+      m_zero_height(std::numeric_limits<double>::quiet_NaN()),
       m_initial_velocity(false),
       m_velocity(VNULL),
       m_loaded(false),
@@ -113,15 +116,21 @@ void ChParserSphYAML::LoadFile(const std::string& yaml_filename) {
     if (m_verbose) {
         m_sim.PrintInfo();
         cout << endl;
-        m_vis.PrintInfo();
+        m_vis_settings.PrintInfo();
+#ifdef CHRONO_VSG
+        m_visSPH_settings.PrintInfo();
+#endif
         cout << endl;
-        m_output.PrintInfo();
+        m_output_settings.PrintInfo();
     }
 
     m_loaded = true;
 }
 
 void ChParserSphYAML::LoadSimData(const YAML::Node& yaml) {
+    // Read common simulation settings
+    ChParserYAML::LoadSimData(yaml);
+
     // Simulation settings (required)
     if (yaml["simulation"]) {
         auto sim = yaml["simulation"];
@@ -129,236 +138,151 @@ void ChParserSphYAML::LoadSimData(const YAML::Node& yaml) {
             m_sim.end_time = sim["end_time"].as<double>();
         if (sim["gravity"])
             m_sim.gravity = ReadVector(sim["gravity"]);
+        ReadFrameAcceleration(sim);
     }
 
-    // Output (optional)
-    if (yaml["output"])
-        ReadOutputParams(yaml["output"]);
-
-    // Run-time visualization (optional)
+    // SPH-specific run-time visualization (optional)
     if (yaml["visualization"]) {
 #ifdef CHRONO_VSG
-        m_vis.render = true;
-        auto a = yaml["visualization"];
-
-        if (a["sph_markers"])
-            m_vis.sph_markers = a["sph_markers"].as<bool>();
-        if (a["rigid_bce_markers"])
-            m_vis.rigid_bce_markers = a["rigid_bce_markers"].as<bool>();
-        if (a["flex_bce_markers"])
-            m_vis.flex_bce_markers = a["flex_bce_markers"].as<bool>();
-        if (a["bndry_bce_markers"])
-            m_vis.bndry_bce_markers = a["bndry_bce_markers"].as<bool>();
-        if (a["active_boxes"])
-            m_vis.active_boxes = a["active_boxes"].as<bool>();
-
-        if (a["color_map"]) {
-            auto b = a["color_map"];
-            ChAssertAlways(b["type"]);
-            auto type = ReadParticleColoringType(b["type"]);
-            if (b["map"])
-                m_vis.colormap = ReadColorMapType(b["map"]);
-            switch (type) {
-                case ParticleColoringType::NONE:
-                    break;
-                case ParticleColoringType::HEIGHT: {
-                    ChAssertAlways(b["min"]);
-                    ChAssertAlways(b["max"]);
-                    double min = b["min"].as<double>();
-                    double max = b["max"].as<double>();
-                    ChVector3d up = VECT_Z;
-                    if (b["up"])
-                        up = ReadVector(b["up"]);
-                    m_vis.color_callback = chrono_types::make_shared<fsi::sph::ParticleHeightColorCallback>(min, max, up);
-                    break;
-                }
-                case ParticleColoringType::VELOCITY: {
-                    ChAssertAlways(b["min"]);
-                    ChAssertAlways(b["max"]);
-                    double min = b["min"].as<double>();
-                    double max = b["max"].as<double>();
-                    m_vis.color_callback = chrono_types::make_shared<fsi::sph::ParticleVelocityColorCallback>(min, max);
-                    break;
-                }
-                case ParticleColoringType::DENSITY: {
-                    ChAssertAlways(b["min"]);
-                    ChAssertAlways(b["max"]);
-                    double min = b["min"].as<double>();
-                    double max = b["max"].as<double>();
-                    m_vis.color_callback = chrono_types::make_shared<fsi::sph::ParticleDensityColorCallback>(min, max);
-                    break;
-                }
-                case ParticleColoringType::PRESSURE: {
-                    ChAssertAlways(b["min"]);
-                    ChAssertAlways(b["max"]);
-                    ChAssertAlways(b["bimodal"]);
-                    double min = b["min"].as<double>();
-                    double max = b["max"].as<double>();
-                    bool bimodal = b["bimodal"].as<bool>();
-                    m_vis.color_callback = chrono_types::make_shared<fsi::sph::ParticlePressureColorCallback>(min, max, bimodal);
-                    break;
-                }
-            }
-        }
-
-        if (a["visibility"]) {
-            auto b = a["visibility"];
-
-            ChAssertAlways(b["planes"]);
-            auto c = b["planes"];
-            ChAssertAlways(c.IsSequence());
-            std::vector<fsi::sph::MarkerPlanesVisibilityCallback::Plane> planes;
-            for (int i = 0; i < c.size(); i++) {
-                ChAssertAlways(c[i]["point"]);
-                ChAssertAlways(c[i]["normal"]);
-                auto point = ReadVector(c[i]["point"]);
-                auto normal = ReadVector(c[i]["normal"]);
-                planes.push_back({point, normal});
-            }
-
-            bool sph_visibility = true;
-            if (b["SPH"])
-                sph_visibility = b["SPH"].as<bool>();
-
-            bool bce_visibility = true;
-            if (b["BCE"])
-                bce_visibility = b["BCE"].as<bool>();
-
-            fsi::sph::MarkerPlanesVisibilityCallback::Mode mode;
-            if (b["mode"])
-                mode = ReadVisibilityMode(b["mode"]);
-            else
-                mode = fsi::sph::MarkerPlanesVisibilityCallback::Mode::ALL;
-
-            if (sph_visibility)
-                m_vis.visibility_callback_sph = chrono_types::make_shared<fsi::sph::MarkerPlanesVisibilityCallback>(planes, mode);
-            if (bce_visibility)
-                m_vis.visibility_callback_bce = chrono_types::make_shared<fsi::sph::MarkerPlanesVisibilityCallback>(planes, mode);
-        }
-
-        if (a["splashsurf"]) {
-            m_vis.use_splashsurf = true;
-            m_vis.splashsurf_params = chrono_types::make_unique<fsi::sph::ChFsiFluidSystemSPH::SplashsurfParameters>();
-            auto b = a["splashsurf"];
-            if (b["smoothing_length"])
-                m_vis.splashsurf_params->smoothing_length = b["smoothing_length"].as<double>();
-            if (b["cube_size"])
-                m_vis.splashsurf_params->cube_size = b["cube_size"].as<double>();
-            if (b["surface_threshold"])
-                m_vis.splashsurf_params->surface_threshold = b["surface_threshold"].as<double>();
-        }
-
-        if (a["output"]) {
-            auto b = a["output"];
-            if (b["save_images"])
-                m_vis.write_images = b["save_images"].as<bool>();
-            if (b["output_directory"])
-                m_vis.image_dir = b["output_directory"].as<std::string>();
-        }
+        m_visSPH_settings = fsi::sph::ChSphVisualizationVSG::Settings::Read(yaml["visualization"]);
+#else
+        m_vis_settings.render = false;
 #endif
     }
 }
 
+void ChParserSphYAML::ReadSoilProperties(const YAML::Node& a, fsi::sph::ChFsiFluidSystemSPH::SoilProperties& props) {
+    if (a["density"])
+        props.density = a["density"].as<double>();
+    if (a["Young_modulus"])
+        props.Young_modulus = a["Young_modulus"].as<double>();
+    if (a["Poisson_ratio"])
+        props.Poisson_ratio = a["Poisson_ratio"].as<double>();
+    if (a["mu_I0"])
+        props.mu_I0 = a["mu_I0"].as<double>();
+    if (a["mu_fric_s"])
+        props.mu_fric_s = a["mu_fric_s"].as<double>();
+    if (a["mu_fric_2"])
+        props.mu_fric_2 = a["mu_fric_2"].as<double>();
+    if (a["average_diam"])
+        props.average_diam = a["average_diam"].as<double>();
+    if (a["cohesion_coefficient"])
+        props.cohesion_coeff = a["cohesion_coefficient"].as<double>();
+    if (a["rheology_model"])
+        props.rheology_model = ReadRheologyModel(a["rheology_model"]);
+    if (a["mcc_M"])
+        props.mcc_M = a["mcc_M"].as<double>();
+    if (a["mcc_kappa"])
+        props.mcc_kappa = a["mcc_kappa"].as<double>();
+    if (a["mcc_lambda"])
+        props.mcc_lambda = a["mcc_lambda"].as<double>();
+    if (a["mcc_v_lambda"])
+        props.mcc_v_lambda = a["mcc_v_lambda"].as<double>();
+}
+
 void ChParserSphYAML::LoadSolverData(const YAML::Node& yaml) {
+    ReadSPHParameters(yaml, m_sim.sph, m_sim.time_step);
+    m_solver_loaded = true;
+}
+
+void ChParserSphYAML::ReadSPHParameters(const YAML::Node& yaml, fsi::sph::ChFsiFluidSystemSPH::SPHParameters& sph, double& time_step) {
     // Base SPH parameters
     if (yaml["sph"]) {
         auto a = yaml["sph"];
         if (a["eos_type"])
-            m_sim.sph.eos_type = ReadEosType(a["eos_type"]);
+            sph.eos_type = ReadEosType(a["eos_type"]);
         if (a["use_delta_sph"])
-            m_sim.sph.use_delta_sph = a["use_delta_sph"].as<bool>();
+            sph.use_delta_sph = a["use_delta_sph"].as<bool>();
         if (a["delta_sph_coefficient"])
-            m_sim.sph.delta_sph_coefficient = a["delta_sph_coefficient"].as<double>();
+            sph.delta_sph_coefficient = a["delta_sph_coefficient"].as<double>();
         if (a["max_velocity"])
-            m_sim.sph.max_velocity = a["max_velocity"].as<double>();
+            sph.max_velocity = a["max_velocity"].as<double>();
         if (a["min_distance_coefficient"])
-            m_sim.sph.min_distance_coefficient = a["min_distance_coefficient"].as<double>();
+            sph.min_distance_coefficient = a["min_distance_coefficient"].as<double>();
         if (a["density_reinit_steps"])
-            m_sim.sph.density_reinit_steps = a["density_reinit_steps"].as<int>();
+            sph.density_reinit_steps = a["density_reinit_steps"].as<int>();
         if (a["use_density_based_projection"])
-            m_sim.sph.use_density_based_projection = a["use_density_based_projection"].as<bool>();
+            sph.use_density_based_projection = a["use_density_based_projection"].as<bool>();
         if (a["free_surface_threshold"])
-            m_sim.sph.free_surface_threshold = a["free_surface_threshold"].as<double>();
+            sph.free_surface_threshold = a["free_surface_threshold"].as<double>();
     }
 
     // SPH kernel parameters
     if (yaml["kernel"]) {
         auto a = yaml["kernel"];
         if (a["kernel_type"])
-            m_sim.sph.kernel_type = ReadKernelType(a["kernel_type"]);
+            sph.kernel_type = ReadKernelType(a["kernel_type"]);
         if (a["initial_spacing"])
-            m_sim.sph.initial_spacing = a["initial_spacing"].as<double>();
+            sph.initial_spacing = a["initial_spacing"].as<double>();
         if (a["d0_multiplier"])
-            m_sim.sph.d0_multiplier = a["d0_multiplier"].as<double>();
+            sph.d0_multiplier = a["d0_multiplier"].as<double>();
     }
 
     // SPH discretization parameters
     if (yaml["discretization"]) {
         auto a = yaml["discretization"];
         if (a["use_consistent_gradient_discretization"])
-            m_sim.sph.use_consistent_gradient_discretization = a["use_consistent_gradient_discretization"].as<bool>();
+            sph.use_consistent_gradient_discretization = a["use_consistent_gradient_discretization"].as<bool>();
         if (a["use_consistent_laplacian_discretization"])
-            m_sim.sph.use_consistent_laplacian_discretization = a["use_consistent_laplacian_discretization"].as<bool>();
+            sph.use_consistent_laplacian_discretization = a["use_consistent_laplacian_discretization"].as<bool>();
     }
 
     // Boundary condition parameters
     if (yaml["boundary_conditions"]) {
         auto a = yaml["boundary_conditions"];
         if (a["boundary_method"])
-            m_sim.sph.boundary_method = ReadBoundaryMethod(a["boundary_method"]);
+            sph.boundary_method = ReadBoundaryMethod(a["boundary_method"]);
         if (a["num_bce_layers"])
-            m_sim.sph.num_bce_layers = a["num_bce_layers"].as<int>();
+            sph.num_bce_layers = a["num_bce_layers"].as<int>();
     }
 
     // Integration parameters
     if (yaml["integration"]) {
         auto a = yaml["integration"];
         ChAssertAlways(a["time_step"]);
-        m_sim.time_step = a["time_step"].as<double>();
+        time_step = a["time_step"].as<double>();
         if (a["integration_scheme"])
-            m_sim.sph.integration_scheme = ReadIntegrationScheme(a["integration_scheme"]);
+            sph.integration_scheme = ReadIntegrationScheme(a["integration_scheme"]);
         if (a["use_variable_time_step"])
-            m_sim.sph.use_variable_time_step = a["use_variable_time_step"].as<bool>();
+            sph.use_variable_time_step = a["use_variable_time_step"].as<bool>();
     }
 
     // Proximity search
     if (yaml["proximity_search"]) {
         auto a = yaml["proximity_search"];
         if (a["num_proximity_search_steps"])
-            m_sim.sph.num_proximity_search_steps = a["num_proximity_search_steps"].as<int>();
+            sph.num_proximity_search_steps = a["num_proximity_search_steps"].as<int>();
     }
 
     // Particle shifting
     if (yaml["particle_shifting"]) {
         auto a = yaml["particle_shifting"];
         if (a["shifting_method"])
-            m_sim.sph.shifting_method = ReadShiftingMethod(a["shifting_method"]);
+            sph.shifting_method = ReadShiftingMethod(a["shifting_method"]);
         if (a["shifting_xsph_eps"])
-            m_sim.sph.shifting_xsph_eps = a["shifting_xsph_eps"].as<double>();
+            sph.shifting_xsph_eps = a["shifting_xsph_eps"].as<double>();
         if (a["shifting_ppst_push"])
-            m_sim.sph.shifting_ppst_push = a["shifting_ppst_push"].as<double>();
+            sph.shifting_ppst_push = a["shifting_ppst_push"].as<double>();
         if (a["shifting_ppst_pull"])
-            m_sim.sph.shifting_ppst_pull = a["shifting_ppst_pull"].as<double>();
+            sph.shifting_ppst_pull = a["shifting_ppst_pull"].as<double>();
         if (a["shifting_beta_implicit"])
-            m_sim.sph.shifting_beta_implicit = a["shifting_beta_implicit"].as<double>();
+            sph.shifting_beta_implicit = a["shifting_beta_implicit"].as<double>();
         if (a["shifting_diffusion_A"])
-            m_sim.sph.shifting_diffusion_A = a["shifting_diffusion_A"].as<double>();
+            sph.shifting_diffusion_A = a["shifting_diffusion_A"].as<double>();
         if (a["shifting_diffusion_AFSM"])
-            m_sim.sph.shifting_diffusion_AFSM = a["shifting_diffusion_AFSM"].as<double>();
-        if (a["artificial_viscosity"])
-            m_sim.sph.shifting_diffusion_AFST = a["shifting_diffusion_AFST"].as<double>();
+            sph.shifting_diffusion_AFSM = a["shifting_diffusion_AFSM"].as<double>();
+        if (a["shifting_diffusion_AFST"])
+            sph.shifting_diffusion_AFST = a["shifting_diffusion_AFST"].as<double>();
     }
 
     // Viscosity parameters
     if (yaml["viscosity"]) {
         auto a = yaml["viscosity"];
         if (a["viscosity_method"])
-            m_sim.sph.viscosity_method = ReadViscosityMethod(a["viscosity_method"]);
+            sph.viscosity_method = ReadViscosityMethod(a["viscosity_method"]);
         if (a["artificial_viscosity"])
-            m_sim.sph.artificial_viscosity = a["artificial_viscosity"].as<double>();
+            sph.artificial_viscosity = a["artificial_viscosity"].as<double>();
     }
-
-    m_solver_loaded = true;
 }
 
 void ChParserSphYAML::LoadModelData(const YAML::Node& yaml) {
@@ -393,13 +317,13 @@ void ChParserSphYAML::LoadModelData(const YAML::Node& yaml) {
         if (m_verbose)
             cout << "read fluid properties" << endl;
 
-        auto a = model["fluid properties"];
+        auto a = model["fluid_properties"];
         if (a["density"])
             m_material.fluid_props.density = a["density"].as<double>();
         if (a["viscosity"])
             m_material.fluid_props.viscosity = a["viscosity"].as<double>();
-        if (a["char_length"])
-            m_material.fluid_props.char_length = a["char_length"].as<double>();
+        if (a["characteristic_length"])
+            m_material.fluid_props.char_length = a["characteristic_length"].as<double>();
     }
 
     // Read soil material properties
@@ -407,23 +331,7 @@ void ChParserSphYAML::LoadModelData(const YAML::Node& yaml) {
         if (m_verbose)
             cout << "read soil properties" << endl;
 
-        auto a = model["soil properties"];
-        if (a["density"])
-            m_material.soil_props.density = a["density"].as<double>();
-        if (a["Young_modulus"])
-            m_material.soil_props.Young_modulus = a["Young_modulus"].as<double>();
-        if (a["Poisson_ratio"])
-            m_material.soil_props.Poisson_ratio = a["Poisson_ratio"].as<double>();
-        if (a["mu_I0"])
-            m_material.soil_props.mu_I0 = a["mu_I0"].as<double>();
-        if (a["mu_fric_s"])
-            m_material.soil_props.mu_fric_s = a["mu_fric_s"].as<double>();
-        if (a["mu_fric_2"])
-            m_material.soil_props.mu_fric_2 = a["mu_fric_2"].as<double>();
-        if (a["average_diam"])
-            m_material.soil_props.average_diam = a["average_diam"].as<double>();
-        if (a["cohesion_coefficient"])
-            m_material.soil_props.cohesion_coeff = a["cohesion_coefficient"].as<double>();
+        ReadSoilProperties(model["soil_properties"], m_material.soil_props);
     }
 
     // Read SPH state initialization settings
@@ -432,11 +340,10 @@ void ChParserSphYAML::LoadModelData(const YAML::Node& yaml) {
             cout << "read initial state settings" << endl;
 
         auto a = model["initial_states"];
-        if (a["depth_based_pressure"]) {
-            m_depth_based_pressure = true;
-            ChAssertAlways(a["zero_height"]);
+        if (a["depth_based_pressure"])
+            m_depth_based_pressure = a["depth_based_pressure"].as<bool>();
+        if (a["zero_height"])
             m_zero_height = a["zero_height"].as<double>();
-        }
         if (a["initial_velocity"]) {
             m_initial_velocity = true;
             m_velocity = ReadVector(a["initial_velocity"]);
@@ -556,23 +463,23 @@ void ChParserSphYAML::LoadModelData(const YAML::Node& yaml) {
                     }
                     break;
                 case GeometryType::CYLINDRICAL:
-                    m_geometry.fluid_domain_cylindrical = chrono_types::make_unique<AnnulusDomain>();
+                    m_geometry.container_cylindrical = chrono_types::make_unique<AnnulusDomain>();
                     ChAssertAlways(a["inner_radius"]);
                     ChAssertAlways(a["outer_radius"]);
                     ChAssertAlways(a["height"]);
-                    m_geometry.fluid_domain_cylindrical->inner_radius = a["inner_radius"].as<double>();
-                    m_geometry.fluid_domain_cylindrical->outer_radius = a["outer_radius"].as<double>();
-                    m_geometry.fluid_domain_cylindrical->height = a["height"].as<double>();
+                    m_geometry.container_cylindrical->inner_radius = a["inner_radius"].as<double>();
+                    m_geometry.container_cylindrical->outer_radius = a["outer_radius"].as<double>();
+                    m_geometry.container_cylindrical->height = a["height"].as<double>();
                     if (a["cyl_origin"]) {
-                        m_geometry.fluid_domain_cylindrical->origin = ReadVector(a["cyl_origin"]);
+                        m_geometry.container_cylindrical->origin = ReadVector(a["cyl_origin"]);
                     } else {
-                        m_geometry.fluid_domain_cylindrical->origin = VNULL;
+                        m_geometry.container_cylindrical->origin = VNULL;
                     }
                     if (a["cyl_walls"]) {
-                        m_geometry.fluid_domain_cylindrical->wall_code = ReadWallFlagsCylindrical(a["cyl_walls"]);
-                        has_walls = (m_geometry.fluid_domain_cylindrical->wall_code != fsi::sph::CylSide::NONE);
+                        m_geometry.container_cylindrical->wall_code = ReadWallFlagsCylindrical(a["cyl_walls"]);
+                        has_walls = (m_geometry.container_cylindrical->wall_code != fsi::sph::CylSide::NONE);
                     } else {
-                        m_geometry.fluid_domain_cylindrical->wall_code = fsi::sph::CylSide::NONE;
+                        m_geometry.container_cylindrical->wall_code = fsi::sph::CylSide::NONE;
                     }
                     break;
             }
@@ -652,23 +559,36 @@ class WavemakerFunction : public ChFunction {
 };
 
 // Callback for setting initial SPH particle properties
-class SPHPropertiesCallback : public fsi::sph::ChFsiProblemSPH::ParticlePropertiesCallback {
+class SPHPropertiesCallback : public fsi::sph::ChFsiFluidSystemSPH::ParticlePropertiesCallback {
   public:
     SPHPropertiesCallback(bool set_pressure, double zero_height, bool set_velocity, const ChVector3d& init_velocity)
         : ParticlePropertiesCallback(), set_pressure(set_pressure), zero_height(zero_height), set_velocity(set_velocity), init_velocity(init_velocity) {}
 
     virtual void set(const fsi::sph::ChFsiFluidSystemSPH& sysSPH, const ChVector3d& pos) override {
+        // Start from the default properties, so that every property not overridden below is still set
+        ParticlePropertiesCallback::set(sysSPH, pos);
+
         if (set_pressure) {
             double gz = std::abs(sysSPH.GetGravitationalAcceleration().z());
             double c2 = sysSPH.GetSoundSpeed() * sysSPH.GetSoundSpeed();
             p0 = sysSPH.GetDensity() * gz * (zero_height - pos.z());
             rho0 = sysSPH.GetDensity() + p0 / c2;
             mu0 = sysSPH.GetViscosity();
+
+            // CRM
+            if (sysSPH.GetPhysicsProblem() == fsi::sph::PhysicsProblem::CRM && sysSPH.GetParams().rheology_model_crm == fsi::sph::RheologyCRM::MCC) {
+                ChAssertAlways(gz > 0);
+                double p0_min = sysSPH.GetDensity() * gz * sysSPH.GetInitialSpacing() / 4;
+                p0 = std::max(p0, p0_min);
+                consolidation_pressure = 1.01 * p0;
+            }
+
+            tau_diag = ChVector3(-p0);
+            tau_offdiag = VNULL;
         }
 
-        if (set_velocity) {
+        if (set_velocity)
             v0 = init_velocity;
-        }
     }
 
     bool set_pressure;
@@ -730,12 +650,16 @@ std::shared_ptr<fsi::sph::ChFsiProblemSPH> ChParserSphYAML::CreateFsiProblemSPH(
             m_fsi_problem->SetCfdSPH(m_material.fluid_props);
             break;
         case fsi::sph::PhysicsProblem::CRM:
-            m_fsi_problem->SetElasticSPH(m_material.soil_props);
+            m_fsi_problem->SetCrmSPH(m_material.soil_props);
             break;
     }
 
     // Set callback for initial states
     if (m_depth_based_pressure || m_initial_velocity) {
+        if (m_depth_based_pressure && std::isnan(m_zero_height)) {
+            cerr << "[ChParserSphYAML::CreateFsiProblemSPH] Error: depth-based pressure requires 'initial_states.zero_height'." << endl;
+            throw std::runtime_error("Missing zero_height");
+        }
         m_fsi_problem->RegisterParticlePropertiesCallback(chrono_types::make_shared<SPHPropertiesCallback>(m_depth_based_pressure, m_zero_height, m_initial_velocity, m_velocity));
     }
 
@@ -795,21 +719,31 @@ std::shared_ptr<fsi::sph::ChFsiProblemSPH> ChParserSphYAML::CreateFsiProblemSPH(
 // -----------------------------------------------------------------------------
 
 #ifdef CHRONO_VSG
+
+const fsi::sph::ChSphVisualizationVSG::Settings& ChParserSphYAML::GetSphVisualizationSettings() const {
+    return m_visSPH_settings;
+}
+
+const fsi::sph::ChFsiFluidSystemSPH::SplashsurfParameters& ChParserSphYAML::GetSplashsurfParameters() const {
+    return m_visSPH_settings.splashsurf_params;
+}
+
 std::shared_ptr<vsg3d::ChVisualSystemVSGPlugin> ChParserSphYAML::GetVisualizationPlugin() const {
     auto vis = chrono_types::make_shared<fsi::sph::ChSphVisualizationVSG>(m_fsi_problem->GetFsiSystemSPH().get());
 
-    vis->EnableFluidMarkers(m_vis.sph_markers);
-    vis->EnableBoundaryMarkers(m_vis.bndry_bce_markers);
-    vis->EnableRigidBodyMarkers(m_vis.rigid_bce_markers);
+    vis->EnableFluidMarkers(m_visSPH_settings.sph_markers);
+    vis->EnableBoundaryMarkers(m_visSPH_settings.bndry_bce_markers);
+    vis->EnableRigidBodyMarkers(m_visSPH_settings.rigid_bce_markers);
 
-    if (m_vis.color_callback)
-        vis->SetSPHColorCallback(m_vis.color_callback, m_vis.colormap);
-    if (m_vis.visibility_callback_sph)
-        vis->SetSPHVisibilityCallback(m_vis.visibility_callback_sph);
-    if (m_vis.visibility_callback_bce)
-        vis->SetBCEVisibilityCallback(m_vis.visibility_callback_bce);
+    if (m_visSPH_settings.color_callback)
+        vis->SetSPHColorCallback(m_visSPH_settings.color_callback, m_visSPH_settings.colormap);
+    if (m_visSPH_settings.visibility_callback_sph)
+        vis->SetSPHVisibilityCallback(m_visSPH_settings.visibility_callback_sph);
+    if (m_visSPH_settings.visibility_callback_bce)
+        vis->SetBCEVisibilityCallback(m_visSPH_settings.visibility_callback_bce);
     return vis;
 }
+
 #endif
 
 // -----------------------------------------------------------------------------
@@ -824,7 +758,7 @@ void ChParserSphYAML::WriteOutput(int frame, double time) {
 
 ChParserSphYAML::MaterialProperties::MaterialProperties() {}
 
-void ChParserSphYAML::MaterialProperties::PrintInfo() {
+void ChParserSphYAML::MaterialProperties::PrintInfo() const {
     switch (physics_problem) {
         case fsi::sph::PhysicsProblem::CFD:
             cout << "Fluid parameters" << endl;
@@ -844,13 +778,22 @@ void ChParserSphYAML::MaterialProperties::PrintInfo() {
             cout << "      mu fric_2 :            " << soil_props.mu_fric_2 << endl;
             cout << "      average diameter :     " << soil_props.average_diam << endl;
             cout << "      cohesion coefficient : " << soil_props.cohesion_coeff << endl;
+            if (soil_props.rheology_model == fsi::sph::RheologyCRM::MCC) {
+                cout << "      rheology model :       MCC" << endl;
+                cout << "      MCC M :                " << soil_props.mcc_M << endl;
+                cout << "      MCC kappa :            " << soil_props.mcc_kappa << endl;
+                cout << "      MCC lambda :           " << soil_props.mcc_lambda << endl;
+                cout << "      MCC v_lambda :         " << soil_props.mcc_v_lambda << endl;
+            } else {
+                cout << "      rheology model :       MU_OF_I" << endl;
+            }
             break;
     }
 }
 
 ChParserSphYAML::ProblemGeometry::ProblemGeometry() {}
 
-void ChParserSphYAML::ProblemGeometry::PrintInfo() {
+void ChParserSphYAML::ProblemGeometry::PrintInfo() const {
     cout << "Problem geometry" << endl;
     if (fluid_domain_cartesian) {
         cout << "  domain (CARTESIAN)" << endl;
@@ -883,7 +826,7 @@ void ChParserSphYAML::ProblemGeometry::PrintInfo() {
 
 ChParserSphYAML::Wavetank::Wavetank() : end_wall(true), actuation_delay(0) {}
 
-void ChParserSphYAML::Wavetank::PrintInfo() {
+void ChParserSphYAML::Wavetank::PrintInfo() const {
     cout << "Wavetank settings" << endl;
     if (type == fsi::sph::ChFsiProblemWavetank::WavemakerType::PISTON)
         cout << "  type:             PISTON " << endl;
@@ -896,21 +839,9 @@ void ChParserSphYAML::Wavetank::PrintInfo() {
     cout << "  actuation delay: " << actuation_delay << endl;
 }
 
-ChParserSphYAML::VisParams::VisParams()
-    : render(false),
-      use_splashsurf(false),
-      sph_markers(true),
-      rigid_bce_markers(true),
-      flex_bce_markers(true),
-      bndry_bce_markers(false),
-      active_boxes(false),
-      colormap(ChColormap::Type::FAST),
-      write_images(false),
-      image_dir(".") {}
-
 ChParserSphYAML::SimParams::SimParams() : gravity({0, 0, -9.8}), time_step(1e-4), end_time(-1) {}
 
-void ChParserSphYAML::SimParams::PrintInfo() {
+void ChParserSphYAML::SimParams::PrintInfo() const {
     cout << "simulation end time:        " << (end_time < 0 ? "infinite" : std::to_string(end_time)) << endl;
     cout << endl;
 
@@ -918,28 +849,6 @@ void ChParserSphYAML::SimParams::PrintInfo() {
     cout << "  integration time step:      " << time_step << endl;
 
     //// TODO
-}
-
-void ChParserSphYAML::VisParams::PrintInfo() {
-    if (!render) {
-        cout << "no run-time visualization" << endl;
-        return;
-    }
-
-    cout << "run-time visualization" << endl;
-    cout << "  render SPH particles:       " << sph_markers << endl;
-    cout << "  render BCE boundary:        " << bndry_bce_markers << endl;
-    cout << "  render BCE rigid solids:    " << rigid_bce_markers << endl;
-    cout << "  render BCE flexible solids: " << flex_bce_markers << endl;
-    cout << "  render active boxes:        " << active_boxes << endl;
-#ifdef CHRONO_VSG
-    if (use_splashsurf) {
-        cout << "  splashsurf parameters" << endl;
-        cout << "    smoothing length used for the SPH kernel: " << splashsurf_params->smoothing_length << endl;
-        cout << "    cube edge length used for marching cubes: " << splashsurf_params->cube_size << endl;
-        cout << "    isosurface threshold for the density:     " << splashsurf_params->surface_threshold << endl;
-    }
-#endif
 }
 
 // =============================================================================
@@ -960,6 +869,15 @@ fsi::sph::PhysicsProblem ChParserSphYAML::ReadPhysicsProblemType(const YAML::Nod
     if (val == "CRM")
         return fsi::sph::PhysicsProblem::CRM;
     return fsi::sph::PhysicsProblem::CFD;
+}
+
+fsi::sph::RheologyCRM ChParserSphYAML::ReadRheologyModel(const YAML::Node& a) {
+    auto val = ChToUpper(a.as<std::string>());
+    if (val == "MU_OF_I")
+        return fsi::sph::RheologyCRM::MU_OF_I;
+    if (val == "MCC")
+        return fsi::sph::RheologyCRM::MCC;
+    return fsi::sph::RheologyCRM::MU_OF_I;
 }
 
 fsi::sph::ChFsiProblemWavetank::WavemakerType ChParserSphYAML::ReadWavetankType(const YAML::Node& a) {
@@ -1029,7 +947,7 @@ fsi::sph::ShiftingMethod ChParserSphYAML::ReadShiftingMethod(const YAML::Node& a
         return fsi::sph::ShiftingMethod::PPST_XSPH;
     if (val == "DIFFUSION")
         return fsi::sph::ShiftingMethod::DIFFUSION;
-    if (val == "NONE")
+    if (val == "DIFFUSION_XSPH")
         return fsi::sph::ShiftingMethod::DIFFUSION_XSPH;
     return fsi::sph::ShiftingMethod::XSPH;
 }
@@ -1107,32 +1025,6 @@ fsi::sph::BCType ChParserSphYAML::ReadBoundaryConditionType(const YAML::Node& a)
         return fsi::sph::BCType::INLET_OUTLET;
     return fsi::sph::BCType::NONE;
 }
-
-ChParserSphYAML::ParticleColoringType ChParserSphYAML::ReadParticleColoringType(const YAML::Node& a) {
-    auto val = ChToUpper(a.as<std::string>());
-    if (val == "NONE")
-        return ParticleColoringType::NONE;
-    if (val == "HEIGHT")
-        return ParticleColoringType::HEIGHT;
-    if (val == "VELOCITY")
-        return ParticleColoringType::VELOCITY;
-    if (val == "DENSITY")
-        return ParticleColoringType::DENSITY;
-    if (val == "PRESSURE")
-        return ParticleColoringType::PRESSURE;
-    return ParticleColoringType::NONE;
-}
-
-#ifdef CHRONO_VSG
-fsi::sph::MarkerPlanesVisibilityCallback::Mode ChParserSphYAML::ReadVisibilityMode(const YAML::Node& a) {
-    auto val = ChToUpper(a.as<std::string>());
-    if (val == "ANY")
-        return fsi::sph::MarkerPlanesVisibilityCallback::Mode::ANY;
-    if (val == "ALL")
-        return fsi::sph::MarkerPlanesVisibilityCallback::Mode::ALL;
-    return fsi::sph::MarkerPlanesVisibilityCallback::Mode::ALL;
-}
-#endif
 
 }  // namespace parsers
 }  // namespace chrono
