@@ -972,6 +972,28 @@ TEST(ChModalAnalysisUndamped, free_beam_near_zero_throws_ChGeneralizedEigenSolve
     CheckFreeBeamNearZeroThrows<ChGeneralizedEigenSolverKrylovSchur>();
 }
 
+template <typename EigsolverType>
+void CheckFreeBeamLowBaseFrequencyThrows() {
+    // At a base frequency of 1e-4, about a millionth of the first elastic frequency of the free beam, the shifted
+    // stiffness matrix is factored, but it is nearly singular: the eigenvalue solver returns inaccurate or spurious modes,
+    // whose eigenvalues do not match the Rayleigh quotients of their eigenvectors, and the analysis must throw.
+    ChSystemNSC sys;
+    auto assembly = BuildFreeBeam(sys, 0.02, 0.02);
+    ChModalAnalysisUndamped<EigsolverType> modal_solver(10, 1e-4);
+    ChMatrixDynamic<typename EigsolverType::ScalarType> eigvects;
+    ChVectorDynamic<typename EigsolverType::ScalarType> eigvals;
+    ChVectorDynamic<double> freq;
+    EXPECT_THROW(modal_solver.Solve(*assembly, eigvects, eigvals, freq), std::runtime_error);
+}
+
+TEST(ChModalAnalysisUndamped, free_beam_low_base_frequency_throws_ChGeneralizedEigenSolverLanczos) {
+    CheckFreeBeamLowBaseFrequencyThrows<ChGeneralizedEigenSolverLanczos>();
+}
+
+TEST(ChModalAnalysisUndamped, free_beam_low_base_frequency_throws_ChGeneralizedEigenSolverKrylovSchur) {
+    CheckFreeBeamLowBaseFrequencyThrows<ChGeneralizedEigenSolverKrylovSchur>();
+}
+
 TEST(ChModalAnalysisUndamped, failed_solve_keeps_the_solver_settings) {
     // A solve that throws must leave the eigenvalue solver as it was, here sorting the modes by increasing frequency:
     // after it, two requests with the higher frequencies first must still return the ten modes of the free beam sorted.
