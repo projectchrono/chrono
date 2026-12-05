@@ -164,6 +164,7 @@ set(Chrono_physics_contact_SOURCES
     physics/ChContactNSCrolling.cpp
     physics/ChContactMaterial.cpp
     physics/ChContactMaterialSMC.cpp
+    physics/ChContactForcePhysicalSMC.cpp
     physics/ChContactMaterialNSC.cpp
     )
 set(Chrono_physics_contact_HEADERS
@@ -178,6 +179,7 @@ set(Chrono_physics_contact_HEADERS
     physics/ChContactMaterial.h
     physics/ChContactMaterialNSC.h
     physics/ChContactMaterialSMC.h
+    physics/ChContactForcePhysicalSMC.h
     )
 source_group(physics\\contact FILES ${Chrono_physics_contact_SOURCES} ${Chrono_physics_contact_HEADERS})
 
