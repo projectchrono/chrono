@@ -24,7 +24,10 @@
 // system: its items can be added, listed and removed, and the reduced model
 // gives the same results as one populated after the assembly was added.
 // Finally, check that a reduced modal assembly can be cleared and then
-// destroyed, and that a copy of a modal assembly can be destroyed.
+// destroyed, and that a copy of a modal assembly can be destroyed. Clearing
+// a reduced modal assembly also removes its modal coordinates and reduced
+// model, so the system can step without them, and the assembly can be
+// populated and reduced again as if it were new.
 //
 // =============================================================================
 
@@ -274,4 +277,93 @@ TEST(ChCmsAssembly, clear_and_copy) {
     auto assembly = chrono_types::make_shared<ChCmsAssembly>();
     std::unique_ptr<ChCmsAssembly> copy(assembly->Clone());
     copy.reset();
+}
+
+// Populate a modal assembly with a cantilever beam of length L, as in RunModel: two boundary nodes, an internal mesh of
+// beam elements between them, and a fixed base body to which the first node is attached. A force on the free end (the
+// second boundary node) bends the beam. Return the free end.
+std::shared_ptr<ChNodeFEAxyzrot> PopulateCantilever(ChCmsAssembly& assembly, double L) {
+    auto mesh_internal = chrono_types::make_shared<ChMesh>();
+    assembly.AddInternal(mesh_internal);
+    auto mesh_boundary = chrono_types::make_shared<ChMesh>();
+    assembly.Add(mesh_boundary);
+    mesh_internal->SetAutomaticGravity(false);
+    mesh_boundary->SetAutomaticGravity(false);
+
+    auto section = chrono_types::make_shared<ChBeamSectionEulerAdvanced>();
+    section->SetDensity(1000);
+    section->SetYoungModulus(100e6);
+    section->SetShearModulusFromPoisson(0.31);
+    section->SetAsRectangularSection(0.05, 0.3);
+
+    auto node_A = chrono_types::make_shared<ChNodeFEAxyzrot>();
+    mesh_boundary->AddNode(node_A);
+    auto node_B = chrono_types::make_shared<ChNodeFEAxyzrot>(ChFrame<>(ChVector3d(L, 0, 0)));
+    mesh_boundary->AddNode(node_B);
+    node_B->SetForce(ChVector3d(0, -1, 0.5));
+
+    ChBuilderBeamEuler builder;
+    builder.BuildBeam(mesh_internal, section, 8, node_A, node_B, ChVector3d(0, 1, 0));
+
+    auto base = chrono_types::make_shared<ChBodyEasyBox>(1, 2, 2, 200);
+    base->SetFixed(true);
+    base->SetPos(ChVector3d(-0.5, 0, 0));
+    assembly.Add(base);
+
+    auto root = chrono_types::make_shared<ChLinkMateGeneric>();
+    root->Initialize(node_A, base, ChFrame<>(ChVector3d(0, 0, 1), QUNIT));
+    assembly.Add(root);
+
+    return node_B;
+}
+
+TEST(ChCmsAssembly, clear_returns_to_unreduced_state) {
+    // A reduced modal assembly is cleared twice; the system then counts no coordinates for it and takes a step. The
+    // cleared assembly is populated with a shorter beam and reduced again: it must give the same motion as a new assembly
+    // with that beam, so nothing of the first reduction (initial state, floating frame, projections) may be reused.
+    const unsigned int num_modes = 6;
+    const double step_size = 0.005;
+    const int num_steps = 20;
+    auto eigen_solver = chrono_types::make_shared<ChGeneralizedEigenSolverKrylovSchur>();
+    ChModalAnalysisUndamped<ChGeneralizedEigenSolverKrylovSchur> modal_solver(num_modes, 1e-5, true, false, eigen_solver);
+
+    ChSystemNSC sys;
+    sys.SetGravitationalAcceleration(VNULL);
+    sys.SetSolver(chrono_types::make_shared<ChSolverSparseQR>());
+    auto assembly = chrono_types::make_shared<ChCmsAssembly>();
+    sys.Add(assembly);
+    PopulateCantilever(*assembly, 6);
+    assembly->DoModalReduction(modal_solver);
+    ASSERT_EQ(assembly->GetNumCoordinatesModal(), static_cast<int>(num_modes));
+    for (int i = 0; i < num_steps; i++)
+        sys.DoStepDynamics(step_size);
+
+    for (int k = 0; k < 2; k++) {
+        assembly->Clear();
+        EXPECT_EQ(assembly->GetNumCoordinatesModal(), 0) << "Clear() number " << k + 1;
+        EXPECT_EQ(assembly->GetModalMassMatrix().size(), 0) << "Clear() number " << k + 1;
+    }
+    sys.Setup();
+    EXPECT_EQ(sys.GetNumCoordsVelLevel(), 0u);
+    sys.DoStepDynamics(step_size);
+
+    auto tip = PopulateCantilever(*assembly, 4);
+    assembly->DoModalReduction(modal_solver);
+    EXPECT_EQ(assembly->GetNumCoordinatesModal(), static_cast<int>(num_modes));
+    for (int i = 0; i < num_steps; i++)
+        sys.DoStepDynamics(step_size);
+
+    ChSystemNSC sys_new;
+    sys_new.SetGravitationalAcceleration(VNULL);
+    sys_new.SetSolver(chrono_types::make_shared<ChSolverSparseQR>());
+    auto assembly_new = chrono_types::make_shared<ChCmsAssembly>();
+    sys_new.Add(assembly_new);
+    auto tip_new = PopulateCantilever(*assembly_new, 4);
+    assembly_new->DoModalReduction(modal_solver);
+    for (int i = 0; i < num_steps; i++)
+        sys_new.DoStepDynamics(step_size);
+
+    std::cout << "Free end after clearing and reducing again: " << tip->GetPos() << "  new assembly: " << tip_new->GetPos() << std::endl;
+    ASSERT_GT((tip_new->GetPos() - ChVector3d(4, 0, 0)).Length(), 1e-6);
+    EXPECT_NEAR((tip->GetPos() - tip_new->GetPos()).Length(), 0.0, 1e-10);
 }

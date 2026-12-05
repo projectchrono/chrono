@@ -253,6 +253,8 @@ class ChApiModal ChCmsAssembly : public ChAssembly {
     // CONTAINER FUNCTIONS
 
     /// Remove all inserted items: bodies, links, etc., both boundary and internal.
+    /// A reduced assembly also drops its modal coordinates and reduced model, so it can be populated and reduced again;
+    /// its settings (reduction type, static correction, modal solver, etc.) are kept.
     void Clear();
 
     /// Attach an internal body to this modal assembly.

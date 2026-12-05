@@ -111,7 +111,75 @@ void ChCmsAssembly::Clear() {
     RemoveAllInternalMeshes();
     RemoveAllInternalOtherPhysicsItems();
 
+    // Return to the unreduced state of a new assembly, with no modal coordinates and no data from the removed items;
+    // the settings (reduction type, static correction, modal solver, etc.) are kept.
+    m_is_model_reduced = false;
+    m_is_initialized = false;
+    m_is_projection_initialized = false;
+
+    m_num_coords_modal = 0;
     m_modal_variables.reset();
+    m_modal_H_block.SetVariables(std::vector<ChVariables*>());
+    m_modal_q.resize(0);
+    m_modal_q_dt.resize(0);
+    m_modal_q_dtdt.resize(0);
+    m_full_forces_internal.resize(0);
+
+    m_modal_M.resize(0, 0);
+    m_modal_K.resize(0, 0);
+    m_modal_R.resize(0, 0);
+    m_Psi.resize(0, 0);
+    m_Psi_S.resize(0, 0);
+    m_Psi_D.resize(0, 0);
+    m_Psi_Cor.resize(0, 0);
+    m_Psi_S_LambdaI.resize(0, 0);
+    m_Psi_D_LambdaI.resize(0, 0);
+    m_Psi_Cor_LambdaI.resize(0, 0);
+
+    m_modal_eigvect.resize(0, 0);
+    m_modal_eigvals.resize(0);
+    m_modal_freq.resize(0);
+    m_modal_damping_ratios.resize(0);
+
+    m_cog_frame = ChFrameMoving<>();
+    m_floating_frame_F0 = ChFrameMoving<>();
+    m_floating_frame_F = ChFrameMoving<>();
+    m_res_CF.resize(0);
+    m_full_state_x0.setZero(0, nullptr);
+    m_full_state_x.setZero(0, nullptr);
+
+    m_U_locred.resize(0, 0);
+    m_U_locred_0.resize(0, 0);
+    m_Q_0.resize(0, 0);
+    m_P_parallel_0.resize(0, 0);
+    m_P_perp_0.resize(0, 0);
+    m_Uloc_B.resize(0, 0);
+    m_Uloc_I.resize(0, 0);
+    m_P_F.resize(0, 0);
+
+    m_full_M_loc.resize(0, 0);
+    m_full_K_loc.resize(0, 0);
+    m_full_R_loc.resize(0, 0);
+    m_full_Cq_loc.resize(0, 0);
+    m_full_K_loc_ext.resize(0, 0);
+    m_full_M_loc_ext.resize(0, 0);
+    m_M_red.resize(0, 0);
+    m_K_red.resize(0, 0);
+    m_R_red.resize(0, 0);
+    m_M_BB_loc.resize(0, 0);
+    m_M_BI_loc.resize(0, 0);
+    m_M_IB_loc.resize(0, 0);
+    m_M_II_loc.resize(0, 0);
+    m_K_BB_loc.resize(0, 0);
+    m_K_BI_loc.resize(0, 0);
+    m_K_IB_loc.resize(0, 0);
+    m_K_II_loc.resize(0, 0);
+    m_Cq_IB_loc.resize(0, 0);
+    m_Cq_II_loc.resize(0, 0);
+    m_Cq_I_loc.resize(0, 0);
+    m_MBI_PsiST_MII.resize(0, 0);
+    m_PTKredP.resize(0, 0);
+    m_PTRredP.resize(0, 0);
 }
 
 // Assembly a sparse matrix by bordering square H with rectangular Cq.
