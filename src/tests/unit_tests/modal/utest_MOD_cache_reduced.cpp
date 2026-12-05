@@ -64,7 +64,6 @@ double step_size = 0.005;
 unsigned int num_modes = 12;
 bool USE_STATIC_CORRECTION = true;
 bool UPDATE_INTERNAL_NODES = true;
-bool USE_LINEAR_INERTIAL_TERM = true;
 bool USE_GRAVITY = true;
 
 // static stuff for GUI:
@@ -125,7 +124,6 @@ ChVector3d RunModel(bool load_from_file) {
     sys.Add(modal_assembly);
 
     modal_assembly->SetInternalNodesUpdate(UPDATE_INTERNAL_NODES);
-    modal_assembly->SetUseLinearInertialTerm(USE_LINEAR_INERTIAL_TERM);
     modal_assembly->SetUseStaticCorrection(USE_STATIC_CORRECTION);
     modal_assembly->SetModalAutomaticGravity(USE_GRAVITY);
 

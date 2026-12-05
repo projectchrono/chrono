@@ -15,6 +15,7 @@
 #ifndef CHCMSASSEMBLY_H
 #define CHCMSASSEMBLY_H
 
+#include <array>
 #include <complex>
 #include <iomanip>
 
@@ -141,13 +142,6 @@ class ChApiModal ChCmsAssembly : public ChAssembly {
 
     /// Return true if the static correction is used.
     bool IsUsingStaticCorrection() const { return m_num_coords_static_correction > 0; }
-
-    /// Set whether a linear assumption is used for the inertial forces and the resulting inertial damping matrix.
-    /// A rigorous mathematical manipulation can be employed to derive the inertial forces and the resulting inertial
-    /// damping matrix, or a linear assumption can be applied to obtain quite concise expressions.
-    ///  - true: default option, the linear assumption is used.
-    ///  - false: the rigorous derivation is used (for internal testing only).
-    void SetUseLinearInertialTerm(bool flag) { m_use_linear_inertial_term = flag; }
 
     /// Update the state of the internal nodes.
     /// Works only in the modal reduced state. It sets the state of the internal nodes of this modal assembly using the
@@ -577,6 +571,24 @@ class ChApiModal ChCmsAssembly : public ChAssembly {
     /// Internal use only. Compute v_F = P_W^T * v_W.
     ChVectorDynamic<> TransformAbsToCorotational(const ChVectorDynamic<>& v_W);
 
+    /// Get the initial position of an item in F0 and the rotation matrix from F0 to the initial frame of the item.
+    /// Items are numbered as their groups of 6 velocity-level coordinates, boundary items first.
+    void GetInitialItemFrame(unsigned int item, ChVector3d& pos_F0, ChMatrix33<>& rot_F0) const;
+
+    /// Compute the inertia invariants of the quadratic velocity terms of the inertial forces.
+    /// Only their rows and columns from the given reduced coordinate on are computed (to update them for the static
+    /// correction mode). See the definition for the formulation.
+    void ComputeInertiaInvariants(unsigned int first_coord = 0);
+
+    /// Compute the quadratic velocity terms of the inertial forces, in the floating frame F.
+    /// The argument holds the velocities of the reduced coordinates, with the translational velocities of the boundary
+    /// items rotated to F (as TransformAbsToCorotational returns them).
+    ChVectorDynamic<> ComputeQuadraticVelocityTerms(const ChVectorDynamic<>& v_loc) const;
+
+    /// Compute the Jacobian of the quadratic velocity terms of the inertial forces with respect to the velocities.
+    /// Both are expressed in the floating frame F, as in ComputeQuadraticVelocityTerms.
+    ChMatrixDynamic<> ComputeQuadraticVelocityJacobian(const ChVectorDynamic<>& v_loc) const;
+
     /// Run the specified initialization phase on all items, including the internal ones.
     virtual void InitializeChildren(InitPhase phase) override;
 
@@ -697,6 +709,10 @@ class ChApiModal ChCmsAssembly : public ChAssembly {
     ChMatrixDynamic<> m_PTRredP;     ///< intermediate matrix, = P_perp_0^T * R_red * P_perp_0, which might need to be
                                      ///< recomputed if the static correction is used
 
+    // inertia invariants of the quadratic velocity terms of the inertial forces (see ComputeInertiaInvariants)
+    std::array<ChMatrixDynamic<>, 3> m_N_red;  ///< skew-symmetric invariants, linear in the angular velocity of F
+    ChMatrixDynamic<> m_C_red;                 ///< invariants quadratic in the angular velocity of F
+
     ReductionType m_modal_reduction_type = ReductionType::CRAIG_BAMPTON;  ///< modal reduction method (default: Craig-Bampton)
 
     bool m_is_model_reduced = false;  ///< flag to indicate whether in the modal "reduced" state
@@ -707,8 +723,6 @@ class ChApiModal ChCmsAssembly : public ChAssembly {
                                            ///< visualization/post-processing
 
     bool m_modal_automatic_gravity = true;  ///< enable the automatic gravity load in the modal reduced state
-
-    bool m_use_linear_inertial_term = true;  ///< use the linear assumption for the inertial terms (see SetUseLinearInertialTerm)
 
     double m_scaling_factor_CqI = 1.0;  ///< scaling factor on the internal part of Cq, to improve the numerical stability
 
@@ -858,6 +872,9 @@ void ChCmsAssembly::DoModalReduction(ChSparseMatrix& full_M,
 
     // initialize the projection matrices
     ComputeProjectionMatrix();
+
+    // compute the inertia invariants of the quadratic velocity terms
+    ComputeInertiaInvariants();
 
     // initialize the modal K R M matrices
     ComputeModalKRMmatricesGlobal();
