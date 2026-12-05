@@ -86,6 +86,7 @@ Summary of time-steppers:
 	- Typically slower than the INT_EULER_IMPLICIT_LINEARIZED choice
 	- Sub-iterations required
 	- Second order accuracy, with adjustable numerical damping
+	- With alpha = 0 (`SetAlpha(0)`, the trapezoidal method) there is no numerical damping: the reactions of constraints are not damped and can drift over a long simulation, so keep alpha negative for multibody systems (default -0.2)
 	- Currently can't be used for systems that handle contacts in a DVI approach; i.e., for hard contacts
 	- Delivers second order accuracy for FEA
 	- Constraints kept closed _exactly_ because of inner iterations.
