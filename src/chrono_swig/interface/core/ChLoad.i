@@ -56,6 +56,11 @@
 
 %ignore chrono::ChLoadBase::ComputeJacobian;
 %ignore chrono::ChLoadCustom::ComputeJacobian;
+#ifdef SWIGPYTHON
+// Allow a Python custom load to supply its analytical tangent. The default
+// implementation in ChLoadCustom still serves loads using finite differences.
+%rename(ComputeJacobian) chrono::ChLoadCustom::ComputeJacobian;
+#endif
 %ignore chrono::ChLoadCustom::Clone;
 %ignore chrono::ChLoadCustomMultiple::ComputeJacobian;
 

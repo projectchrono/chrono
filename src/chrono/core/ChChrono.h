@@ -34,6 +34,7 @@
            @defgroup fea_contact Contact
            @defgroup fea_math Mathematical support
            @defgroup fea_utils Utility classes
+           @defgroup fea_ffrf Floating frame of reference
         @}
         @defgroup chrono_assets Visual asset objects
         @defgroup chrono_linalg Linear algebra
