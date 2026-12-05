@@ -110,6 +110,9 @@
 #include "chrono/fea/ChMeshFileLoader.h"
 #include "chrono/fea/ChLoadsNodeXYZRot.h"
 #include "chrono/fea/ChLoadsBeam.h"
+#include "chrono/fea/ChFfrfReduction.h"
+#include "chrono/fea/ChFfrfBody.h"
+#include "chrono/fea/ChFfrfHistoryWriter.h"
 #include "Eigen/src/Core/util/Memory.h"
 
 using namespace chrono;
@@ -280,6 +283,7 @@ using namespace chrono::fea;
 %shared_ptr(chrono::fea::ChNodeFEAxyzDDD)
 %shared_ptr(chrono::fea::ChNodeFEAxyzrot)
 %shared_ptr(chrono::fea::ChMesh)
+%shared_ptr(chrono::fea::ChFfrfBody)
 %shared_ptr(chrono::ChContactable_1vars)
 %shared_ptr(chrono::ChContactable_2vars)
 %shared_ptr(chrono::ChContactable_3vars)
@@ -487,6 +491,7 @@ using namespace chrono::fea;
 %include "../../../chrono/fea/ChBuilderBeam.h"
 %include "../../../chrono/fea/ChMeshFileLoader.h"
 %include "../../../chrono/fea/ChLoadsNodeXYZRot.h"
+%include "chrono_swig/interface/fea/ChFfrf.i"
 %include "../../../chrono/fea/ChLoadsBeam.h"
 
 //
@@ -547,6 +552,7 @@ using namespace chrono::fea;
 %DefSharedPtrDynamicCast(chrono::fea,ChNodeFEAbase,ChNodeFEAxyzDD)
 %DefSharedPtrDynamicCast(chrono::fea,ChNodeFEAbase,ChNodeFEAxyzDDD)
 %DefSharedPtrDynamicCast(chrono::fea,ChNodeFEAbase,ChNodeFEAxyzrot)
+%DefSharedPtrDynamicCast2NS(chrono,chrono::fea,ChPhysicsItem,ChFfrfBody)
 %DefSharedPtrDynamicCast2NS(chrono,chrono::fea,ChContactable,ChContactTriangleXYZ)
 %DefSharedPtrDynamicCast2NS(chrono,chrono::fea,ChContactable,ChContactTriangleXYZRot)
 %DefSharedPtrDynamicCast2NS(chrono,chrono::fea,ChContactable,ChContactNodeXYZ)
