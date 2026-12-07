@@ -62,6 +62,9 @@ class ChApi ChTimestepperHHT : public ChTimestepperIIorder, public ChTimestepper
     /// Set the numerical damping parameter (in the [-1/3, 0] range).
     /// The closer to -1/3, the more damping.
     /// The closer to 0, the less damping (for 0, it is the trapezoidal method).
+    /// With alpha = 0, the method has no numerical damping: in a system with constraints, errors in the reactions (the
+    /// Lagrange multipliers) are not damped and can drift over a long simulation, while the motion stays on the
+    /// constraints. Use alpha < 0 for multibody systems.
     /// The method coefficients gamma and beta are set automatically, based on alpha.
     /// Default: -0.2.
     void SetAlpha(double val);

@@ -447,7 +447,7 @@ class ChApi ChTimestepperNewmark : public ChTimestepperIIorder, public ChTimeste
 
     /// Set the numerical damping parameter gamma and the beta parameter.
     /// - gamma: in the [1/2, 1] interval.
-    ///     gamma = 1/2, no numerical damping
+    ///     gamma = 1/2, no numerical damping (with constraints, errors in the reactions are not damped and can drift)
     ///     gamma > 1/2, more damping
     /// - beta: in the [0, 1] interval.
     ///     beta = 1/4, gamma = 1/2 -> constant acceleration method

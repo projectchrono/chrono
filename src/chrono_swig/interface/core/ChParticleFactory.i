@@ -50,6 +50,10 @@
 /* Parse the header file to generate wrappers */
 %feature("director") chrono::particlefactory::ChRandomShapeCreator::AddBodyCallback;
 %rename("ChRandomShapeCreator_AddBodyCallback") chrono::particlefactory::ChRandomShapeCreator::AddBodyCallback;
+
+// Keep Python subclasses alive while C++ holds them (Python only).
+%include "chrono_swig/interface/core/ChPythonDirector.i"
+%ChKeepPythonDirector(chrono::particlefactory::ChRandomShapeCreator::AddBodyCallback)
 %include "../../../chrono/particlefactory/ChRandomShapeCreator.h"
 %include "../../../chrono/particlefactory/ChRandomParticlePosition.h"
 %include "../../../chrono/particlefactory/ChRandomParticleAlignment.h"

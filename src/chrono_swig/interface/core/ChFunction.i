@@ -140,6 +140,13 @@ SWIGRUNTIME PyObject* DowncastChFunction(chrono::ChFunction* out)
 %feature("director") chrono::ChFunctionPositionSetpoint;
 %feature("director") chrono::ChFunctionRotation;
 %feature("director") chrono::ChFunctionRotationSetpoint;
+
+// Keep Python subclasses alive while C++ holds them (Python only).
+%include "chrono_swig/interface/core/ChPythonDirector.i"
+%ChKeepPythonDirector(chrono::ChFunction)
+%ChKeepPythonDirector(chrono::ChFunctionPosition)
+%ChKeepPythonDirector(chrono::ChFunctionRotation)
+
 %ignore chrono::ChFunction::Clone;
 %ignore chrono::ChFunctionPosition::Clone;
 %ignore chrono::ChFunctionRotation::Clone;

@@ -14,7 +14,7 @@ Modal reduction methods allow to reduce the computational effort of a given Chro
 
 By calling @ref chrono::modal::ChCmsAssembly::DoModalReduction() "ChCmsAssembly::DoModalReduction()" Chrono will apply the conversion. After the call, it can be seen that the ChCmsAssembly has a lower number of states thus allowing for a significant performance improvement during the simulation. With @ref chrono::modal::ChCmsAssembly::SetInternalNodesUpdate() "SetInternalNodesUpdate(true)", the internal items are recovered from the reduced state during the simulation, so the ChCmsAssembly still looks like the full model in the visualization and can be post-processed.
 
-The reduced subassembly moves with a floating frame of reference, which carries its large rigid-body motion; its deformation relative to that frame is described by the retained modes and must remain small.
+The reduced subassembly moves with a floating frame of reference, which carries its large rigid-body motion; its deformation relative to that frame is described by the retained modes and must remain small. Its inertial forces are the projection of those of the full model, including the Coriolis and centripetal accelerations of all items due to the rotation of the floating frame and the gyroscopic torques of their rotational inertia, so that a free reduced subassembly in rigid motion moves as the full model does.
 
 ### Supported items
 

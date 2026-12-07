@@ -75,6 +75,10 @@ class ChVisualSystem;
 // Put this 'director' feature _before_ class wrapping declaration.
 %feature("director") CustomCollisionCallback;
 
+// Keep Python subclasses alive while C++ holds them (Python only).
+%include "chrono_swig/interface/core/ChPythonDirector.i"
+%ChKeepPythonDirector(chrono::ChSystem::CustomCollisionCallback)
+
 // Parse the header file to generate wrappers
 %include "../../../chrono/physics/ChSystem.h" 
 

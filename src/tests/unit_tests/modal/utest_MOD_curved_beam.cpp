@@ -148,7 +148,6 @@ ChVector3d RunCurvedBeam(bool do_modal_reduction, bool use_herting, bool use_gra
     auto MakeSingleModalAssembly = [&](std::shared_ptr<ChCmsAssembly> mod_assem, int mn_ele, double mstart_angle, double mend_angle) {
         // Settings
         mod_assem->SetInternalNodesUpdate(true);
-        mod_assem->SetUseLinearInertialTerm(true);
         mod_assem->SetUseStaticCorrection(false);
         mod_assem->SetModalAutomaticGravity(use_gravity);
         if (use_herting)

@@ -22,6 +22,10 @@
 #endif
 #include "chrono/assets/ChVisualSystem.h"
 #include "chrono/core/ChMatrix.h"
+#include "chrono/fea/ChMesh.h"
+#include "chrono/geometry/ChAABB.h"
+#include "chrono/physics/ChBodyFrame.h"
+#include "chrono/physics/ChNodeXYZ.h"
 #include "chrono/physics/ChProximityContainer.h"
 #include "chrono/physics/ChSystem.h"
 #include "chrono/physics/ChSystemNSC.h"
@@ -35,6 +39,8 @@
 #include "chrono/solver/ChSolverLumped.h"
 #include "chrono/solver/ChIterativeSolverLS.h"
 #include "chrono/solver/ChDirectSolverLS.h"
+#include "chrono/solver/ChVariablesBody.h"
+#include "chrono/solver/ChVariablesNode.h"
 #include "chrono/utils/ChProfiler.h"
 
 namespace chrono {
@@ -59,6 +65,8 @@ ChSystem::ChSystem(const std::string& name)
       step(0.04),
       assembly_acc_tol(1e-4),
       assembly_acc_error(0),
+      m_assembly_pos_residual(0),
+      m_assembly_vel_residual(0),
       use_sleeping(false),
       max_penetration_recovery_speed(0.6),
       stepcount(0),
@@ -104,6 +112,8 @@ ChSystem::ChSystem(const ChSystem& other) : m_RTF(0), collision_system(nullptr),
     step = other.step;
     assembly_acc_tol = other.assembly_acc_tol;
     assembly_acc_error = other.assembly_acc_error;
+    m_assembly_pos_residual = other.m_assembly_pos_residual;
+    m_assembly_vel_residual = other.m_assembly_vel_residual;
     stepcount = other.stepcount;
     solvecount = other.solvecount;
     setupcount = other.setupcount;
@@ -1914,10 +1924,118 @@ double ChSystem::ComputeAssemblyAccelerationError(bool direct, double dt) {
     return error;
 }
 
+// Include in the box the positions of the bodies that are not fixed, of the mesh nodes and of the link frames of an
+// assembly and of the assemblies it contains.
+static void AddPositionsToBox(const ChAssembly& assembly, ChAABB& box) {
+    for (const auto& body : assembly.GetBodies()) {
+        if (!body->IsFixed())
+            box += body->GetPos();
+    }
+    for (const auto& link : assembly.GetLinks()) {
+        box += link->GetFrame1Abs().GetPos();
+        box += link->GetFrame2Abs().GetPos();
+    }
+    for (const auto& mesh : assembly.GetMeshes()) {
+        for (const auto& node : mesh->GetNodes()) {
+            if (auto point = std::dynamic_pointer_cast<ChNodeXYZ>(node))
+                box += point->GetPos();
+            else if (auto frame = std::dynamic_pointer_cast<ChBodyFrame>(node))
+                box += frame->GetPos();
+        }
+    }
+    for (const auto& item : assembly.GetOtherPhysicsItems()) {
+        if (auto sub = std::dynamic_pointer_cast<ChAssembly>(item))
+            AddPositionsToBox(*sub, box);
+    }
+}
+
+void ChSystem::ComputeAssemblyResiduals() {
+    m_assembly_pos_residual = 0;
+    m_assembly_vel_residual = 0;
+    const auto& constraints = descriptor->GetConstraints();
+    const auto& variables = descriptor->GetVariables();
+    unsigned int n_q = descriptor->CountActiveVariables();
+    unsigned int n_c = descriptor->CountActiveConstraints();
+    if (n_c == 0)
+        return;
+
+    // Displacement of each coordinate by the size of the model: the size of the model for the translations of bodies and
+    // nodes, 1 for rotations and other coordinates.
+    ChAABB box;
+    AddPositionsToBox(assembly, box);
+    double size = box.IsInverted() ? 0 : box.Size().Length();
+    ChVectorDynamic<> displacement = ChVectorDynamic<>::Ones(n_q);
+    for (const auto& var : variables) {
+        if (var->IsActive() && (dynamic_cast<ChVariablesBody*>(var) || dynamic_cast<ChVariablesNode*>(var)))
+            displacement.segment(var->GetOffset(), 3).setConstant(size);
+    }
+
+    // Constraint Jacobian at the current state, and the velocities in the order of the descriptor
+    ChSparseMatrix Cq;
+    GetConstraintJacobianMatrix(Cq);
+    Cq.makeCompressed();
+    ChState X;
+    ChStateDelta V;
+    double T;
+    X.setZero(GetNumCoordsPosLevel(), this);
+    V.setZero(GetNumCoordsVelLevel(), this);
+    StateGather(X, V, T);
+    ChVectorDynamic<> F;
+    ChVectorDynamic<> L;
+    ChVectorDynamic<> Qc;
+    F.setZero(GetNumCoordsVelLevel());
+    L.setZero(GetNumConstraints());
+    Qc.setZero(GetNumConstraints());
+
+    // Residuals C of the constraints imposed at position level (the others contribute 0), passed through the descriptor
+    // to get them in its order
+    LoadConstraint_C(Qc, 1.0, 0.0);
+    IntToDescriptor(0, V, F, 0, L, Qc);
+    ChVectorDynamic<> v(n_q);
+    for (const auto& var : variables) {
+        if (var->IsActive())
+            v.segment(var->GetOffset(), var->GetDOF()) = var->State();
+    }
+    ChVectorDynamic<> C(n_c);
+    for (const auto& constr : constraints) {
+        if (constr->IsActive())
+            C(constr->GetOffset()) = constr->GetRightHandSide();
+    }
+
+    // Terms b of the velocity-level equations Cq v + b = 0: Ct, and the residuals of the constraints imposed at velocity
+    // level, as in the velocity level of the assembly analysis
+    Qc.setZero();
+    LoadConstraint_Ct(Qc, 1.0, 0.0);
+    LoadConstraint_C(Qc, 0.0, 1.0);
+    IntToDescriptor(0, V, F, 0, L, Qc);
+
+    for (const auto& constr : constraints) {
+        if (!constr->IsActive())
+            continue;
+        unsigned int i = constr->GetOffset();
+        double pos_scale = 0;
+        double vel_terms = std::abs(constr->GetRightHandSide());
+        for (ChSparseMatrix::InnerIterator it(Cq, i); it; ++it) {
+            pos_scale += std::abs(it.value()) * displacement(it.col());
+            vel_terms += std::abs(it.value() * v(it.col()));
+        }
+        // A unilateral constraint is violated at velocity level only if it is closed (or violated) and approaching
+        double pos_violation = std::abs(constr->Violation(C(i)));
+        bool open = constr->GetMode() == ChConstraint::Mode::UNILATERAL && C(i) > 0;
+        double vel_violation = open ? 0 : std::abs(constr->Violation(constr->ComputeResidual()));
+        if (pos_scale > 0)
+            m_assembly_pos_residual = std::max(m_assembly_pos_residual, pos_violation / pos_scale);
+        if (vel_terms > 0)
+            m_assembly_vel_residual = std::max(m_assembly_vel_residual, vel_violation / vel_terms);
+    }
+}
+
 AssemblyAnalysis::ExitFlag ChSystem::DoAssembly(int action, int max_num_iterationsNR, double abstol_residualNR, double reltol_updateNR, double abstol_updateNR) {
     Initialize();
 
     assembly_acc_error = 0;
+    m_assembly_pos_residual = 0;
+    m_assembly_vel_residual = 0;
 
     // NSC contacts (present only after a dynamics step or an explicit call to ComputeCollisions) are not supported:
     // the contact rows corrupt the position, velocity, and acceleration levels alike (see issue #850). Leave the
@@ -1985,6 +2103,10 @@ AssemblyAnalysis::ExitFlag ChSystem::DoAssembly(int action, int max_num_iteratio
         if (assembly_acc_error > assembly_acc_tol)
             exit_flag = AssemblyAnalysis::ExitFlag::ACCELERATION_INACCURATE;
     }
+
+    // Residuals of the position- and velocity-level constraints at the state left by the assembly (after the accuracy
+    // check, which reads the solution of the acceleration level from the descriptor).
+    ComputeAssemblyResiduals();
 
     step = step_saved;
 

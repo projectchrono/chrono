@@ -47,7 +47,7 @@ class ChModalAnalysisUndamped : public ChModalAnalysis {
     /// Creates a modal analysis for the undamped case.
     /// \a n_lower_modes number of lowest modes to be found.
     /// \a base_freq frequency around which the modes will be found; for a free structure, use a value below the first
-    /// elastic frequency and not lower than about a thousandth of it (the default suits constrained structures).
+    /// elastic frequency and not lower than about a hundredth of it (the default suits constrained structures).
     /// \a scaleCq if true, the Cq matrix is scaled to improve conditioning.
     /// \a verbose if true, additional information is printed during the solution process.
     /// \a solver the inner eigensolver to be used.
