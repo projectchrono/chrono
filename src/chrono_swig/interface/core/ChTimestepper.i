@@ -63,6 +63,11 @@ using namespace chrono;
 %feature("director") chrono::ChStaticNonLinearAnalysisIncremental::LoadIncrementCallback;
 %rename("ChStaticNonLinearAnalysisIncremental_LoadIncrementCallback") chrono::ChStaticNonLinearAnalysisIncremental::LoadIncrementCallback;
 
+// Keep Python subclasses alive while C++ holds them (Python only).
+%include "chrono_swig/interface/core/ChPythonDirector.i"
+%ChKeepPythonDirector(chrono::ChStaticNonLinearRheonomicAnalysis::IterationCallback)
+%ChKeepPythonDirector(chrono::ChStaticNonLinearAnalysisIncremental::LoadIncrementCallback)
+
 // C++ implicit timesteppers use multiple inheritance:
 //   class ChTimestepperEulerImplicit : public ChTimestepperIIorder, public ChTimestepperImplicit
 // 

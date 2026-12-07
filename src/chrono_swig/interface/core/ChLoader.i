@@ -24,6 +24,10 @@
 %feature("director") chrono::ChLoaderGravity;
 %feature("director") chrono::ChLoaderNodeXYZ;
 
+// Keep Python subclasses alive while C++ holds them (Python only).
+%include "chrono_swig/interface/core/ChPythonDirector.i"
+%ChKeepPythonDirector(chrono::ChLoader)
+
 //TODO: remove ignore once ref is wrapped 
 %shared_ptr(chrono::ChLoader)
 %shared_ptr(chrono::ChLoaderU)

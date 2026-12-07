@@ -126,3 +126,169 @@ def test_function_shared_by_two_motors():
     del motor2, sys
     gc.collect()
     assert ref() is None
+
+
+# -----------------------------------------------------------------------------
+# Callbacks that Chrono stores and calls during the simulation
+# -----------------------------------------------------------------------------
+
+
+class SpringForce(chrono.ForceFunctor):
+    calls = 0
+
+    def evaluate(self, time, rest_length, length, vel, link):
+        SpringForce.calls += 1
+        return 0.0
+
+
+class SpringTorque(chrono.TorqueFunctor):
+    calls = 0
+
+    def evaluate(self, time, rest_angle, angle, vel, link):
+        SpringTorque.calls += 1
+        return 0.0
+
+
+class PushX(chrono.ChLoadCustom):
+    """Constant force of magnitude FORCE along x on a body."""
+
+    FORCE = 2.0
+
+    def ComputeQ(self, state_x, state_w):
+        self.load_Q.SetItem(0, PushX.FORCE)
+        for i in range(1, 6):
+            self.load_Q.SetItem(i, 0.0)
+
+    def IsStiff(self):
+        return False
+
+
+class CountCollision(chrono.CustomCollisionCallback):
+    calls = 0
+
+    def OnCustomCollision(self, sys):
+        CountCollision.calls += 1
+
+
+def test_spring_functors_without_python_reference():
+    sys, ground, body = make_system()
+    tsda = chrono.ChLinkTSDA()
+    tsda.Initialize(body, ground, False, chrono.ChVector3d(0, 0, 0), chrono.ChVector3d(1, 0, 0))
+    tsda.RegisterForceFunctor(SpringForce())
+    sys.AddLink(tsda)
+    rsda = chrono.ChLinkRSDA()
+    rsda.Initialize(body, ground, chrono.ChFramed())
+    rsda.RegisterTorqueFunctor(SpringTorque())
+    sys.AddLink(rsda)
+    gc.collect()
+
+    SpringForce.calls = 0
+    SpringTorque.calls = 0
+    simulate(sys)
+    assert SpringForce.calls > 0
+    assert SpringTorque.calls > 0
+
+
+def test_custom_load_without_python_reference():
+    sys, ground, body = make_system()
+    sys.SetGravitationalAcceleration(chrono.ChVector3d(0, 0, 0))
+    container = chrono.ChLoadContainer()
+    sys.Add(container)
+    container.Add(PushX(body))
+    gc.collect()
+
+    simulate(sys)
+    # Body of unit mass, starting at rest: x = F t^2 / 2.
+    assert body.GetPos().x == pytest.approx(PushX.FORCE * END_TIME**2 / 2, abs=2e-3)
+
+
+def test_custom_collision_callback_without_python_reference():
+    sys, ground, body = make_system()
+    sys.SetCollisionSystemType(chrono.ChCollisionSystem.Type_BULLET)
+    sys.RegisterCustomCollisionCallback(CountCollision())
+    gc.collect()
+
+    CountCollision.calls = 0
+    simulate(sys)
+    assert CountCollision.calls > 0
+
+
+def register_with_system(kind):
+    """Register a Python callback of the given kind with a new system.
+
+    Returns the callback and the list of objects that hold it; the callback must be released once these are gone.
+    """
+    sys, ground, body = make_system()
+    holders = [sys, ground, body]
+    if kind == "force_functor":
+        cb = SpringForce()
+        link = chrono.ChLinkTSDA()
+        link.Initialize(body, ground, False, chrono.ChVector3d(0, 0, 0), chrono.ChVector3d(1, 0, 0))
+        link.RegisterForceFunctor(cb)
+        sys.AddLink(link)
+    elif kind == "torque_functor":
+        cb = SpringTorque()
+        link = chrono.ChLinkRSDA()
+        link.Initialize(body, ground, chrono.ChFramed())
+        link.RegisterTorqueFunctor(cb)
+        sys.AddLink(link)
+    elif kind == "custom_load":
+        cb = PushX(body)
+        container = chrono.ChLoadContainer()
+        container.Add(cb)
+        sys.Add(container)
+    elif kind == "custom_collision":
+        cb = CountCollision()
+        sys.RegisterCustomCollisionCallback(cb)
+    elif kind == "add_contact":
+        cb = type("AddContact", (chrono.AddContactCallback,), {})()
+        sys.GetContactContainer().RegisterAddContactCallback(cb)
+    elif kind == "broadphase":
+        cb = type("Broadphase", (chrono.BroadphaseCallback,), {})()
+        sys.SetCollisionSystemType(chrono.ChCollisionSystem.Type_BULLET)
+        sys.GetCollisionSystem().RegisterBroadphaseCallback(cb)
+    elif kind == "iteration":
+        cb = type("Iteration", (chrono.ChStaticNonLinearRheonomicAnalysis_IterationCallback,), {})()
+        analysis = chrono.ChStaticNonLinearRheonomicAnalysis()
+        analysis.SetCallbackIterationBegin(cb)
+        holders.append(analysis)
+    elif kind == "load_increment":
+        cb = type("LoadIncrement", (chrono.ChStaticNonLinearAnalysisIncremental_LoadIncrementCallback,), {})()
+        analysis = chrono.ChStaticNonLinearAnalysisIncremental()
+        analysis.SetLoadIncrementCallback(cb)
+        holders.append(analysis)
+    elif kind == "add_body":
+        cb = type("AddBody", (chrono.ChRandomShapeCreator_AddBodyCallback,), {})()
+        creator = chrono.ChRandomShapeCreatorSpheres()
+        creator.RegisterAddBodyCallback(cb)
+        holders.append(creator)
+    else:
+        raise ValueError(kind)
+    return cb, holders
+
+
+@pytest.mark.parametrize(
+    "kind",
+    [
+        "force_functor",
+        "torque_functor",
+        "custom_load",
+        "custom_collision",
+        "add_contact",
+        "broadphase",
+        "iteration",
+        "load_increment",
+        "add_body",
+    ],
+)
+def test_callback_released_with_owner(kind):
+    """Chrono holds a registered Python callback while its owner lives and releases it afterwards."""
+    cb, holders = register_with_system(kind)
+    ref = weakref.ref(cb)
+    del cb
+    gc.collect()
+    assert ref() is not None
+
+    del holders
+    gc.collect()
+    assert ref() is None

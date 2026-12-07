@@ -151,11 +151,13 @@ motor = chrono.ChLinkMotorRotationAngle()
 motor.SetAngleFunction(Angle())
 ~~~~~~~~~~~~~~~
 
-When a Python object derived from `ChFunction`, `ChFunctionPosition` or `ChFunctionRotation`
-is passed to Chrono, Chrono keeps it alive for as long as it uses it, so the script does not
-need to keep its own reference, as in the example above. For other classes subclassed in
-Python, such as contact callbacks, keep a Python reference to the object for as long as
-Chrono may call it.
+When such a Python object is passed to Chrono to be stored (a function, a spring force functor,
+a custom load, a collision or contact callback), Chrono keeps it alive for as long as it uses
+it, so the script does not need to keep its own reference, as in the example above. There are
+two exceptions: callbacks registered through a raw pointer
+(`ChRobotActuation::RegisterPhaseChangeCallback`,
+`ChProximityContainer::RegisterAddProximityCallback`) and Python implementations of the
+`ChLoadable` interfaces. Keep a Python reference to these for as long as Chrono may use them.
 
 Python cannot free an object that is part of a reference cycle passing through C++. Such a
 cycle forms when a function passed to Chrono keeps a reference to something that owns the

@@ -141,47 +141,11 @@ SWIGRUNTIME PyObject* DowncastChFunction(chrono::ChFunction* out)
 %feature("director") chrono::ChFunctionRotation;
 %feature("director") chrono::ChFunctionRotationSetpoint;
 
-#ifdef SWIGPYTHON
-// A shared_ptr to a director keeps its C++ object alive. Its Python peer owns
-// the overrides and is otherwise only borrowed by SWIG. Tie one Python
-// reference to the shared ownership passed to a motor, load, or function.
-%fragment("ChKeepPythonDirector", "header") {
-    struct ChPythonDirectorOwner {
-        std::shared_ptr<void> object;
-        void operator()(PyObject* peer) const {
-            auto gil = PyGILState_Ensure();
-            Py_DECREF(peer);
-            PyGILState_Release(gil);
-        }
-    };
-    template <class T>
-    static std::shared_ptr<T> ChKeepPythonDirector(const std::shared_ptr<T>& object) {
-        auto director = dynamic_cast<Swig::Director*>(object.get());
-        if (!director || std::get_deleter<ChPythonDirectorOwner>(object))
-            return object;
-        auto peer = director->swig_get_self();
-        Py_INCREF(peer);
-        std::shared_ptr<PyObject> owner(peer, ChPythonDirectorOwner{object});
-        return std::shared_ptr<T>(owner, object.get());
-    }
-}
-
-// Apply to every shared_ptr argument of type TYPE (the base class of a director hierarchy).
-%define %ChKeepPythonDirector(TYPE)
-%typemap(check, fragment="ChKeepPythonDirector") std::shared_ptr<TYPE> {
-    $1 = ChKeepPythonDirector($1);
-}
-%typemap(check, fragment="ChKeepPythonDirector") const std::shared_ptr<TYPE>&
-    (std::shared_ptr<TYPE> pinned) {
-    pinned = ChKeepPythonDirector(*$1);
-    $1 = &pinned;
-}
-%enddef
-
+// Keep Python subclasses alive while C++ holds them (Python only).
+%include "chrono_swig/interface/core/ChPythonDirector.i"
 %ChKeepPythonDirector(chrono::ChFunction)
 %ChKeepPythonDirector(chrono::ChFunctionPosition)
 %ChKeepPythonDirector(chrono::ChFunctionRotation)
-#endif
 
 %ignore chrono::ChFunction::Clone;
 %ignore chrono::ChFunctionPosition::Clone;

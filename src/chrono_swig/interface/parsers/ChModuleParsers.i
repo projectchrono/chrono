@@ -99,6 +99,11 @@ using namespace chrono::parsers;
 %feature("director") chrono::parsers::ChLoadController;
 %feature("director") chrono::parsers::ChMotorController;
 
+// Keep Python subclasses alive while C++ holds them (Python only).
+%include "chrono_swig/interface/core/ChPythonDirector.i"
+%ChKeepPythonDirector(chrono::parsers::ChLoadController)
+%ChKeepPythonDirector(chrono::parsers::ChMotorController)
+
 /* Parse the header file to generate wrappers */
 %include "../../../chrono/core/ChFrame.h"
 %include "../../../chrono_parsers/yaml/ChParserYAML.h"

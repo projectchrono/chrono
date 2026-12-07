@@ -43,6 +43,10 @@ class TSDAForceFunctor : public chrono::ChLinkTSDA::ForceFunctor {
 #ifdef SWIGPYTHON
 %feature("director") ForceFunctor;
 #endif
+
+// Keep Python subclasses alive while C++ holds them (Python only).
+%include "chrono_swig/interface/core/ChPythonDirector.i"
+%ChKeepPythonDirector(chrono::ChLinkTSDA::ForceFunctor)
  
 // Tell SWIG about parent class in Python
 %import "ChLink.i"

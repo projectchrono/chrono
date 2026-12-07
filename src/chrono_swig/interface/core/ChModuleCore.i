@@ -330,6 +330,12 @@ inline const char* ChUtils_GetFilename() {
 %feature("director") chrono::ChCollisionSystem::NarrowphaseCallback;
 %feature("director") chrono::ChCollisionSystem::VisualizationCallback;
 
+// Keep Python subclasses alive while C++ holds them (Python only).
+%include "chrono_swig/interface/core/ChPythonDirector.i"
+%ChKeepPythonDirector(chrono::ChCollisionSystem::BroadphaseCallback)
+%ChKeepPythonDirector(chrono::ChCollisionSystem::NarrowphaseCallback)
+%ChKeepPythonDirector(chrono::ChCollisionSystem::VisualizationCallback)
+
 //
 // B- INCLUDE HEADERS
 //

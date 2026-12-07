@@ -42,6 +42,10 @@ class RSDATorqueFunctor : public chrono::ChLinkRSDA::TorqueFunctor {
 #ifdef SWIGPYTHON
 %feature("director") TorqueFunctor;
 #endif
+
+// Keep Python subclasses alive while C++ holds them (Python only).
+%include "chrono_swig/interface/core/ChPythonDirector.i"
+%ChKeepPythonDirector(chrono::ChLinkRSDA::TorqueFunctor)
  
 // Tell SWIG about parent class
 %import "ChLinkMarkers.i"
