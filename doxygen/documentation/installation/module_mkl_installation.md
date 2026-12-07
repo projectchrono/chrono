@@ -22,6 +22,7 @@ Note that Intel MKL can be installed stand-alone or as part of the Intel oneAPI 
 
 - On Linux, the MKL Library can be installed using the distribution's package manager by following Intel's [installation instructions](https://www.intel.com/content/www/us/en/developer/tools/oneapi/onemkl-download.html?operatingsystem=linux&distributions=aptpackagemanager). 
 - On Windows, follow the Intel MKL Library [installation instructions](https://software.intel.com/content/www/us/en/develop/documentation/get-started-with-mkl-for-dpcpp/top.html). 
+- On Windows with MSVC, use Intel's MKL rather than conda-forge's `mkl`, whose `libiomp5md.lib` refers to LLVM's OpenMP runtime; mixed with MSVC's `/openmp`, Eigen's parallel products can return wrong results or hang. With conda-forge MKL, set `MKL_THREADING=sequential`.
 
 
 <div class="ce-warning">
