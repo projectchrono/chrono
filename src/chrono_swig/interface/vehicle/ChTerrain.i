@@ -115,6 +115,10 @@
 %feature("director") chrono::vehicle::ChTerrain;
 %feature("director") chrono::vehicle::SCMTerrain::SoilParametersCallback;
 
+// Keep Python subclasses alive while C++ holds them (Python only).
+%include "chrono_swig/interface/core/ChPythonDirector.i"
+%ChKeepPythonDirector(chrono::vehicle::SCMTerrain::SoilParametersCallback)
+
 // Parse the header file to generate wrappers
 %include "../../../chrono_vehicle/ChTerrain.h"    
 %include "../../../chrono_vehicle/terrain/FlatTerrain.h"

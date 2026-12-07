@@ -137,6 +137,52 @@ If you need other shared pointers to the same object, simply type
 ```my_link_other = my_link_BC``` etc. 
 </div>
 
+### Python classes derived from Chrono classes
+
+Some Chrono classes can be subclassed in Python, and Chrono then calls the Python methods.
+For example, a motor can be driven by a function written in Python:
+
+~~~~~~~~~~~~~~~{.py}
+class Angle(chrono.ChFunction):
+    def GetVal(self, t):
+        return t * t
+
+motor = chrono.ChLinkMotorRotationAngle()
+motor.SetAngleFunction(Angle())
+~~~~~~~~~~~~~~~
+
+When such a Python object is passed to Chrono to be stored (a function, a spring force functor,
+a custom load, a collision or contact callback), Chrono keeps it alive for as long as it uses
+it, so the script does not need to keep its own reference, as in the example above. There are
+two exceptions: callbacks registered through a raw pointer
+(`ChRobotActuation::RegisterPhaseChangeCallback`,
+`ChProximityContainer::RegisterAddProximityCallback`) and Python implementations of the
+`ChLoadable` interfaces. Keep a Python reference to these for as long as Chrono may use them.
+
+Python cannot free an object that is part of a reference cycle passing through C++. Such a
+cycle forms when a function passed to Chrono keeps a reference to something that owns the
+function: the system, the link that uses it, or a container such as a vehicle. The function,
+the system and everything in it then stay in memory until the program ends, which matters
+when a script creates many systems (parameter sweeps, reinforcement learning episodes).
+References to bodies are safe, since a body does not own the links attached to it. Two ways
+avoid the cycle:
+
+- Hold the system through a weak reference:
+
+~~~~~~~~~~~~~~~{.py}
+import weakref
+
+class Controller(chrono.ChFunction):
+    def __init__(self, system):
+        super().__init__()
+        self.system = weakref.proxy(system)
+    def GetVal(self, t):
+        return 0.1 * self.system.GetChTime()
+~~~~~~~~~~~~~~~
+
+- Call `system.Clear()` once the system is no longer needed; this removes all its items,
+  which releases the functions they use.
+
 
 Downcasting and upcasting
 -------------------------

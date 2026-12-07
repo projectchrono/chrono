@@ -18,5 +18,9 @@
 %feature("director") chrono::ChContactContainer::ReportContactCallback;
 %feature("director") chrono::ChContactContainer::AddContactCallback;
 
+// Keep Python subclasses alive while C++ holds them (Python only).
+%include "chrono_swig/interface/core/ChPythonDirector.i"
+%ChKeepPythonDirector(chrono::ChContactContainer::AddContactCallback)
+
 /* Parse the header file to generate wrappers */
 %include "../../../chrono/physics/ChContactContainer.h"    
