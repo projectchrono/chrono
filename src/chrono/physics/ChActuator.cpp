@@ -281,12 +281,12 @@ void ChRotationalActuator::Update(double time, UpdateFlags update_flags) {
         auto t = GetActuatorTorque(time);
         ChVector3d torque = t * m_axis;
 
-        // Force and moment acting on body 1
-        auto ltorque1 = m_body1->TransformDirectionParentToLocal(torque);
+        // Reaction moment acting on body 1 (no force)
+        auto ltorque1 = m_body1->TransformDirectionParentToLocal(-torque);
         m_Qforce.segment(0, 3).setZero();
         m_Qforce.segment(3, 3) = ltorque1.eigen();
 
-        // Force and moment acting on body 2
+        // Moment acting on body 2 (no force)
         auto ltorque2 = m_body2->TransformDirectionParentToLocal(torque);
         m_Qforce.segment(6, 3).setZero();
         m_Qforce.segment(9, 3) = ltorque2.eigen();

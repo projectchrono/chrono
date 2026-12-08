@@ -198,7 +198,7 @@ void ChHydraulicActuator3::SetInitialConditions(ChVectorDynamic<>& y0) {
     y0(0) = U0;
     y0(1) = pc0(0);
     y0(2) = pc0(1);
-    y0(3) = 0.0;  //// TODO
+    y0(3) = pc0(0);  // hose 3 starts at the piston-side pressure, so no flow passes the throttle valve initially
 }
 
 void ChHydraulicActuator3::CalculateRHS(double time,                 // current time
@@ -273,13 +273,14 @@ Vec3 ChHydraulicActuator3::EvaluatePressureRates(double t, const Vec3& p, double
     double ooBe3 = ooBo + ooBh;
     Vec3 Be(1.0 / ooBe1, 1.0 / ooBe2, 1.0 / ooBe3);
 
-    // Compute volume flows
-    auto Q = dvalve.ComputeVolumeFlows(U, p.segment(0, 2), pP, pT);
+    // Compute volume flows.
+    // The directional valve connects hose 3 and the rod side; the throttle valve connects hose 3 to the piston side.
+    auto Q = dvalve.ComputeVolumeFlows(U, Vec2(p(2), p(1)), pP, pT);
     double Q31 = tvalve.ComputeVolumeFlow(p(2), p(0));
 
     // Compute pressure rates
     Vec3 pd;
-    pd(0) = (Be(0) / V(0)) * (Q(0) - Ac(0) * sd);
+    pd(0) = (Be(0) / V(0)) * (Q31 - Ac(0) * sd);
     pd(1) = (Be(1) / V(1)) * (Ac(1) * sd - Q(1));
     pd(2) = (Be(2) / V(2)) * (Q(0) - Q31);
     return pd;

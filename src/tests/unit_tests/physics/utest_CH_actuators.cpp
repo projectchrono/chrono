@@ -12,20 +12,26 @@
 // Authors: Radu Serban
 // =============================================================================
 //
-// Unit tests for the RSDA and TSDA actuators:
-// - tracking of the actuator angle over several revolutions, in both directions
-// - the torque and force laws, including their constant terms
+// Unit tests for the actuators:
+// - RSDA: tracking of the actuator angle over several revolutions, in both directions; the torque law, including its
+//   constant term; the reaction torque between two free bodies
+// - TSDA: the force law, including its constant term
+// - hydraulic actuator with a throttle valve: the flows between the directional valve, hose 3, and the piston side
 //
 // =============================================================================
 
+#include <cmath>
 #include <vector>
 
 #include "gtest/gtest.h"
 
 #include "chrono/physics/ChSystemNSC.h"
+#include "chrono/physics/ChSystemSMC.h"
 #include "chrono/physics/ChActuatorRSDA.h"
 #include "chrono/physics/ChActuatorTSDA.h"
+#include "chrono/physics/ChHydraulicActuator.h"
 #include "chrono/functions/ChFunctionConst.h"
+#include "chrono/solver/ChDirectSolverLS.h"
 
 using namespace chrono;
 
@@ -102,6 +108,40 @@ TEST(ChActuatorRSDA, standalone) {
     ASSERT_NEAR(actuator->GetActuatorTorque(0.0), 3 - 10 * (7.5 - 0.2) - 2 * 0.5, 1e-12);
 }
 
+// Between two free bodies, the actuator torque acts on the second body and its reaction on the first, so that bodies
+// with equal inertia spin up at equal and opposite rates.
+TEST(ChActuatorRSDA, reaction_torque) {
+    const double t0 = 3;  // constant torque
+    const double I = 2;   // moment of inertia of each body
+
+    ChSystemNSC sys;
+    sys.SetGravitationalAcceleration(ChVector3d(0, 0, 0));
+
+    auto body1 = chrono_types::make_shared<ChBody>();
+    body1->SetInertiaXX(ChVector3d(I, I, I));
+    sys.AddBody(body1);
+
+    auto body2 = chrono_types::make_shared<ChBody>();
+    body2->SetInertiaXX(ChVector3d(I, I, I));
+    sys.AddBody(body2);
+
+    // Actuator with its axis along the absolute Z axis, applying a constant torque only
+    auto actuator = chrono_types::make_shared<ChActuatorRSDA>();
+    actuator->SetConstantTorque(t0);
+    actuator->SetInputFunction(chrono_types::make_shared<ChFunctionConst>(0));
+    actuator->Connect(body1, body2, ChFrame<>());
+    sys.Add(actuator);
+
+    const double step = 1e-3;
+    const int num_steps = 100;
+    for (int i = 0; i < num_steps; i++)
+        sys.DoStepDynamics(step);
+
+    double omega = t0 / I * num_steps * step;
+    ASSERT_NEAR(body2->GetAngVelParent().z(), +omega, 1e-10);
+    ASSERT_NEAR(body1->GetAngVelParent().z(), -omega, 1e-10);
+}
+
 // TSDA force, without a constant force (zero by default) and with one.
 TEST(ChActuatorTSDA, force) {
     ChSystemNSC sys;
@@ -132,4 +172,76 @@ TEST(ChActuatorTSDA, force) {
 
     actuator->SetConstantForce(3);
     ASSERT_NEAR(actuator->GetActuatorForce(0.0), 3 + force, 1e-12);
+}
+
+// -----------------------------------------------------------------------------
+
+// Hydraulic actuator with a throttle valve, with a blocked cylinder and an open directional valve (as in
+// demo_MBS_hydraulic_actuator). The directional valve feeds hose 3, and the throttle valve passes the flow on to the
+// piston side, so the piston side starts filling only once hose 3 is above it.
+TEST(ChHydraulicActuator3, throttle_valve) {
+    const double pP = 7.6e6;        // pump pressure
+    const double pT = 0.1e6;        // tank pressure
+    const double p1 = 4.163e6;      // initial piston-side pressure
+    const double p2 = 3.461e6;      // initial rod-side pressure
+    const double U0 = 0.5;          // directional valve spool position (held constant by the input)
+    const double hose3V = 4.71e-5;  // volume of hose 3 (between the directional and throttle valves)
+    const double Bo = 1500e6;       // oil bulk modulus
+    const double Bh = 150e6;        // hose bulk modulus
+
+    ChSystemSMC sys;
+
+    auto actuator = chrono_types::make_shared<ChHydraulicActuator3>();
+    actuator->SetPressures(pP, pT);
+    actuator->SetBulkModuli(Bo, Bh, 31500e6);
+    actuator->SetHoseVolumes(3.14e-5, 7.85e-5, hose3V);
+    actuator->SetInputFunction(chrono_types::make_shared<ChFunctionConst>(U0));
+    actuator->Cylinder().SetInitialChamberLengths(0.221, 0.221);
+    actuator->Cylinder().SetInitialChamberPressures(p1, p2);
+    actuator->DirectionalValve().SetInitialSpoolPosition(U0);
+    actuator->SetActuatorInitialLength(0.5);
+    sys.Add(actuator);
+
+    auto solver = chrono_types::make_shared<ChSolverSparseQR>();
+    sys.SetSolver(solver);
+    sys.SetTimestepperType(ChTimestepper::Type::EULER_IMPLICIT);
+    auto integrator = std::static_pointer_cast<ChTimestepperEulerImplicit>(sys.GetTimestepper());
+    integrator->SetMaxIters(50);
+    integrator->SetAbsTolerances(1e-4, 1e2);
+
+    // Pressure rate of hose 3 per unit net inflow (effective bulk modulus over volume)
+    const double Be3 = 1 / (1 / Bo + 1 / Bh);
+    const double rate3 = Be3 / hose3V;
+
+    // Hose 3 starts at the piston-side pressure
+    auto y0 = actuator->GetInitialStates();
+    ASSERT_DOUBLE_EQ(y0(3), p1);
+
+    // Initially, no flow passes the throttle valve: the piston side does not fill, and hose 3 takes the valve flow
+    sys.Update(0.0);
+    {
+        const auto& rhs = actuator->GetRHS();
+        double Q0 = actuator->DirectionalValve().ComputeVolumeFlows(U0, Vec2(p1, p2), pP, pT)(0);
+        ASSERT_GT(Q0, 0);
+        ASSERT_DOUBLE_EQ(rhs(1), 0.0);
+        ASSERT_NEAR(rhs(3), rate3 * Q0, 1e-12 * rate3 * Q0);
+    }
+
+    // Once hose 3 is above the piston side, the directional valve works against the hose 3 pressure, and the throttle
+    // valve flow leaves hose 3 for the piston side
+    for (int i = 0; i < 5; i++) {
+        actuator->SetActuatorLength(0.5, 0.0);
+        sys.DoStepDynamics(1e-4);
+    }
+    sys.Update(sys.GetChTime());
+    {
+        const auto& y = actuator->GetStates();
+        const auto& rhs = actuator->GetRHS();
+        ASSERT_GT(y(3), y(1));
+        double Q0 = actuator->DirectionalValve().ComputeVolumeFlows(y(0), Vec2(y(3), y(2)), pP, pT)(0);
+        double Q31 = actuator->ThrottleValve().ComputeVolumeFlow(y(3), y(1));
+        ASSERT_GT(Q31, 0);
+        ASSERT_GT(rhs(1), 0);
+        ASSERT_NEAR(rhs(3), rate3 * (Q0 - Q31), 1e-12 * rate3 * std::abs(Q0));
+    }
 }

@@ -25,12 +25,13 @@
 
 namespace chrono {
 
-/// Base class for a linear actuator acting between two bodies.
-/// An actuator can be attached between two bodies, in which case the actuator length and length rate of change
-/// are inferred from the states of those two bodies. Alternatively, an actuator can be instantiated stand-alone
-/// (e.g., for use in co-simulation), in which case the actuator length and rate must be provided from outside.
-/// For generality, ChActuator allows internal actuator dynamics (hence, external to Chrono).
+/// Base class for the linear and rotational actuators acting between two bodies.
+/// An actuator can be attached between two bodies, in which case the actuator position (a length or an angle) and its
+/// rate of change are inferred from the states of those two bodies. Alternatively, an actuator can be instantiated
+/// stand-alone (e.g., for use in co-simulation), in which case the actuator position and rate must be provided from
+/// outside. For generality, ChActuator allows internal actuator dynamics (hence, external to Chrono).
 /// By default, this base class assumes no internal actuator states.
+/// See ChLinearActuator and ChRotationalActuator.
 class ChApi ChActuator : public ChExternalDynamicsODE {
   public:
     virtual ~ChActuator() {}
@@ -192,6 +193,8 @@ class ChApi ChRotationalActuator : public ChActuator {
     double GetActuatorAngle() const { return CH_2PI * m_turns + a; }
 
     /// Get the current actuator torque.
+    /// A positive torque turns body 2 relative to body 1 in the positive direction about the actuator axis; for an
+    /// actuator attached to bodies, the torque acts on body 2 and its reaction on body 1.
     /// Can be used in a co-simulation interface.
     virtual double GetActuatorTorque(double time) = 0;
 

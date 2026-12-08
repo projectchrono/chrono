@@ -20,7 +20,6 @@
 #define CH_ACTUATOR_RSDA_H
 
 #include "chrono/physics/ChActuator.h"
-#include "chrono/physics/ChLinkRSDA.h"
 
 namespace chrono {
 
