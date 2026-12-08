@@ -236,6 +236,14 @@ void ChGlyphs::SetGlyphTensor(unsigned int id, ChVector3d mpoint, ChQuaternion<>
     (*this->eigenvalues)[id] = meigenvalues;
 }
 
+
+CH_ENUM_MAPPER_BEGIN(eCh_GlyphType_mapper, ChGlyphs::eCh_GlyphType);
+CH_ENUM_VAL(GLYPH_POINT);
+CH_ENUM_VAL(GLYPH_VECTOR);
+CH_ENUM_VAL(GLYPH_COORDSYS);
+CH_ENUM_VAL(GLYPH_TENSOR);
+CH_ENUM_MAPPER_END(eCh_GlyphType_mapper);
+
 void ChGlyphs::ArchiveOut(ChArchiveOut& archive_out) {
     // version number
     archive_out.VersionWrite<ChGlyphs>();
