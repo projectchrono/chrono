@@ -153,7 +153,7 @@ int main(int argc, char* argv[]) {
             //   from Simulink using the data_in vector, that contains:
             //      * the force of the hydraulic actuator
 
-            my_link_actuator->SetActuatorForce(data_in(0));
+            my_link_actuator->SetActuationForce(data_in(0));
 
             std::cout << "--- time: " << mytime << std::endl;
         }
