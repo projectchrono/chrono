@@ -33,6 +33,10 @@ extern cbtScalar gContactBreakingThreshold;
 
 namespace chrono {
 
+// Register into the object factory, to enable run-time
+// dynamic creation and persistence
+CH_FACTORY_REGISTER(ChCollisionSystemBullet)
+CH_UPCASTING(ChCollisionSystemBullet, ChCollisionSystem)
 
 ChCollisionSystemBullet::ChCollisionSystemBullet() : m_debug_drawer(nullptr) {
     bt_collision_configuration = new cbtDefaultCollisionConfiguration();

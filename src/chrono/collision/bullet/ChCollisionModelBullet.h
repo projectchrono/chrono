@@ -100,9 +100,6 @@ class ChApi ChCollisionModelBullet : public ChCollisionModelImpl {
 
 /// @} collision_bullet
 
-// Register into the object factory, to enable run-time dynamic creation and persistence
-CH_FACTORY_REGISTER(ChCollisionModelBullet)
-CH_UPCASTING(ChCollisionModelBullet, ChCollisionModelImpl)
 CH_CLASS_VERSION(ChCollisionModelBullet, 0)
 
 }  // end namespace chrono

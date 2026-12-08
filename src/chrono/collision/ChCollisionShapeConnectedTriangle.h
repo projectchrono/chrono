@@ -76,10 +76,6 @@ class ChApi ChCollisionShapeConnectedTriangle : public ChCollisionShape {
     virtual void ArchiveIn(ChArchiveIn& archive_in) override;
 };
 
-// Register into the object factory, to enable run-time dynamic creation and persistence
-CH_FACTORY_REGISTER(ChCollisionShapeConnectedTriangle)
-CH_UPCASTING(ChCollisionShapeConnectedTriangle, ChCollisionShape)
-
 /// @} chrono_collision
 
 }  // end namespace chrono

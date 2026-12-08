@@ -49,10 +49,6 @@ class ChApi ChCollisionShapeSegment : public ChCollisionShape {
     double radius;
 };
 
-// Register into the object factory, to enable run-time dynamic creation and persistence
-CH_FACTORY_REGISTER(ChCollisionShapeSegment)
-CH_UPCASTING(ChCollisionShapeSegment, ChCollisionShape)
-
 /// @} chrono_collision
 
 }  // end namespace chrono

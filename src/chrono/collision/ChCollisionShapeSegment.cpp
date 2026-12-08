@@ -16,6 +16,10 @@
 
 namespace chrono {
 
+// Register into the object factory, to enable run-time dynamic creation and persistence
+CH_FACTORY_REGISTER(ChCollisionShapeSegment)
+CH_UPCASTING(ChCollisionShapeSegment, ChCollisionShape)
+
 ChCollisionShapeSegment::ChCollisionShapeSegment()
     : ChCollisionShape(Type::SEGMENT), P1(nullptr), P2(nullptr), ownsP1(false), ownsP2(false), radius(0) {}
 

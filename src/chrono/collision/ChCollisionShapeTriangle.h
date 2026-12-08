@@ -51,10 +51,6 @@ class ChApi ChCollisionShapeTriangle : public ChCollisionShape {
     ChTriangle gtriangle;
 };
 
-// Register into the object factory, to enable run-time dynamic creation and persistence
-CH_FACTORY_REGISTER(ChCollisionShapeTriangle)
-CH_UPCASTING(ChCollisionShapeTriangle, ChCollisionShape)
-
 /// @} chrono_collision
 
 }  // end namespace chrono

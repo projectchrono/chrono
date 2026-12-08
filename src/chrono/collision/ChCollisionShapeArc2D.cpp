@@ -16,6 +16,9 @@
 
 namespace chrono {
 
+// Register into the object factory, to enable run-time dynamic creation and persistence
+CH_FACTORY_REGISTER(ChCollisionShapeArc2D)
+CH_UPCASTING(ChCollisionShapeArc2D, ChCollisionShape)
 
 ChCollisionShapeArc2D::ChCollisionShapeArc2D() : ChCollisionShape(Type::ARC2D) {}
 

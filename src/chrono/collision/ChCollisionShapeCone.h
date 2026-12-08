@@ -55,10 +55,6 @@ class ChApi ChCollisionShapeCone : public ChCollisionShape {
     ChCone gcone;
 };
 
-// Register into the object factory, to enable run-time dynamic creation and persistence
-CH_FACTORY_REGISTER(ChCollisionShapeCone)
-CH_UPCASTING(ChCollisionShapeCone, ChCollisionShape)
-
 /// @} chrono_collision
 
 }  // end namespace chrono

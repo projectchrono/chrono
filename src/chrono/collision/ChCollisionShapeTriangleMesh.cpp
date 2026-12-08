@@ -16,6 +16,9 @@
 
 namespace chrono {
 
+// Register into the object factory, to enable run-time dynamic creation and persistence
+CH_FACTORY_REGISTER(ChCollisionShapeTriangleMesh)
+CH_UPCASTING(ChCollisionShapeTriangleMesh, ChCollisionShape)
 
 ChCollisionShapeTriangleMesh::ChCollisionShapeTriangleMesh() : ChCollisionShape(Type::TRIANGLEMESH), trimesh(nullptr){};
 
@@ -53,9 +56,5 @@ void ChCollisionShapeTriangleMesh::ArchiveIn(ChArchiveIn& archive_in) {
     archive_in >> CHNVP(is_convex);
     archive_in >> CHNVP(radius);
 }
-
-// Register into the object factory, to enable run-time dynamic creation and persistence
-CH_FACTORY_REGISTER(ChCollisionShapeTriangleMesh)
-CH_UPCASTING(ChCollisionShapeTriangleMesh, ChCollisionShape)
 
 }  // end namespace chrono

@@ -55,10 +55,6 @@ class ChApi ChCollisionShapePath2D : public ChCollisionShape {
     double m_sweep_radius;
 };
 
-// Register into the object factory, to enable run-time dynamic creation and persistence
-CH_FACTORY_REGISTER(ChCollisionShapePath2D)
-CH_UPCASTING(ChCollisionShapePath2D, ChCollisionShape)
-
 /// @} chrono_collision
 
 }  // end namespace chrono

@@ -61,10 +61,6 @@ class ChApi ChCollisionShapeRoundedCylinder : public ChCollisionShape {
     ChRoundedCylinder gcylinder;
 };
 
-// Register into the object factory, to enable run-time dynamic creation and persistence
-CH_FACTORY_REGISTER(ChCollisionShapeRoundedCylinder)
-CH_UPCASTING(ChCollisionShapeRoundedCylinder, ChCollisionShape)
-
 /// @} chrono_collision
 
 }  // end namespace chrono

@@ -158,11 +158,6 @@ class ChApi ChCollisionSystemBullet : public ChCollisionSystem {
     friend class ChCollisionModelBullet;
 };
 
-// Register into the object factory, to enable run-time
-// dynamic creation and persistence
-CH_FACTORY_REGISTER(ChCollisionSystemBullet)
-CH_UPCASTING(ChCollisionSystemBullet, ChCollisionSystem)
-
 /// @} collision_bullet
 
 }  // end namespace chrono

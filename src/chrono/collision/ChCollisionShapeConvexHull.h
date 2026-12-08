@@ -58,10 +58,6 @@ class ChApi ChCollisionShapeConvexHull : public ChCollisionShape {
     std::vector<ChVector3d> points;
 };
 
-// Register into the object factory, to enable run-time dynamic creation and persistence
-CH_FACTORY_REGISTER(ChCollisionShapeConvexHull)
-CH_UPCASTING(ChCollisionShapeConvexHull, ChCollisionShape)
-
 /// @} chrono_collision
 
 }  // end namespace chrono

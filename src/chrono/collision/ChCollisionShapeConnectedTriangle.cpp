@@ -16,6 +16,10 @@
 
 namespace chrono {
 
+// Register into the object factory, to enable run-time dynamic creation and persistence
+CH_FACTORY_REGISTER(ChCollisionShapeConnectedTriangle)
+CH_UPCASTING(ChCollisionShapeConnectedTriangle, ChCollisionShape)
+
 ChCollisionShapeConnectedTriangle::ChCollisionShapeConnectedTriangle() : ChCollisionShape(Type::CONNECTEDTRIANGLE) {}
 
 ChCollisionShapeConnectedTriangle::ChCollisionShapeConnectedTriangle(

@@ -58,10 +58,6 @@ class ChApi ChCollisionShapeBarrel : public ChCollisionShape {
     double R_offset;
 };
 
-// Register into the object factory, to enable run-time dynamic creation and persistence
-CH_FACTORY_REGISTER(ChCollisionShapeBarrel)
-CH_UPCASTING(ChCollisionShapeBarrel, ChCollisionShape)
-
 /// @} chrono_collision
 
 }  // end namespace chrono
