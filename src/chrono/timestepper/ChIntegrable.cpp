@@ -101,6 +101,35 @@ bool ChIntegrableIIorder::StateSolveA(ChStateDelta& Dvdt,        // result: comp
     }
 }
 
+void ChIntegrableIIorder::LoadConstraint_Bias(ChVectorDynamic<>& Qc, const ChState& x, const ChStateDelta& v, const double T, const double c, UpdateFlags update_flags) {
+    if (GetNumConstraints() == 0)
+        return;
+
+    // Central differences along the motion at fixed v. The scaling factors select the rows: Ct only for the constraints
+    // at position level (c_vel = 0), C only for the constraints at speed level (c = 0). The product Cq*v enters for all
+    // constraints, but it does not change along the motion for those at speed level.
+    const double delta = 1e-6;
+    const double s = c / (2 * delta);
+
+    ChStateDelta dx(v);
+    dx *= delta;
+    ChState xdx(x.size(), this);
+
+    StateIncrement(xdx, x, dx);
+    StateScatter(xdx, v, T + delta, update_flags);
+    LoadConstraint_Cqv(Qc, v, s);
+    LoadConstraint_Ct(Qc, s, 0);
+    LoadConstraint_C(Qc, 0, s);
+
+    StateIncrement(xdx, x, -dx);
+    StateScatter(xdx, v, T - delta, update_flags);
+    LoadConstraint_Cqv(Qc, v, -s);
+    LoadConstraint_Ct(Qc, -s, 0);
+    LoadConstraint_C(Qc, 0, -s);
+
+    StateScatter(x, v, T, update_flags);  // back to the current state
+}
+
 void ChIntegrableIIorder::StateIncrementX(ChState& x_new, const ChState& x, const ChStateDelta& Dx) {
     //// RADU
     //// Fix this poor implementation!
