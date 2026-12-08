@@ -319,7 +319,7 @@ class ChApi ChExternalDynamicsDAE : public ChPhysicsItem {
     ChVectorDynamic<> m_ct;  ///< vector of constraint time derivatives
     ChMatrixDynamic<> m_Jc;  ///< Jacobian of constraints w.r.t. DAE states
 
-    ChKRMBlock m_KRM;  ///< linear combination of K, R, M for the variables associated with item
+    ChKRMBlock m_KRM;  ///< linear combination of K and R for the item variables (their mass is added separately)
 
     static const double m_FD_delta;  ///< perturbation for finite-difference Jacobian approximation
 };

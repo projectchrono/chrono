@@ -23,8 +23,11 @@
 #include <algorithm>
 #include <complex>
 #include <functional>
+#include <limits>
 #include <list>
 #include <numeric>
+#include <sstream>
+#include <stdexcept>
 #include <vector>
 
 namespace chrono {
@@ -43,6 +46,10 @@ namespace chrono {
 ///   then requested from the solver, since both members of a pair are often found.
 /// Overlapping requests may therefore return fewer modes than requested in total. With 'eigvects_clipping_length' > 0,
 /// only that many leading rows of the eigenvectors are returned (and compared).
+/// Each returned mode must be accurate: its eigenvalue must match the Rayleigh quotient (v^H A v) / (v^H B v) of its
+/// eigenvector to 100 times the tolerance of the solver, relative to the largest magnitude among the shifts and the
+/// eigenvalues found. Otherwise std::runtime_error is thrown: the solver returned an inaccurate or spurious mode, as
+/// when a shift is too close to a singular point of the problem.
 template <typename EigSolverType>
 int SolveEigenProblem(EigSolverType& eig_solver,
                       ChSparseMatrix& A,
@@ -407,6 +414,29 @@ int SolveEigenProblem(EigSolverType& eig_solver,
     } guard{eig_solver.m_sort_ritz_pairs, eig_solver.m_sort_ritz_pairs, eig_solver.m_timer_eigen_solver, eig_solver.m_timer_solution_postprocessing};
     eig_solver.m_sort_ritz_pairs = false;
 
+    // Check that a returned mode (lambda, v), v with all rows, is accurate: lambda must match the Rayleigh quotient of v.
+    // The mismatch is measured on the scale of the shifts and eigenvalues found, which also covers the near-zero
+    // eigenvalues of rigid-body modes. For an exact eigenpair the two are equal; for a converged one the mismatch is of
+    // the order of the solver tolerance at most (of its square for symmetric problems), whereas a spurious mode, a mixture
+    // of modes, has a Rayleigh quotient between their eigenvalues.
+    const double mismatch_tol = 100 * eig_solver.m_tolerance;
+    auto check_mode = [&A, &B, mismatch_tol](const ScalarType& lambda, const ChVectorDynamic<ScalarType>& v, const ScalarType& shift, double eigval_scale) {
+        ChVectorDynamic<ScalarType> Av = A * v;
+        ChVectorDynamic<ScalarType> Bv = B * v;
+        ScalarType vBv = v.dot(Bv);  // conjugates v for complex scalars
+        double mismatch = std::numeric_limits<double>::infinity();
+        if (vBv != ScalarType(0))
+            mismatch = std::abs(v.dot(Av) / vBv - lambda) / (std::abs(lambda) + eigval_scale);
+        if (mismatch > mismatch_tol) {
+            std::ostringstream msg;
+            msg << "SolveEigenProblem: inaccurate mode with eigenvalue " << lambda << ", found around the shift " << shift
+                << ": its eigenvalue and the Rayleigh quotient of its eigenvector differ by " << mismatch << " of the eigenvalue scale, more than " << mismatch_tol
+                << ". The shift may be too close to a singular point of the problem (in a modal analysis of a free "
+                   "structure, use a base frequency of at least about a hundredth of the first elastic frequency).";
+            throw std::runtime_error(msg.str());
+        }
+    };
+
     if (eig_requests.size() == 1 && !uniquify) {
         // if only one request we can skip allocating on eigvects|eitvals_singlespan but we can directly allocate on
         // eigvects|eitvals; not sure about the real performance improvement
@@ -422,6 +452,13 @@ int SolveEigenProblem(EigSolverType& eig_solver,
         eig_solver.m_timer_eigen_solver.stop();
 
         eig_solver.m_timer_solution_postprocessing.start();
+
+        double check_scale = std::abs(eig_requests.begin()->second);
+        for (int i = 0; i < found_eigs; i++)
+            check_scale = std::max(check_scale, std::abs(eigvals(i)));
+        for (int i = 0; i < found_eigs; i++)
+            check_mode(eigvals(i), eigvects.col(i), eig_requests.begin()->second, check_scale);
+
         // these cases must not be handled by ternary if (the NoChange will be wrongly cast to a normal number = 0)
         if (eigvects_clipping) {
             if (found_eigs == num_modes_total)
@@ -432,19 +469,23 @@ int SolveEigenProblem(EigSolverType& eig_solver,
             eigvects.conservativeResize(Eigen::NoChange_t::NoChange, found_eigs);
 
     } else {
-        constexpr bool is_complex = Eigen::NumTraits<ScalarType>::IsComplex;
+        // static, so the lambdas below use it without capturing it (MSVC rejects a captured constexpr in if constexpr)
+        static constexpr bool is_complex = Eigen::NumTraits<ScalarType>::IsComplex;
         const int num_rows = eigvects_clipping ? eigvects_clipping_length : static_cast<int>(A.rows());
 
-        // Solve all requests first: the comparison of eigenvalues below uses the magnitude of all those found.
+        // Solve all requests first: the comparison of eigenvalues below uses the magnitude of all those found, and the
+        // check of the returned modes the magnitude of those to be returned, the closest to the shift of each request.
         struct Request {
             int num_modes;
             ScalarType shift;
             int num_converged;
             ChMatrixDynamic<ScalarType> eigvects;
             ChVectorDynamic<ScalarType> eigvals;
+            std::vector<int> order;  // indices of the eigenpairs, closest to the shift first
         };
         std::vector<Request> requests;
         double eigval_scale = 0;
+        double check_scale = 0;
         for (const auto& eig_req : eig_requests) {
             Request req;
             req.num_modes = eig_req.first;
@@ -457,6 +498,12 @@ int SolveEigenProblem(EigSolverType& eig_solver,
             eigval_scale = std::max(eigval_scale, std::abs(req.shift));
             for (int i = 0; i < req.num_converged; i++)
                 eigval_scale = std::max(eigval_scale, std::abs(req.eigvals(i)));
+            req.order.resize(req.num_converged);
+            std::iota(req.order.begin(), req.order.end(), 0);
+            std::sort(req.order.begin(), req.order.end(), [&req](int a, int b) { return std::abs(req.eigvals(a) - req.shift) < std::abs(req.eigvals(b) - req.shift); });
+            check_scale = std::max(check_scale, std::abs(req.shift));
+            for (int k = 0; k < std::min(req.num_modes, req.num_converged); k++)
+                check_scale = std::max(check_scale, std::abs(req.eigvals(req.order[k])));
             requests.push_back(std::move(req));
         }
 
@@ -514,12 +561,8 @@ int SolveEigenProblem(EigSolverType& eig_solver,
 
         for (auto& req : requests) {
             // the eigenpairs of this request, closest to its shift first
-            std::vector<int> order(req.num_converged);
-            std::iota(order.begin(), order.end(), 0);
-            std::sort(order.begin(), order.end(), [&req](int a, int b) { return std::abs(req.eigvals(a) - req.shift) < std::abs(req.eigvals(b) - req.shift); });
-
             int num_added = 0;
-            for (int i : order) {
+            for (int i : req.order) {
                 if (num_added == req.num_modes)
                     break;
                 ScalarType lambda = req.eigvals(i);
@@ -541,6 +584,7 @@ int SolveEigenProblem(EigSolverType& eig_solver,
                         }
                     }
                 }
+                check_mode(lambda, req.eigvects.col(i), req.shift, check_scale);
                 eigvals(found_eigs) = lambda;
                 eigvects.col(found_eigs) = v;
                 found_eigs++;

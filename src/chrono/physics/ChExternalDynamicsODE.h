@@ -157,7 +157,7 @@ class ChApi ChExternalDynamicsODE : public ChPhysicsItem {
     ChVectorDynamic<> m_rhs;  ///< generalized forcing terms (ODE RHS)
     ChMatrixDynamic<> m_jac;  ///< Jacobian of ODE right-hand side w.r.t. ODE states
 
-    ChKRMBlock m_KRM;  ///< linear combination of K, R, M for the variables associated with item
+    ChKRMBlock m_KRM;  ///< linear combination of K and R for the item variables (their mass is added separately)
 
     static const double m_FD_delta;  ///< perturbation for finite-difference Jacobian approximation
 };

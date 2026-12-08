@@ -111,7 +111,75 @@ void ChCmsAssembly::Clear() {
     RemoveAllInternalMeshes();
     RemoveAllInternalOtherPhysicsItems();
 
+    // Return to the unreduced state of a new assembly, with no modal coordinates and no data from the removed items;
+    // the settings (reduction type, static correction, modal solver, etc.) are kept.
+    m_is_model_reduced = false;
+    m_is_initialized = false;
+    m_is_projection_initialized = false;
+
+    m_num_coords_modal = 0;
     m_modal_variables.reset();
+    m_modal_H_block.SetVariables(std::vector<ChVariables*>());
+    m_modal_q.resize(0);
+    m_modal_q_dt.resize(0);
+    m_modal_q_dtdt.resize(0);
+    m_full_forces_internal.resize(0);
+
+    m_modal_M.resize(0, 0);
+    m_modal_K.resize(0, 0);
+    m_modal_R.resize(0, 0);
+    m_Psi.resize(0, 0);
+    m_Psi_S.resize(0, 0);
+    m_Psi_D.resize(0, 0);
+    m_Psi_Cor.resize(0, 0);
+    m_Psi_S_LambdaI.resize(0, 0);
+    m_Psi_D_LambdaI.resize(0, 0);
+    m_Psi_Cor_LambdaI.resize(0, 0);
+
+    m_modal_eigvect.resize(0, 0);
+    m_modal_eigvals.resize(0);
+    m_modal_freq.resize(0);
+    m_modal_damping_ratios.resize(0);
+
+    m_cog_frame = ChFrameMoving<>();
+    m_floating_frame_F0 = ChFrameMoving<>();
+    m_floating_frame_F = ChFrameMoving<>();
+    m_res_CF.resize(0);
+    m_full_state_x0.setZero(0, nullptr);
+    m_full_state_x.setZero(0, nullptr);
+
+    m_U_locred.resize(0, 0);
+    m_U_locred_0.resize(0, 0);
+    m_Q_0.resize(0, 0);
+    m_P_parallel_0.resize(0, 0);
+    m_P_perp_0.resize(0, 0);
+    m_Uloc_B.resize(0, 0);
+    m_Uloc_I.resize(0, 0);
+    m_P_F.resize(0, 0);
+
+    m_full_M_loc.resize(0, 0);
+    m_full_K_loc.resize(0, 0);
+    m_full_R_loc.resize(0, 0);
+    m_full_Cq_loc.resize(0, 0);
+    m_full_K_loc_ext.resize(0, 0);
+    m_full_M_loc_ext.resize(0, 0);
+    m_M_red.resize(0, 0);
+    m_K_red.resize(0, 0);
+    m_R_red.resize(0, 0);
+    m_M_BB_loc.resize(0, 0);
+    m_M_BI_loc.resize(0, 0);
+    m_M_IB_loc.resize(0, 0);
+    m_M_II_loc.resize(0, 0);
+    m_K_BB_loc.resize(0, 0);
+    m_K_BI_loc.resize(0, 0);
+    m_K_IB_loc.resize(0, 0);
+    m_K_II_loc.resize(0, 0);
+    m_Cq_IB_loc.resize(0, 0);
+    m_Cq_II_loc.resize(0, 0);
+    m_Cq_I_loc.resize(0, 0);
+    m_MBI_PsiST_MII.resize(0, 0);
+    m_PTKredP.resize(0, 0);
+    m_PTRredP.resize(0, 0);
 }
 
 // Assembly a sparse matrix by bordering square H with rectangular Cq.
@@ -896,6 +964,168 @@ ChVectorDynamic<> ChCmsAssembly::TransformAbsToCorotational(const ChVectorDynami
     return v_F;
 }
 
+void ChCmsAssembly::GetInitialItemFrame(unsigned int item, ChVector3d& pos_F0, ChMatrix33<>& rot_F0) const {
+    ChVector3d pos0(m_full_state_x0.segment(7 * item, 3));
+    ChQuaternion<> rot0(m_full_state_x0.segment(7 * item + 3, 4));
+    pos_F0 = m_floating_frame_F0.GetRot().RotateBack(pos0 - m_floating_frame_F0.GetPos());
+    rot_F0 = ChMatrix33<>(rot0.GetConjugate() * m_floating_frame_F0.GetRot());
+}
+
+// Quadratic velocity terms of the inertial forces of the reduced assembly.
+//
+// They are the projection, with the reduction matrix Psi, of the inertial forces of the full model for the velocities
+// that the reduced coordinates give to all its items, in the floating frame F (a Galerkin projection). As for the rest
+// of the reduced model, the deformation is small: the change of the inertia with the deformation is left out. With v
+// the velocities of the reduced coordinates in F (the translational velocities of the boundary items rotated to F) and
+// w the angular velocity of F, expressed in F, they are
+//   g = sum_k w_k N_k v - sum_kl w_k w_l C_kl - M_red h_B,
+// with the inertia invariants
+//   N_k = Psi^T (M E_k + E_k M - J_k) Psi,
+//   C_kl = Psi^T (M c_kl + d_kl),
+// where M is the full mass matrix in F and, for each item (initial position X0 in F0, rotation matrix A0 from F0 to its
+// initial frame, rotational inertia J, the diagonal block of M for its rotations):
+// - E_k holds the skew-symmetric matrix of the unit vector e_k in the translational block and that of A0 e_k in the
+//   rotational block, and J_k holds that of J A0 e_k in the rotational block;
+// - c_kl = e_k x (e_l x X0) in the translational block (centripetal acceleration);
+// - d_kl = (A0 e_k) x J (A0 e_l) in the rotational block (gyroscopic torque).
+// They give the accelerations of the items due to the rotation of F (Coriolis and centripetal) and the gyroscopic
+// torques of their rotational inertia. For each boundary item, h_B holds 2 w x v_t - w x (w x X0) in the translational
+// block and (A0 w) x v_r in the rotational block: the part of these accelerations that M_red * dv/dt already contains.
+// N_k is skew-symmetric, so the terms bilinear in w and v do no work. A free reduced assembly in rigid motion moves as
+// the full model does.
+void ChCmsAssembly::ComputeInertiaInvariants(unsigned int first_coord) {
+    unsigned int num_items = (m_num_coords_vel_boundary + m_num_coords_vel_internal) / 6;
+    unsigned int num_coords_vel_bou_mod = m_num_coords_vel_boundary + m_num_coords_modal;
+    unsigned int num_new = num_coords_vel_bou_mod - first_coord;
+
+    // velocity rows of the reduction matrix (without the internal Lagrange multipliers), and the columns to process
+    auto Psi = m_Psi.topRows(6 * num_items);
+    ChMatrixDynamic<> Psi_new = Psi.rightCols(num_new);
+    ChMatrixDynamic<> MPsi_new = m_full_M_loc * Psi_new;
+
+    std::vector<ChVector3d> pos_F0(num_items);
+    std::vector<ChMatrix33<>> rot_F0(num_items);
+    std::vector<ChMatrix33<>> inertia(num_items);
+    for (unsigned int i = 0; i < num_items; ++i) {
+        GetInitialItemFrame(i, pos_F0[i], rot_F0[i]);
+        inertia[i] = m_full_M_loc.block(6 * i + 3, 6 * i + 3, 3, 3).toDense();
+    }
+
+    if (first_coord == 0) {
+        for (auto& N : m_N_red)
+            N.setZero(num_coords_vel_bou_mod, num_coords_vel_bou_mod);
+        m_C_red.setZero(num_coords_vel_bou_mod, 9);
+    }
+
+    // new columns of N_k, and its new rows by skew symmetry
+    for (int k = 0; k < 3; ++k) {
+        ChVector3d e_k(0, 0, 0);
+        e_k[k] = 1;
+        ChMatrixDynamic<> EPsi(6 * num_items, num_new);  // E_k * Psi
+        ChMatrixDynamic<> SPsi(6 * num_items, num_new);  // (M E_k + E_k M - J_k) * Psi
+        for (unsigned int i = 0; i < num_items; ++i) {
+            ChStarMatrix33<> E_t(e_k);
+            ChStarMatrix33<> E_r(rot_F0[i] * e_k);
+            ChStarMatrix33<> J_k(inertia[i] * (rot_F0[i] * e_k));
+            EPsi.middleRows(6 * i, 3) = E_t * Psi_new.middleRows(6 * i, 3);
+            EPsi.middleRows(6 * i + 3, 3) = E_r * Psi_new.middleRows(6 * i + 3, 3);
+            SPsi.middleRows(6 * i, 3) = E_t * MPsi_new.middleRows(6 * i, 3);
+            SPsi.middleRows(6 * i + 3, 3) = E_r * MPsi_new.middleRows(6 * i + 3, 3) - J_k * Psi_new.middleRows(6 * i + 3, 3);
+        }
+        SPsi += m_full_M_loc * EPsi;
+
+        ChMatrixDynamic<> N_new = Psi.transpose() * SPsi;
+        ChMatrixDynamic<> N_corner = N_new.bottomRows(num_new);
+        m_N_red[k].rightCols(num_new) = N_new;
+        m_N_red[k].bottomRows(num_new) = -N_new.transpose();
+        m_N_red[k].bottomRightCorner(num_new, num_new) = 0.5 * (N_corner - N_corner.transpose());
+    }
+
+    // new rows of C, whose column 3 k + l is C_kl
+    ChMatrixDynamic<> c_full(6 * num_items, 9);
+    ChMatrixDynamic<> d_full(6 * num_items, 9);
+    c_full.setZero();
+    d_full.setZero();
+    for (int k = 0; k < 3; ++k) {
+        for (int l = 0; l < 3; ++l) {
+            ChVector3d e_k(0, 0, 0);
+            ChVector3d e_l(0, 0, 0);
+            e_k[k] = 1;
+            e_l[l] = 1;
+            for (unsigned int i = 0; i < num_items; ++i) {
+                c_full.block<3, 1>(6 * i, 3 * k + l) = e_k.Cross(e_l.Cross(pos_F0[i])).eigen();
+                d_full.block<3, 1>(6 * i + 3, 3 * k + l) = (rot_F0[i] * e_k).Cross(inertia[i] * (rot_F0[i] * e_l)).eigen();
+            }
+        }
+    }
+    m_C_red.bottomRows(num_new) = MPsi_new.transpose() * c_full + Psi_new.transpose() * d_full;
+}
+
+ChVectorDynamic<> ChCmsAssembly::ComputeQuadraticVelocityTerms(const ChVectorDynamic<>& v_loc) const {
+    ChVector3d w_F = m_floating_frame_F.GetAngVelLocal();
+
+    ChVectorDynamic<> h_B(v_loc.size());
+    h_B.setZero();
+    for (unsigned int i = 0; i < m_num_coords_vel_boundary / 6; ++i) {
+        ChVector3d pos_F0;
+        ChMatrix33<> rot_F0;
+        GetInitialItemFrame(i, pos_F0, rot_F0);
+        ChVector3d v_t(v_loc.segment(6 * i, 3));
+        ChVector3d v_r(v_loc.segment(6 * i + 3, 3));
+        h_B.segment(6 * i, 3) = (2.0 * w_F.Cross(v_t) - w_F.Cross(w_F.Cross(pos_F0))).eigen();
+        h_B.segment(6 * i + 3, 3) = (rot_F0 * w_F).Cross(v_r).eigen();
+    }
+
+    ChVectorN<double, 9> ww;
+    for (int k = 0; k < 3; ++k)
+        for (int l = 0; l < 3; ++l)
+            ww(3 * k + l) = w_F[k] * w_F[l];
+
+    return w_F.x() * (m_N_red[0] * v_loc) + w_F.y() * (m_N_red[1] * v_loc) + w_F.z() * (m_N_red[2] * v_loc) - m_C_red * ww - m_M_red * h_B;
+}
+
+ChMatrixDynamic<> ChCmsAssembly::ComputeQuadraticVelocityJacobian(const ChVectorDynamic<>& v_loc) const {
+    auto n = v_loc.size();
+    ChVector3d w_F = m_floating_frame_F.GetAngVelLocal();
+
+    // derivatives of h_B with respect to v (at constant w) and to w
+    ChMatrixDynamic<> dh_dv(n, n);
+    ChMatrixDynamic<> dh_dw(n, 3);
+    dh_dv.setZero();
+    dh_dw.setZero();
+    for (unsigned int i = 0; i < m_num_coords_vel_boundary / 6; ++i) {
+        ChVector3d pos_F0;
+        ChMatrix33<> rot_F0;
+        GetInitialItemFrame(i, pos_F0, rot_F0);
+        ChVector3d v_t(v_loc.segment(6 * i, 3));
+        ChVector3d v_r(v_loc.segment(6 * i + 3, 3));
+        dh_dv.block<3, 3>(6 * i, 6 * i) = 2.0 * ChStarMatrix33<>(w_F);
+        dh_dv.block<3, 3>(6 * i + 3, 6 * i + 3) = ChStarMatrix33<>(rot_F0 * w_F);
+        // the derivative of w x (w x X0) is (w.X0) I + w X0^T - 2 X0 w^T
+        dh_dw.block<3, 3>(6 * i, 0) =
+            -2.0 * ChStarMatrix33<>(v_t) - Vdot(w_F, pos_F0) * ChMatrix33<>(1.0) - w_F.eigen() * pos_F0.eigen().transpose() + 2.0 * pos_F0.eigen() * w_F.eigen().transpose();
+        dh_dw.block<3, 3>(6 * i + 3, 0) = -ChStarMatrix33<>(v_r) * rot_F0;
+    }
+
+    // derivatives of the products w_k w_l (column 3 k + l of C) with respect to w
+    ChMatrixNM<double, 9, 3> dww_dw;
+    dww_dw.setZero();
+    for (int k = 0; k < 3; ++k) {
+        for (int l = 0; l < 3; ++l) {
+            dww_dw(3 * k + l, k) += w_F[l];
+            dww_dw(3 * k + l, l) += w_F[k];
+        }
+    }
+
+    // derivative of the quadratic velocity terms with respect to w, which depends on v through w = Q_0.bottomRows(3) * v
+    ChMatrixDynamic<> dg_dw(n, 3);
+    for (int k = 0; k < 3; ++k)
+        dg_dw.col(k) = m_N_red[k] * v_loc;
+    dg_dw -= m_C_red * dww_dw + m_M_red * dh_dw;
+
+    return w_F.x() * m_N_red[0] + w_F.y() * m_N_red[1] + w_F.z() * m_N_red[2] - m_M_red * dh_dv + dg_dw * m_Q_0.bottomRows(3);
+}
+
 void ChCmsAssembly::ComputeModalKRMmatricesGlobal(double Kfactor, double Rfactor, double Mfactor) {
     if (!m_is_model_reduced)
         return;
@@ -936,6 +1166,10 @@ void ChCmsAssembly::ComputeModalKRMmatricesGlobal(double Kfactor, double Rfactor
 
         m_K_red.bottomRightCorner(m_num_coords_static_correction, m_num_coords_static_correction) = m_Psi_Cor.transpose() * m_K_II_loc * m_Psi_Cor;
     }
+
+    // Update the inertia invariants for the static correction mode
+    if (m_num_coords_static_correction)
+        ComputeInertiaInvariants(m_num_coords_vel_boundary + m_num_coords_modal - m_num_coords_static_correction);
 
     // Since we might do not have the information of R_II_loc, we have to neglect the effect of the static correction
     // mode in terms of damping
@@ -994,55 +1228,10 @@ void ChCmsAssembly::ComputeModalKRMmatricesGlobal(double Kfactor, double Rfactor
         m_modal_K.noalias() += GetCorotationalTransformation((-V_F1 + m_PTKredP * V_F2) * m_P_F * m_Q_0);
     }
 
-    ChMatrixDynamic<> O_F;
-    O_F.setZero(num_coords_vel_bou_mod, num_coords_vel_bou_mod);
-    for (unsigned int i_bou = 0; i_bou < m_num_coords_vel_boundary / 6; i_bou++)
-        O_F.block<3, 3>(6 * i_bou, 6 * i_bou) = ChStarMatrix33<>(m_floating_frame_F.GetAngVelLocal());
-
-    // Inertial damping matrix, also known as gyroscopic damping matrix
+    // Inertial (gyroscopic) damping matrix: the Jacobian of the quadratic velocity terms of the inertial forces with
+    // respect to the velocities. Their Jacobian with respect to the positions (inertial stiffness) is left out.
     if (Rfactor)
-        m_modal_R.noalias() += GetCorotationalTransformation(O_F * m_M_red);
-
-    // Inertial stiffness matrix, is zero
-
-    if (!m_use_linear_inertial_term && (Rfactor || Kfactor)) {
-        // For internal test:
-        // the below code might cause numerical instabilities
-
-        ChStateDelta a_mod;  // =[qB_dtdt; eta_dtdt]
-        a_mod.setZero(num_coords_vel_bou_mod, nullptr);
-        IntStateGatherAcceleration(0, a_mod);
-
-        ChMatrixDynamic<> V;
-        V.setZero(num_coords_vel_bou_mod, 6);
-        for (unsigned int i_bou = 0; i_bou < m_num_coords_vel_boundary / 6; i_bou++) {
-            V.block<3, 3>(6 * i_bou, 3) = ChStarMatrix33<>(m_floating_frame_F.GetRot().RotateBack(v_mod.segment(6 * i_bou, 3)));
-        }
-
-        ChVectorDynamic<> v_mod_loc(m_num_coords_vel);
-        v_mod_loc.tail(m_num_coords_modal) = v_mod.tail(m_num_coords_modal);
-        for (unsigned int i_node = 0; i_node < m_num_coords_vel_boundary / 6; ++i_node) {
-            v_mod_loc.segment(6 * i_node, 3) = m_floating_frame_F.GetRot().RotateBack(v_mod.segment(6 * i_node, 3)).eigen();
-            v_mod_loc.segment(6 * i_node + 3, 3) = v_mod.segment(6 * i_node + 3, 3);
-        }
-
-        ChMatrixDynamic<> V_rmom;
-        V_rmom.setZero(num_coords_vel_bou_mod, 6);
-        ChVectorDynamic<> momen = m_M_red * v_mod_loc;
-        for (unsigned int i_bou = 0; i_bou < m_num_coords_vel_boundary / 6; i_bou++) {
-            V_rmom.block<3, 3>(6 * i_bou, 3) = ChStarMatrix33<>(momen.segment(6 * i_bou, 3));
-        }
-        ChMatrixDynamic<> MVPFQ = m_M_red * V * m_P_F * m_Q_0;
-        ChMatrixDynamic<> VrPFQ = V_rmom * m_P_F * m_Q_0;
-
-        if (Rfactor) {
-            m_modal_R.noalias() += GetCorotationalTransformation(-m_M_red * O_F + (MVPFQ - MVPFQ.transpose()) + (VrPFQ.transpose() - VrPFQ));
-        }
-
-        // Two more terms are left out on purpose: the damping terms from the angular velocities and momenta of the
-        // boundary nodes (they make the integration diverge) and the inertial stiffness matrix (harmful for the
-        // integration).
-    }
+        m_modal_R.noalias() += GetCorotationalTransformation(ComputeQuadraticVelocityJacobian(TransformAbsToCorotational(v_mod)));
 }
 
 void ChCmsAssembly::SetupModalData(unsigned int nmodes_reduction) {
@@ -2331,7 +2520,7 @@ void ChCmsAssembly::IntLoadResidual_F(const unsigned int off,  // offset in R re
         // note: - sign
         R.segment(off, m_num_coords_vel_boundary + m_num_coords_modal) -= c * f_mod;
 
-        // 2. add quadratic velocity term
+        // 2. add the quadratic velocity terms of the inertial forces (see ComputeInertiaInvariants)
         {
             double fooT;
             ChState x_mod;       // =[qB; eta]
@@ -2340,70 +2529,7 @@ void ChCmsAssembly::IntLoadResidual_F(const unsigned int off,  // offset in R re
             v_mod.setZero(num_coords_vel_bou_mod, nullptr);
             IntStateGather(0, x_mod, 0, v_mod, fooT);
 
-            // Quadratic velocity term of the reduced modal superelement, g_quadvel = T(O_F * M_red) * v_mod, where O_F
-            // holds the skew-symmetric matrix of the angular velocity of F in the translational blocks of the boundary
-            // nodes and T() is the corotational transformation; computed without forming these matrices.
-            ChVectorDynamic<> g_quadvel(num_coords_vel_bou_mod);
-            g_quadvel = v_mod;
-
-            for (unsigned int i_bou = 0; i_bou < m_num_coords_vel_boundary; i_bou += 6) {
-                g_quadvel.segment(i_bou, Eigen::fix<3>) = m_floating_frame_F.GetRotMat().transpose() * v_mod.segment(i_bou, Eigen::fix<3>);
-            }
-
-            // g_quadvel will end up having 'm_num_coords_modal' zeros at the tail of the vector;
-            // So we might avoid computing the last m_num_coords_modal rows of m_M_red*g_quadvel.
-            // We might be tempted to do: g_quadvel.head(m_num_coords_vel_boundary) = m_M_red.topRows(m_num_coords_vel_boundary) * g_quadvel;
-            // but that would be wrong because g_quadvel will be written on the left side while being read at right side;
-            // Eigen might create a temporary on-the-fly but it is better to not rely on this automatic behaviour and do:
-            // ChVectorDynamic<> g_quadvel_head_b = g_quadvel.head(m_num_coords_vel_boundary);
-            // g_quadvel.head(m_num_coords_vel_boundary).noalias() = m_M_red.topRows(m_num_coords_vel_boundary) * g_quadvel_head_b;
-            // This might be significantly better if m_num_coords_vel_boundary<<num_coords_vel_bou_mod.
-            // Need to make benchmarks.
-            g_quadvel = m_M_red * g_quadvel;
-
-            auto omega_F = ChStarMatrix33<>(m_floating_frame_F.GetAngVelLocal());
-            for (unsigned int i_bou = 0; i_bou < m_num_coords_vel_boundary; i_bou += 6) {
-                g_quadvel.segment(i_bou, 3) = m_floating_frame_F.GetRotMat() * (omega_F * g_quadvel.segment(i_bou, 3));
-                g_quadvel.segment(i_bou + 3, 3).setZero();
-            }
-
-            g_quadvel.bottomRows(m_num_coords_modal).setZero();
-
-            if (!m_use_linear_inertial_term) {
-                // Nonlinear inertial term, g_nonlin = (mat_M - mat_M^T) * v_mod with mat_M = T(M_red * V * P_F * Q_0),
-                // where V holds the skew-symmetric matrices of the local velocities of the boundary nodes; computed
-                // without forming these matrices.
-                ChVectorDynamic<> g_nonlinA = TransformAbsToCorotational(v_mod);
-                g_nonlinA = m_Q_0 * g_nonlinA;
-                g_nonlinA = m_P_F * g_nonlinA;
-                ChVectorDynamic<> g_nonlinA_temp(num_coords_vel_bou_mod);
-                g_nonlinA_temp.setZero();
-                ChVectorN<double, 3> g_nonlinA_tail = g_nonlinA.tail(3);
-                for (unsigned int i_bou = 0; i_bou < m_num_coords_vel_boundary; i_bou += 6) {
-                    g_nonlinA_temp.segment(i_bou, 3) = (m_floating_frame_F.GetRotMat().transpose() * v_mod.segment(i_bou, 3)).cross(g_nonlinA_tail);
-                }
-                g_nonlinA = m_M_red * g_nonlinA_temp;
-                g_nonlinA = TransformCorotationalToAbs(g_nonlinA);
-
-                ChVectorDynamic<> g_nonlinB = TransformAbsToCorotational(v_mod);
-                g_nonlinB = m_M_red.transpose() * g_nonlinB;
-                ChVectorDynamic<> g_nonlinB_temp(6);
-                g_nonlinB_temp.setZero();
-                for (unsigned int i_bou = 0; i_bou < m_num_coords_vel_boundary; i_bou += 6) {
-                    ChVectorN<double, 3> g_nonlinB_p = g_nonlinB.segment(i_bou, 3);
-                    g_nonlinB_temp.tail(3) += g_nonlinB_p.cross(m_floating_frame_F.GetRotMat().transpose() * v_mod.segment(i_bou, 3));
-                }
-                g_nonlinB = m_P_F.transpose() * g_nonlinB_temp;
-                g_nonlinB = m_Q_0.transpose() * g_nonlinB;
-                g_nonlinB = TransformCorotationalToAbs(g_nonlinB);
-
-                ChVectorDynamic<> g_nonlin = g_nonlinA - g_nonlinB;
-
-                g_quadvel += g_nonlin;
-
-                // The term from the angular velocities of the boundary nodes is left out on purpose: it makes the
-                // integration diverge.
-            }
+            ChVectorDynamic<> g_quadvel = TransformCorotationalToAbs(ComputeQuadraticVelocityTerms(TransformAbsToCorotational(v_mod)));
 
             // note: - sign
             R.segment(off, m_num_coords_vel_boundary + m_num_coords_modal) -= c * g_quadvel;
@@ -2586,8 +2712,6 @@ void ChCmsAssembly::IntLoadResidual_F(const unsigned int off,  // offset in R re
 
             R.segment(off, m_num_coords_vel_boundary + m_num_coords_modal) += c * f_reduced;
         }
-
-        // todo: add gyroscopic torques for internal bodies and internal meshes
     }
 }
 
@@ -3081,7 +3205,6 @@ bool ChCmsAssembly::LoadReducedModel(ChArchiveIn& archive_in) {
     archive_in >> CHNVP(m_verbose);
     archive_in >> CHNVP(m_internal_nodes_update);
     archive_in >> CHNVP(m_modal_automatic_gravity);
-    archive_in >> CHNVP(m_use_linear_inertial_term);
     archive_in >> CHNVP(m_scaling_factor_CqI);
     archive_in >> CHNVP(m_num_coords_modal);
     archive_in >> CHNVP(m_num_coords_static_correction);
@@ -3122,6 +3245,10 @@ bool ChCmsAssembly::LoadReducedModel(ChArchiveIn& archive_in) {
     }
 
     Setup();
+
+    // the inertia invariants are not archived
+    if (m_is_model_reduced)
+        ComputeInertiaInvariants();
 
     return true;
 }
@@ -3190,7 +3317,6 @@ bool ChCmsAssembly::SaveReducedModel(ChArchiveOut& archive_out) const {
     archive_out << CHNVP(m_verbose);
     archive_out << CHNVP(m_internal_nodes_update);
     archive_out << CHNVP(m_modal_automatic_gravity);
-    archive_out << CHNVP(m_use_linear_inertial_term);
     archive_out << CHNVP(m_scaling_factor_CqI);
     archive_out << CHNVP(m_num_coords_modal);
     archive_out << CHNVP(m_num_coords_static_correction);

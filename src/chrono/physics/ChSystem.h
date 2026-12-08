@@ -259,6 +259,8 @@ class ChApi ChSystem : public ChIntegrableIIorder {
     /// These values can also be combined using bit operations.
     /// Returns NOT_CONVERGED if the assembly failed (impossible assembly?) and ACCELERATION_INACCURATE if the
     /// accelerations and reactions are not accurate to the tolerance set with SetAssemblyAccelerationTolerance().
+    /// The relative residuals of the position- and velocity-level constraints at the state left by the assembly are
+    /// recorded without changing it (see GetAssemblyPositionResidual() and GetAssemblyVelocityResidual()).
     /// The maximum number of iterations and the tolerance refer to the Newton-Raphson iteration for position-level.
     /// Iterations and tolerance for the inner linear solver must be set on the solver itself. Accurate accelerations
     /// require an accurate solver: prefer a direct solver, MINRES, GMRES or, with unilateral constraints,
@@ -292,6 +294,26 @@ class ChApi ChSystem : public ChIntegrableIIorder {
     /// This is the ratio that DoAssembly() compared with the tolerance (see SetAssemblyAccelerationTolerance()), or 0
     /// if the last assembly did not include the acceleration level or returned NOT_CONVERGED.
     double GetAssemblyAccelerationError() const { return assembly_acc_error; }
+
+    /// Get the relative residual of the position-level constraints at the state left by the last assembly.
+    /// For each constraint equation C_i = 0 imposed at position level, |C_i| is divided by the change of C_i under a
+    /// displacement of the model by its own size: the translations of bodies and nodes by the size of the model (the
+    /// diagonal of the bounding box of the bodies that are not fixed, the mesh nodes and the frames of the links), and
+    /// rotations and other coordinates by 1. The largest ratio is returned: for a constraint on lengths, it is the
+    /// violation as a fraction of the size of the model (divided by a factor of order 1), and for one on angles, about the
+    /// violation in radians; it does not depend on the units of the model. DoAssembly() computes it at every call that
+    /// performs an assembly, without changing the state, so it also tells whether a state kept by an acceleration-level
+    /// assembly requested alone satisfies the constraints; it is 0 if the last call performed no assembly. A unilateral
+    /// constraint counts only when violated.
+    double GetAssemblyPositionResidual() const { return m_assembly_pos_residual; }
+
+    /// Get the relative residual of the velocity-level constraints at the state left by the last assembly.
+    /// For each velocity-level constraint equation Cq_i v + Ct_i = 0, its residual is divided by the sum of the
+    /// magnitudes of its terms (|Ct_i| and |Cq_ik v_k| for each coordinate k), and the largest ratio is returned; an
+    /// equation whose terms all vanish, as at rest, contributes 0. The ratio does not depend on the units of the model.
+    /// Like GetAssemblyPositionResidual(), it is computed by DoAssembly() at every call that performs an assembly. A
+    /// unilateral constraint counts only when it is closed and approaching.
+    double GetAssemblyVelocityResidual() const { return m_assembly_vel_residual; }
 
     /// Remove redundant constraints through QR decomposition of the constraints Jacobian matrix.
     /// This function can be used to improve the stability and performance of the system by removing redundant
@@ -906,6 +928,11 @@ class ChApi ChSystem : public ChIntegrableIIorder {
     /// acceleration-level problem.
     double ComputeAssemblyAccelerationError(bool direct, double dt);
 
+    /// Compute the relative residuals of the position- and velocity-level constraints at the current state.
+    /// See GetAssemblyPositionResidual() and GetAssemblyVelocityResidual(). The state is not changed; the system
+    /// descriptor is used as workspace.
+    void ComputeAssemblyResiduals();
+
     std::string m_name;                                     ///< system name
     ChAssembly assembly;                                    ///< underlying mechanical assembly
     std::shared_ptr<ChContactContainer> contact_container;  ///< the container of contacts
@@ -925,8 +952,10 @@ class ChApi ChSystem : public ChIntegrableIIorder {
     double ch_time;  ///< simulation time of the system
     double step;     ///< time step
 
-    double assembly_acc_tol;    ///< tolerance for the accuracy check of the acceleration-level assembly
-    double assembly_acc_error;  ///< estimate of that check in the last acceleration-level assembly
+    double assembly_acc_tol;         ///< tolerance for the accuracy check of the acceleration-level assembly
+    double assembly_acc_error;       ///< estimate of that check in the last acceleration-level assembly
+    double m_assembly_pos_residual;  ///< relative residual of the position-level constraints after the last assembly
+    double m_assembly_vel_residual;  ///< relative residual of the velocity-level constraints after the last assembly
 
     bool use_sleeping;  ///< if true, put to sleep objects that come to rest
 
