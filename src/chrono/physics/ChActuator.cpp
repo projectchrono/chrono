@@ -72,7 +72,7 @@ void ChLinearActuator::SetActuatorInitialLength(double len) {
 }
 
 void ChLinearActuator::SetActuatorLength(double len, double vel) {
-    // Do nothing if not attached to bodies
+    // Do nothing if attached to bodies
     if (is_attached)
         return;
 
@@ -159,7 +159,7 @@ void ChLinearActuator::Update(double time, UpdateFlags update_flags) {
 
 // -----------------------------------------------------------------------------
 
-ChRotationalActuator::ChRotationalActuator() : ChActuator() {}
+ChRotationalActuator::ChRotationalActuator() : ChActuator(), m_turns(0), m_last_angle(0) {}
 
 void ChRotationalActuator::SetActuatorInitialAngle(double angle) {
     a_0 = angle;
@@ -168,7 +168,7 @@ void ChRotationalActuator::SetActuatorInitialAngle(double angle) {
 }
 
 void ChRotationalActuator::SetActuatorAngle(double angle, double ang_vel) {
-    // Do nothing if not attached to bodies
+    // Do nothing if attached to bodies
     if (is_attached)
         return;
 
@@ -211,7 +211,7 @@ void ChRotationalActuator::AdjustAngle() {
     if (m_last_angle > CH_PI_2 && a < 0)
         a += CH_2PI;
     if (m_last_angle < -CH_PI_2 && a > 0)
-        a -= CH_PI_2;
+        a -= CH_2PI;
 
     // Accumulate full turns
     if (m_last_angle - a > CH_PI)
@@ -247,10 +247,11 @@ void ChRotationalActuator::Connect(std::shared_ptr<ChBody> body1, std::shared_pt
     m_csys1 = m_body1->GetCoordsys().TransformParentToLocal(frame.GetCoordsys());
     m_csys2 = m_body2->GetCoordsys().TransformParentToLocal(frame.GetCoordsys());
 
-    // Calculate initial angle
+    // Calculate initial angle and restart the count of full turns
     CalcAngle();
     a_0 = a;
     m_last_angle = a;
+    m_turns = 0;
 
     // Resize temporary vector of generalized body forces
     m_Qforce.resize(12);
@@ -277,7 +278,6 @@ void ChRotationalActuator::Update(double time, UpdateFlags update_flags) {
         AdjustAngle();
 
         // Calculate torque along actuator axis
-        double angle = CH_2PI * m_turns + a;
         auto t = GetActuatorTorque(time);
         ChVector3d torque = t * m_axis;
 

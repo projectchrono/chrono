@@ -187,6 +187,10 @@ class ChApi ChRotationalActuator : public ChActuator {
     /// Can be used in a co-simulation interface.
     void SetActuatorAngle(double angle, double ang_vel);
 
+    /// Get the current actuator angle, including full revolutions.
+    /// For an actuator attached to bodies, the angle accumulates the full turns of body 2 relative to body 1.
+    double GetActuatorAngle() const { return CH_2PI * m_turns + a; }
+
     /// Get the current actuator torque.
     /// Can be used in a co-simulation interface.
     virtual double GetActuatorTorque(double time) = 0;
@@ -197,9 +201,9 @@ class ChApi ChRotationalActuator : public ChActuator {
     /// Update the physics item at current state.
     virtual void Update(double time, UpdateFlags update_flags) override final;
 
-    double a_0;  ///< initial actuator angle [red]
-    double a;    ///< current actuator angle [red]
-    double ad;   ///< current actuator angular speed [red/s]
+    double a_0;  ///< initial actuator angle [rad]
+    double a;    ///< current actuator angle, without the full turns counted internally (see GetActuatorAngle) [rad]
+    double ad;   ///< current actuator angular speed [rad/s]
 
     double T0;  ///< estimated initial loading torque
 
