@@ -5,6 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Fixed\] Lifetime of Python callbacks in PyChrono](#fixed-lifetime-of-python-callbacks-in-pychrono)
   - [\[Changed\] Refactoring of Chrono::Modal](#changed-refactoring-of-chronomodal)
   - [\[Changed\] Assembly analysis](#changed-assembly-analysis)
   - [\[Changed\] Renamed ChForce methods](#changed-renamed-chforce-methods)
@@ -157,6 +158,14 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Fixed] Lifetime of Python callbacks in PyChrono
+
+A Python object derived from a Chrono class and passed to Chrono to be stored, such as a motor function created inline (`motor.SetAngleFunction(MyFunction())`), was garbage-collected once the script dropped its last reference, and the next call from Chrono crashed the program. Chrono now keeps such an object alive for as long as it holds it and releases it afterwards, so a script no longer needs to keep its own reference.
+
+This covers functions (`ChFunction`, `ChFunctionPosition`, `ChFunctionRotation`), spring force and torque functors (`ChLinkTSDA::ForceFunctor`, `ChLinkRSDA::TorqueFunctor`), custom loads and loaders, contact, collision and collision system callbacks, static analysis callbacks, `ChRandomShapeCreator::AddBodyCallback`, `SCMTerrain::SoilParametersCallback`, and the YAML parser load and motor controllers. Callbacks registered through a raw pointer (`ChRobotActuation::RegisterPhaseChangeCallback`, `ChProximityContainer::RegisterAddProximityCallback`) and Python implementations of the `ChLoadable` interfaces still need a Python reference.
+
+A callback that keeps a reference to something that owns it (its system, its link, a vehicle) now forms a reference cycle through C++ that Python cannot free, so the callback and the system stay in memory until the program ends. Hold the system through `weakref.proxy`, or call `ChSystem::Clear()` once it is no longer needed. The PyChrono reference manual (section "Python classes derived from Chrono classes") gives an example.
 
 ## [Changed] Refactoring of Chrono::Modal
 

@@ -52,6 +52,10 @@
 %feature("director") chrono::ChLoadCustom;
 %feature("director") chrono::ChLoadCustomMultiple;
 
+// Keep Python subclasses alive while C++ holds them (Python only).
+%include "chrono_swig/interface/core/ChPythonDirector.i"
+%ChKeepPythonDirector(chrono::ChLoadBase)
+
 %template(vector_ChLoadable) std::vector<std::shared_ptr<chrono::ChLoadable>>;
 
 %ignore chrono::ChLoadBase::ComputeJacobian;
