@@ -12,6 +12,8 @@
 // Authors: Radu Serban
 // =============================================================================
 
+#include <cmath>
+
 #include "chrono/utils/ChUtils.h"
 #include "chrono/physics/ChActuator.h"
 
@@ -78,7 +80,17 @@ void ChActuator::LoadKRMMatrices(double Kfactor, double Rfactor, double Mfactor)
 
 // -----------------------------------------------------------------------------
 
-ChLinearActuator::ChLinearActuator() : ChActuator(), s_0(0), s(0), sd(0), F0(0), m_quad_accel(0) {
+ChLinearActuator::ChLinearActuator()
+    : ChActuator(),
+      s_0(0),
+      s(0),
+      sd(0),
+      F0(0),
+      m_quad_accel(0),
+      m_carrier1(chrono_types::make_shared<VisualCarrier>()),
+      m_carrier2(chrono_types::make_shared<VisualCarrier>()),
+      m_carrier_dir(0, 0, 1),
+      m_carrier_dir_set(false) {
     m_length_jac.setZero();
 }
 
@@ -123,6 +135,46 @@ void ChLinearActuator::Connect(std::shared_ptr<ChBody> body1, std::shared_ptr<Ch
     // Initialize the actuator length and its rate from the current body states
     UpdateKinematics();
     s_0 = s;
+
+    // Unless set by the user, the reference direction of the visual carriers is the axis of body 1 most nearly
+    // perpendicular to the actuator
+    if (!m_carrier_dir_set) {
+        ChVector3d axis = m_body1->TransformDirectionParentToLocal(m_aloc2 - m_aloc1);
+        int i = 0;
+        for (int j = 1; j < 3; j++) {
+            if (std::abs(axis[j]) < std::abs(axis[i]))
+                i = j;
+        }
+        m_carrier_dir = VNULL;
+        m_carrier_dir[i] = 1;
+    }
+    UpdateVisualCarriers(GetChTime(), UpdateFlags::NONE);
+}
+
+void ChLinearActuator::SetVisualCarrierDirection(const ChVector3d& dir) {
+    m_carrier_dir = dir;
+    m_carrier_dir_set = true;
+    UpdateVisualCarriers(GetChTime(), UpdateFlags::NONE);
+}
+
+void ChLinearActuator::UpdateVisualCarriers(double time, UpdateFlags update_flags) {
+    if (is_attached) {
+        // X axis from end point 1 toward end point 2, Z axis along the component of the reference direction
+        // perpendicular to it
+        ChVector3d axis = m_aloc2 - m_aloc1;
+        ChVector3d ref = m_body1->TransformDirectionLocalToParent(m_carrier_dir);
+        ChMatrix33<> rot;
+        rot.SetFromAxisX(axis, Vcross(ref, axis));
+        m_carrier1->m_frame = ChFrame<>(m_aloc1, rot);
+        m_carrier2->m_frame = ChFrame<>(m_aloc2, rot);
+    } else {
+        m_carrier1->m_frame = ChFrame<>();
+        m_carrier2->m_frame = ChFrame<>(ChVector3d(s, 0, 0), QUNIT);
+    }
+
+    // Update the visual models of the carriers (if requested)
+    m_carrier1->Update(time, update_flags);
+    m_carrier2->Update(time, update_flags);
 }
 
 void ChLinearActuator::UpdateKinematics() {
@@ -182,6 +234,9 @@ void ChLinearActuator::Update(double time, UpdateFlags update_flags) {
         double force = GetActuatorForce(time) - GetReflectedMass() * m_quad_accel;
         m_Qforce = force * m_length_jac;
     }
+
+    // Move the visual carriers with the actuator
+    UpdateVisualCarriers(time, update_flags);
 }
 
 void ChLinearActuator::ComputeCouplingKRM(ChMatrixRef H, double Kfactor, double Rfactor, double Mfactor) {

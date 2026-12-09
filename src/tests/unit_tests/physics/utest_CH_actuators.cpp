@@ -17,6 +17,7 @@
 //   constant term; the reaction torque between two free bodies
 // - TSDA: the force law, including its constant term
 // - linear actuator kinematics: the length, its rate and its acceleration for two bodies in general motion
+// - linear actuator visual carriers: their frames, with the default and a user-set reference direction, and stand-alone
 // - TSDA with a reflected mass (an inerter): the added inertia along the actuator axis, none across it, and none at
 //   constant actuator length
 // - hydraulic actuator with a throttle valve: the flows between the directional valve, hose 3, and the piston side
@@ -43,6 +44,7 @@
 #include "chrono/functions/ChFunctionConst.h"
 #include "chrono/functions/ChFunctionSineStep.h"
 #include "chrono/solver/ChDirectSolverLS.h"
+#include "chrono/assets/ChVisualShapeBox.h"
 
 using namespace chrono;
 
@@ -238,6 +240,83 @@ TEST(ChLinearActuator, kinematics) {
     ASSERT_NEAR(actuator->GetActuatorLength(), s_fd, 1e-12);
     ASSERT_NEAR(actuator->GetActuatorVelocity(), sd_fd, 1e-7);
     ASSERT_NEAR(actuator->GetActuatorAcceleration(), sdd_fd, 1e-5);
+}
+
+// The frames of the visual carriers of a linear actuator: origins at the end points, X axis from end point 1 toward end
+// point 2, Z axis along the component perpendicular to X of the reference direction (fixed in body 1). In a planar
+// mechanism, the default reference direction is the pin axis; with bodies in general positions, the frames follow the
+// bodies for a reference direction set by the user. For an actuator not attached to bodies, the carriers lie along the
+// X axis of the absolute frame. Shapes added to a carrier leave the actuator's own visual model unchanged.
+TEST(ChLinearActuator, visual_carriers) {
+    ChSystemNSC sys;
+
+    // Planar mechanism in the YZ plane: bodies turned about the X axis, attachment points in their YZ planes
+    auto body1 = chrono_types::make_shared<ChBody>();
+    body1->SetPos(ChVector3d(0, -0.3, 0.2));
+    body1->SetRot(QuatFromAngleX(0.4));
+    sys.AddBody(body1);
+
+    auto body2 = chrono_types::make_shared<ChBody>();
+    body2->SetPos(ChVector3d(0, 0.9, -0.6));
+    body2->SetRot(QuatFromAngleX(-0.7));
+    sys.AddBody(body2);
+
+    const ChVector3d loc1(0, -0.2, 0.5);  // attachment point on body 1 (body frame)
+    const ChVector3d loc2(0, 0.1, 0.2);   // attachment point on body 2 (body frame)
+
+    auto actuator = chrono_types::make_shared<ChActuatorTSDA>();
+    actuator->Connect(body1, body2, true, loc1, loc2);
+    sys.Add(actuator);
+
+    auto carrier1 = actuator->GetVisualCarrier1();
+    auto carrier2 = actuator->GetVisualCarrier2();
+    carrier1->AddVisualShape(chrono_types::make_shared<ChVisualShapeBox>(0.1, 0.1, 0.1));
+    ASSERT_EQ(actuator->GetVisualModel(), nullptr);
+
+    // Check the carrier frames against the current end points, for the given reference direction (body 1 frame)
+    auto check_frames = [&](const ChVector3d& dir) {
+        ChVector3d p1 = body1->TransformPointLocalToParent(loc1);
+        ChVector3d p2 = body2->TransformPointLocalToParent(loc2);
+        ChVector3d x = (p2 - p1).GetNormalized();
+        ChVector3d ref = body1->TransformDirectionLocalToParent(dir);
+        ChVector3d z = (ref - Vdot(ref, x) * x).GetNormalized();
+        ChFrame<> X1 = carrier1->GetVisualModelFrame();
+        ChFrame<> X2 = carrier2->GetVisualModelFrame();
+        ASSERT_NEAR((X1.GetPos() - p1).Length(), 0, 1e-12);
+        ASSERT_NEAR((X2.GetPos() - p2).Length(), 0, 1e-12);
+        for (const auto& X : {X1, X2}) {
+            ASSERT_NEAR((X.GetRotMat().GetAxisX() - x).Length(), 0, 1e-12);
+            ASSERT_NEAR((X.GetRotMat().GetAxisZ() - z).Length(), 0, 1e-12);
+        }
+    };
+
+    // Default reference direction: the pin axis (X axis of body 1), from the connection on
+    check_frames(VECT_X);
+    sys.Update(0.0);
+    check_frames(VECT_X);
+
+    // Bodies in general positions, with a reference direction set by the user
+    body1->SetPos(ChVector3d(0.1, -0.3, 0.2));
+    body1->SetRot(QuatFromAngleAxis(0.4, ChVector3d(1, 2, 3).GetNormalized()));
+    body2->SetPos(ChVector3d(1.4, 0.9, -0.6));
+    body2->SetRot(QuatFromAngleAxis(-0.7, ChVector3d(-2, 1, 1).GetNormalized()));
+    const ChVector3d dir(1, -1, 2);
+    actuator->SetVisualCarrierDirection(dir);
+    sys.Update(0.0);
+    check_frames(dir);
+
+    // Actuator not attached to bodies
+    ChSystemNSC sys_standalone;
+    auto standalone = chrono_types::make_shared<ChActuatorTSDA>();
+    sys_standalone.Add(standalone);
+    standalone->SetActuatorLength(0.8, 0.1);
+    sys_standalone.Update(0.0);
+    ChFrame<> X1 = standalone->GetVisualCarrier1()->GetVisualModelFrame();
+    ChFrame<> X2 = standalone->GetVisualCarrier2()->GetVisualModelFrame();
+    ASSERT_NEAR(X1.GetPos().Length(), 0, 1e-12);
+    ASSERT_NEAR((X2.GetPos() - ChVector3d(0.8, 0, 0)).Length(), 0, 1e-12);
+    ASSERT_NEAR((X1.GetRotMat() - ChMatrix33<>(1)).norm(), 0, 1e-12);
+    ASSERT_NEAR((X2.GetRotMat() - ChMatrix33<>(1)).norm(), 0, 1e-12);
 }
 
 // An inerter (ChActuatorTSDA with a reflected mass) between the ground and a free body. Along the actuator axis, the

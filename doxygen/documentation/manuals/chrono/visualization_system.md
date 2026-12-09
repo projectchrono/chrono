@@ -70,6 +70,17 @@ To conclude, a more pedantic way to achieve the very same effect of the example 
     body->AddVisualModel(vismodel);
 ~~~
 
+<h4>Linear actuators</h4>
+
+A linear actuator (@ref chrono::ChLinearActuator "ChLinearActuator", for example a hydraulic or an electromechanical actuator) is not a body, and it is usually drawn with a point-to-point shape in its own visual model, such as a @ref chrono::ChVisualShapeSegment "ChVisualShapeSegment" between its end points. Optionally, its two parts (for example the cylinder and the rod of a hydraulic actuator) can be drawn with shapes added to two _visual carriers_, one moving with each end point:
+
+~~~{.cpp}
+    actuator->GetVisualCarrier1()->AddVisualShape(cylinder_shape);
+    actuator->GetVisualCarrier2()->AddVisualShape(rod_shape);
+~~~
+
+Both carrier frames have their X axis along the actuator, from end point 1 toward end point 2, and their Z axis along a reference direction fixed in body 1; by default, this is the axis of body 1 most nearly perpendicular to the actuator, which in a planar mechanism is the pin axis (see @ref chrono::ChLinearActuator::SetVisualCarrierDirection "SetVisualCarrierDirection"). The origin of each carrier frame is at its end point. The carriers do not affect the dynamics. They are drawn by Chrono::VSG.
+
 ### Tutorials
 
 Refer to [demo_IRR_assets](@ref tutorial_demo_irr_assets) to have an overview on how to apply assets to rigid bodies.

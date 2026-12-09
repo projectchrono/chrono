@@ -119,6 +119,16 @@ class ChApi ChActuator : public ChExternalDynamicsODE {
 ///   (see GetActuatorForce) and s'' is the second time derivative of the actuator length. A stand-alone actuator cannot
 ///   account for it: the caller receives F only, and its own model must carry the reflected mass (for example, with a
 ///   ChActuatorTSDA given the same reflected mass).
+///
+/// Visualization:
+///   A linear actuator is usually drawn with a point-to-point shape in its own visual model, such as a
+///   ChVisualShapeSegment between its end points. Optionally, its two parts (for example the cylinder and the rod of a
+///   hydraulic actuator) can be drawn with shapes added to two visual carriers, one moving with each end point (see
+///   GetVisualCarrier1 and GetVisualCarrier2). Both carrier frames have their X axis along the actuator, from end point
+///   1 toward end point 2, and their Z axis along the component perpendicular to it of a reference direction fixed in
+///   body 1 (see SetVisualCarrierDirection); the origin of each frame is at its end point. For an actuator not attached
+///   to bodies, end point 1 is at the origin of the absolute frame and end point 2 at the actuator length along its X
+///   axis. The carriers do not affect the dynamics. They are drawn by Chrono::VSG.
 class ChApi ChLinearActuator : public ChActuator {
   public:
     virtual ~ChLinearActuator() {}
@@ -171,6 +181,20 @@ class ChApi ChLinearActuator : public ChActuator {
     /// See the class description. A derived class returning a positive value must do so from initialization on.
     virtual double GetReflectedMass() const { return 0; }
 
+    /// Get the visual carrier that moves with end point 1.
+    /// Shapes added to the carrier (see ChObj::AddVisualShape) move rigidly with it. See the class description.
+    std::shared_ptr<ChObj> GetVisualCarrier1() const { return m_carrier1; }
+
+    /// Get the visual carrier that moves with end point 2.
+    /// Shapes added to the carrier (see ChObj::AddVisualShape) move rigidly with it. See the class description.
+    std::shared_ptr<ChObj> GetVisualCarrier2() const { return m_carrier2; }
+
+    /// Set the reference direction for the frames of the visual carriers (fixed in body 1, in its local frame).
+    /// The Z axis of both carrier frames is along the component of this direction perpendicular to the actuator. By
+    /// default, Connect selects the axis of body 1 most nearly perpendicular to the actuator, which in a planar mechanism
+    /// is the pin axis.
+    void SetVisualCarrierDirection(const ChVector3d& dir);
+
   protected:
     ChLinearActuator();
 
@@ -207,6 +231,24 @@ class ChApi ChLinearActuator : public ChActuator {
 
     ChVectorN<double, 12> m_length_jac;  ///< Jacobian of the length rate with respect to the body velocities
     double m_quad_accel;                 ///< quadratic velocity term of the length acceleration
+
+  private:
+    /// Object whose visual model moves with one end of the actuator.
+    class VisualCarrier : public ChObj {
+      public:
+        virtual VisualCarrier* Clone() const override { return new VisualCarrier(*this); }
+        virtual ChFrame<> GetVisualModelFrame(unsigned int nclone = 0) const override { return m_frame; }
+
+        ChFrame<> m_frame;  ///< carrier frame (absolute)
+    };
+
+    /// Update the frames of the visual carriers and, if requested, their visual models.
+    void UpdateVisualCarriers(double time, UpdateFlags update_flags);
+
+    std::shared_ptr<VisualCarrier> m_carrier1;  ///< visual carrier moving with end point 1
+    std::shared_ptr<VisualCarrier> m_carrier2;  ///< visual carrier moving with end point 2
+    ChVector3d m_carrier_dir;                   ///< reference direction of the carrier frames (body 1 frame)
+    bool m_carrier_dir_set;                     ///< true if the reference direction was set by the user
 };
 
 /// Base class for a rotational actuator acting between two bodies.

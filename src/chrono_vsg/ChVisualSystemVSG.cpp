@@ -23,6 +23,7 @@
 
 #include "chrono/utils/ChUtils.h"
 #include "chrono/collision/bullet/ChCollisionUtilsBullet.h"
+#include "chrono/physics/ChActuator.h"
 
 #include "chrono_vsg/ChVisualSystemVSG.h"
 #include "chrono_vsg/impl/BaseGuiComponents.h"
@@ -1736,6 +1737,7 @@ void ChVisualSystemVSG::BindItem(std::shared_ptr<ChPhysicsItem> item) {
         BindVisualShapesMutable(item, ObjectType::OTHER);
         BindPointPoint(item);
     }
+    BindVisualCarriers(item);
 }
 
 void ChVisualSystemVSG::BindAll() {
@@ -1810,6 +1812,7 @@ void ChVisualSystemVSG::BindAssembly(const ChAssembly& assembly) {
     for (const auto& item : assembly.GetOtherPhysicsItems()) {
         BindVisualShapesMutable(item, ObjectType::OTHER);
         BindPointPoint(item);
+        BindVisualCarriers(item);
         if (const auto& pcloud = std::dynamic_pointer_cast<ChParticleCloud>(item))
             BindParticleCloud(pcloud);
         if (const auto& assmbly = std::dynamic_pointer_cast<ChAssembly>(item))
@@ -2086,6 +2089,15 @@ void ChVisualSystemVSG::BindPointPoint(const std::shared_ptr<ChObj>& obj) {
             group->setValue("Transform", transform);
             m_pointpointScene->addChild(mask_springs, group);
         }
+    }
+}
+
+void ChVisualSystemVSG::BindVisualCarriers(const std::shared_ptr<ChPhysicsItem>& item) {
+    // The carriers move with the two ends of the actuator; their transforms are updated with those of all other objects
+    // with fixed shapes
+    if (const auto& actuator = std::dynamic_pointer_cast<ChLinearActuator>(item)) {
+        BindVisualShapesFixed(actuator->GetVisualCarrier1(), ObjectType::OTHER);
+        BindVisualShapesFixed(actuator->GetVisualCarrier2(), ObjectType::OTHER);
     }
 }
 

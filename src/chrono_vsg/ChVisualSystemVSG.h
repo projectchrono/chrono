@@ -618,6 +618,9 @@ class CH_VSG_API ChVisualSystemVSG : virtual public ChVisualSystem {
     /// Bind point-point visual assets in the visual model associated with the given Chrono object.
     void BindPointPoint(const std::shared_ptr<ChObj>& item);
 
+    /// Bind the visual models of the visual carriers of a linear actuator (if the given item is one).
+    void BindVisualCarriers(const std::shared_ptr<ChPhysicsItem>& item);
+
     /// Bind the visual model associated with a particle cloud.
     void BindParticleCloud(const std::shared_ptr<ChParticleCloud>& pcloud);
 
