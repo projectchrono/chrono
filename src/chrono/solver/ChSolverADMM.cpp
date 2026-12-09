@@ -12,7 +12,9 @@
 // Authors: Alessandro Tasora
 // =============================================================================
 
+#include <algorithm>
 #include <cmath>
+#include <limits>
 
 #include "chrono/core/ChSparsityPatternLearner.h"
 #include "chrono/utils/ChConstants.h"
@@ -20,6 +22,40 @@
 #include "chrono/solver/ChSolverADMM.h"
 
 namespace chrono {
+
+namespace {
+
+void ComputeConstraintScaling(const std::vector<ChConstraint*>& mconstraints, int nc, ChVectorDynamic<>& S) {
+    // Square root of the diagonal of N (mass-matrix contribution only).
+    // Degenerate constraints with zero or negligible Schur complement keep unit scaling to avoid dividing by zero.
+    S.setZero(nc);
+    int d_i = 0;
+    double Smax = 0.0;
+    for (unsigned int ic = 0; ic < mconstraints.size(); ic++) {
+        if (mconstraints[ic]->IsActive()) {
+            double g_i = mconstraints[ic]->GetSchurComplement();
+            double s_i = (std::isfinite(g_i) && g_i > 0.0) ? std::sqrt(g_i) : 0.0;
+            S(d_i, 0) = s_i;
+            Smax = std::max(Smax, s_i);
+            ++d_i;
+        }
+    }
+    const double floor_tol = std::numeric_limits<double>::epsilon() * Smax;
+    for (int i = 0; i < nc; ++i) {
+        if (!(S(i, 0) > floor_tol))
+            S(i, 0) = 1.0;
+    }
+}
+
+double ComputeBalancedUnscaledFactor(double r_prim_pre, double r_dual_pre, double max_factor) {
+    if (r_dual_pre > 0.0)
+        return std::sqrt(r_prim_pre / r_dual_pre);
+    if (r_prim_pre > 0.0)
+        return max_factor;
+    return 1.0;
+}
+
+}  // namespace
 
 // Register into the object factory, to enable run-time dynamic creation and persistence
 CH_FACTORY_REGISTER(ChSolverADMM)
@@ -169,16 +205,8 @@ double ChSolverADMM::_SolveBasic(ChSystemDescriptor& sysd) {
         //  g_i=[Cq_i]*[invM_i]*[Cq_i]'
         sysd.SchurComplementUpdateConstraints(true);
 
-        // The vector with the diagonal of the N matrix
-        S.setZero();
-        int d_i = 0;
-        for (unsigned int ic = 0; ic < mconstraints.size(); ic++)
-            if (mconstraints[ic]->IsActive()) {
-                S(d_i, 0) = std::sqrt(
-                    mconstraints[ic]->GetSchurComplement());  // square root of diagonal of N, just mass matrices
-                                                              // considered, no stiffness matrices anyway
-                ++d_i;
-            }
+        // The vector with the square root of the diagonal of the N matrix
+        ComputeConstraintScaling(mconstraints, nc, S);
         // Now we should scale Cq, E, b as
         // Cq = Cq*diag(S);
         // E = diag(S)*E*diag(S);
@@ -363,7 +391,7 @@ double ChSolverADMM::_SolveBasic(ChSystemDescriptor& sysd) {
             }
 
             if (this->stepadjust_type == AdmmStepType::BALANCED_UNSCALED) {
-                rhofactor = std::sqrt(r_prim_pre / r_dual_pre);
+                rhofactor = ComputeBalancedUnscaledFactor(r_prim_pre, r_dual_pre, this->stepadjust_maxfactor);
             }
 
             if (this->stepadjust_type == AdmmStepType::BALANCED_FAST) {
@@ -568,16 +596,8 @@ double ChSolverADMM::_SolveFast(ChSystemDescriptor& sysd) {
         //  g_i=[Cq_i]*[invM_i]*[Cq_i]'
         sysd.SchurComplementUpdateConstraints(true);
 
-        // The vector with the diagonal of the N matrix
-        S.setZero();
-        int d_i = 0;
-        for (unsigned int ic = 0; ic < mconstraints.size(); ic++)
-            if (mconstraints[ic]->IsActive()) {
-                S(d_i, 0) = std::sqrt(
-                    mconstraints[ic]->GetSchurComplement());  // square root of diagonal of N, just mass matrices
-                                                              // considered, no stiffness matrices anyway
-                ++d_i;
-            }
+        // The vector with the square root of the diagonal of the N matrix
+        ComputeConstraintScaling(mconstraints, nc, S);
         // Now we should scale Cq, E, b as
         // Cq = Cq*diag(S);
         // E = diag(S)*E*diag(S);
@@ -777,7 +797,7 @@ double ChSolverADMM::_SolveFast(ChSystemDescriptor& sysd) {
             }
 
             if (this->stepadjust_type == AdmmStepType::BALANCED_UNSCALED) {
-                rhofactor = std::sqrt(r_prim_pre / r_dual_pre);
+                rhofactor = ComputeBalancedUnscaledFactor(r_prim_pre, r_dual_pre, this->stepadjust_maxfactor);
             }
 
             if (this->stepadjust_type == AdmmStepType::BALANCED_FAST) {
