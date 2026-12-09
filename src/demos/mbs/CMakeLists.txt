@@ -27,6 +27,9 @@ set(DEMOS
   demo_MBS_hydraulic_actuator
   demo_MBS_hydraulic_crane
   demo_MBS_hydraulic_crane_cosim
+  demo_MBS_electromechanical_actuator
+  demo_MBS_electromechanical_crane
+  demo_MBS_electromechanical_crane_cosim
   demo_MBS_custom_collision
   demo_MBS_spinning_tops
   demo_MBS_joint_lock
@@ -136,3 +139,8 @@ foreach(PROGRAM ${DEMOS})
 
   install(TARGETS ${PROGRAM} CONFIGURATIONS Release CONFIGURATIONS Release DESTINATION ${CH_INSTALL_DEMO})
 endforeach()
+
+#--------------------------------------------------------------
+
+# Demos with model files of their own
+add_subdirectory(log_crane)
