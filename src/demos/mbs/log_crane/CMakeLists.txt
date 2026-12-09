@@ -21,6 +21,10 @@ if(CH_ENABLE_MODULE_VSG)
     list(APPEND LIBS Chrono_vsg)
 endif()
 
+if(CH_ENABLE_MODULE_POSTPROCESS)
+    list(APPEND LIBS Chrono_postprocess)
+endif()
+
 #--------------------------------------------------------------
 
 foreach(PROGRAM ${DEMOS})

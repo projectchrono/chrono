@@ -235,6 +235,10 @@ void PatuCrane::ConnectActuators(std::shared_ptr<ChLinearActuator> lift, std::sh
         AddMesh(lift->GetVisualCarrier2(), "lift_cylinder", turned);
         AddMesh(tilt->GetVisualCarrier1(), "tilt_cylinder", ChFrame<>());
         AddMesh(tilt->GetVisualCarrier2(), "tilt_rod", turned);
+        lift->GetVisualCarrier1()->SetName("lift rod");
+        lift->GetVisualCarrier2()->SetName("lift cylinder");
+        tilt->GetVisualCarrier1()->SetName("tilt cylinder");
+        tilt->GetVisualCarrier2()->SetName("tilt rod");
     } else {
         // Segments between the actuator end points
         lift->AddVisualShape(chrono_types::make_shared<ChVisualShapeSegment>());
