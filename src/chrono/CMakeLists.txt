@@ -293,6 +293,7 @@ set(Chrono_physics_actuators_SOURCES
     physics/ChActuator.cpp
     physics/ChHydraulicCircuit.cpp
     physics/ChHydraulicActuator.cpp
+    physics/ChElectricDrive.cpp
     physics/ChElectromechanicalActuator.cpp
     )
 set(Chrono_physics_actuators_HEADERS
@@ -301,6 +302,7 @@ set(Chrono_physics_actuators_HEADERS
     physics/ChActuatorRSDA.h
     physics/ChHydraulicCircuit.h
     physics/ChHydraulicActuator.h
+    physics/ChElectricDrive.h
     physics/ChElectromechanicalActuator.h
     )
 source_group(physics\\actuators FILES ${Chrono_physics_actuators_SOURCES} ${Chrono_physics_actuators_HEADERS})

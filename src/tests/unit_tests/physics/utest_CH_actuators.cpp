@@ -20,9 +20,13 @@
 // - TSDA with a reflected mass (an inerter): the added inertia along the actuator axis, none across it, and none at
 //   constant actuator length
 // - hydraulic actuator with a throttle valve: the flows between the directional valve, hose 3, and the piston side
+// - PMSM: the electromagnetic torque with unequal inductances
+// - electromechanical actuator: the equilibrium initial conditions (against the values of the paper), the analytic
+//   Jacobian, and an actuator lifting a slider (holding it in place, then moving it at the commanded speed)
 //
 // =============================================================================
 
+#include <algorithm>
 #include <cmath>
 #include <vector>
 
@@ -31,10 +35,13 @@
 #include "chrono/physics/ChSystemNSC.h"
 #include "chrono/physics/ChSystemSMC.h"
 #include "chrono/physics/ChLinkRevolute.h"
+#include "chrono/physics/ChLinkLock.h"
 #include "chrono/physics/ChActuatorRSDA.h"
 #include "chrono/physics/ChActuatorTSDA.h"
 #include "chrono/physics/ChHydraulicActuator.h"
+#include "chrono/physics/ChElectromechanicalActuator.h"
 #include "chrono/functions/ChFunctionConst.h"
+#include "chrono/functions/ChFunctionSineStep.h"
 #include "chrono/solver/ChDirectSolverLS.h"
 
 using namespace chrono;
@@ -423,3 +430,184 @@ TEST(ChHydraulicActuator3, throttle_valve) {
     }
 }
 
+// -----------------------------------------------------------------------------
+
+// The electromagnetic torque of a motor with unequal inductances, against the form of Eq. (21) in Agundez et al. (2026),
+// and the round trip between stator currents and flux linkages.
+TEST(ChPMSMotor, torque) {
+    const double p = 4;
+    const double psi_pm = 1.356;
+    const double Ld = 1.5e-3;
+    const double Lq = 2.5e-3;
+
+    ChPMSMotor motor;
+    motor.SetInductances(Ld, Lq);
+
+    ChVector2d current(-20, 35);
+    ChVector2d flux = motor.CalcFluxLinkages(current);
+    ChVector2d current2 = motor.CalcCurrents(flux);
+    ASSERT_NEAR(current2.x(), current.x(), 1e-12);
+    ASSERT_NEAR(current2.y(), current.y(), 1e-12);
+
+    double torque = 1.5 * p * (flux.y() / Lq) * (psi_pm - (Lq - Ld) / Ld * (flux.x() - psi_pm));
+    ASSERT_NEAR(motor.CalcTorque(flux), torque, 1e-12 * std::abs(torque));
+}
+
+// With the static loads of the lift and tilt actuators of the log crane in Agundez et al. (2026), the initial states
+// are the equilibrium of Eq. (51): the actuator force balances the load and the state rates vanish. The paper reports
+// x_w exactly and the small states x_iq and psi_q rounded to one significant digit.
+TEST(ChElectromechanicalActuator, initial_conditions) {
+    const double ratio = 3.95e-4;  // transmission ratio of both actuators
+
+    struct Case {
+        double xw;        // speed controller state (exact)
+        double xiq;       // q-axis current controller state (rounded)
+        double psiq;      // q-axis flux linkage (rounded)
+        double tol_xiq;   // half a unit of the last digit of xiq
+        double tol_psiq;  // half a unit of the last digit of psiq
+    };
+
+    for (const auto& c : {Case{9.345, 0.015, 0.002, 5e-4, 5e-4}, Case{-2.370, -0.004, -0.0006, 5e-4, 5e-5}}) {
+        const double load = c.xw / ratio;
+
+        ChSystemSMC sys;
+        auto actuator = chrono_types::make_shared<ChElectromechanicalActuator>();
+        actuator->SetActuatorInitialLength(1.25);
+        actuator->SetInitialLoad(load);
+        sys.Add(actuator);
+
+        auto y0 = actuator->GetInitialStates();
+        ASSERT_NEAR(y0(0), c.xw, 1e-12);
+        ASSERT_NEAR(y0(1), 0.0, 1e-15);
+        ASSERT_NEAR(y0(2), c.xiq, c.tol_xiq);
+        ASSERT_NEAR(y0(3), 1.356, 1e-15);
+        ASSERT_NEAR(y0(4), c.psiq, c.tol_psiq);
+
+        ASSERT_NEAR(actuator->GetReflectedMass(), 0.2 / (ratio * ratio), 1e-6);
+        ASSERT_NEAR(actuator->GetActuatorForce(0.0), load, 1e-9 * std::abs(load));
+
+        sys.Update(0.0);
+        const auto& rhs = actuator->GetRHS();
+        for (int i = 0; i < 5; i++)
+            ASSERT_NEAR(rhs(i), 0.0, 1e-9) << "rate of state " << i;
+    }
+}
+
+// The equilibrium for unequal inductances and a nonzero d-axis current reference, with a speed reference that differs
+// from the initial motor speed: the actuator force balances the load, the d-axis current is at its reference, and
+// only the speed controller state changes.
+TEST(ChElectromechanicalActuator, initial_conditions_general) {
+    const double load = 5e4;
+    const double input = 0.3;  // normalized speed reference
+
+    ChSystemSMC sys;
+    auto actuator = chrono_types::make_shared<ChElectromechanicalActuator>();
+    actuator->Motor().SetInductances(1.5e-3, 2.5e-3);
+    actuator->Controller().SetCurrentReferenceD(-20);
+    actuator->SetInputFunction(chrono_types::make_shared<ChFunctionConst>(input));
+    actuator->SetActuatorInitialLength(1.0);
+    actuator->SetInitialLoad(load);
+    sys.Add(actuator);
+    actuator->GetInitialStates();
+
+    ASSERT_NEAR(actuator->GetActuatorForce(0.0), load, 1e-9 * load);
+    ASSERT_NEAR(actuator->GetMotorCurrents().x(), -20, 1e-12);
+
+    sys.Update(0.0);
+    const auto& rhs = actuator->GetRHS();
+    double speed_ref = input * actuator->Controller().GetMaxSpeed();
+    ASSERT_NEAR(rhs(0), actuator->Controller().GetSpeedGainI() * speed_ref, 1e-9);
+    for (int i = 1; i < 5; i++)
+        ASSERT_NEAR(rhs(i), 0.0, 1e-9) << "rate of state " << i;
+}
+
+// Access to the right-hand side and the Jacobian of the actuator dynamics
+class TestElectromechanicalActuator : public ChElectromechanicalActuator {
+  public:
+    void RHS(double time, const ChVectorDynamic<>& y, ChVectorDynamic<>& rhs) { CalculateRHS(time, y, rhs); }
+    void Jac(double time, const ChVectorDynamic<>& y, ChMatrixDynamic<>& J) {
+        ChVectorDynamic<> rhs(5);
+        CalculateRHS(time, y, rhs);
+        J.setZero(5, 5);
+        CalculateJac(time, y, rhs, J);
+    }
+};
+
+// The analytic Jacobian of the actuator dynamics against central differences, for unequal inductances, a nonzero
+// d-axis current reference, and a moving actuator with a nonzero speed reference.
+TEST(ChElectromechanicalActuator, jacobian) {
+    auto actuator = chrono_types::make_shared<TestElectromechanicalActuator>();
+    actuator->Motor().SetInductances(1.5e-3, 2.5e-3);
+    actuator->Controller().SetCurrentReferenceD(-20);
+    actuator->SetInputFunction(chrono_types::make_shared<ChFunctionConst>(0.4));
+    actuator->SetActuatorLength(1.1, 0.03);
+
+    ChVectorDynamic<> y(5);
+    y << 12.0, -0.3, 0.05, 1.32, 0.09;
+
+    ChMatrixDynamic<> J;
+    actuator->Jac(0.0, y, J);
+
+    for (int j = 0; j < 5; j++) {
+        double h = 1e-6 * std::max(1.0, std::abs(y(j)));
+        ChVectorDynamic<> yp = y;
+        ChVectorDynamic<> ym = y;
+        yp(j) += h;
+        ym(j) -= h;
+        ChVectorDynamic<> fp(5);
+        ChVectorDynamic<> fm(5);
+        actuator->RHS(0.0, yp, fp);
+        actuator->RHS(0.0, ym, fm);
+        for (int i = 0; i < 5; i++) {
+            double fd = (fp(i) - fm(i)) / (2 * h);
+            ASSERT_NEAR(J(i, j), fd, 1e-6 * std::max(1.0, std::abs(fd))) << "entry (" << i << "," << j << ")";
+        }
+    }
+}
+
+// An actuator lifting a slider on a vertical prismatic joint. With a zero speed reference and the initial load set to
+// the weight, the slider stays in place. After a smooth step of the speed reference, the actuator speed settles at
+// K_t * omega_ref, and the force on the load returns to the weight.
+TEST(ChElectromechanicalActuator, lift) {
+    const double mass = 2000;
+    const double gravity = 9.81;
+    const double input = 0.5;  // normalized speed reference after the step
+    const double step = 1e-3;
+
+    ChSystemSMC sys;
+    sys.SetGravitationalAcceleration(ChVector3d(0, 0, -gravity));
+    sys.SetSolver(chrono_types::make_shared<ChSolverSparseQR>());
+    sys.SetTimestepperType(ChTimestepper::Type::EULER_IMPLICIT_LINEARIZED);
+
+    auto ground = chrono_types::make_shared<ChBody>();
+    ground->SetFixed(true);
+    sys.AddBody(ground);
+
+    auto slider = chrono_types::make_shared<ChBody>();
+    slider->SetMass(mass);
+    slider->SetPos(ChVector3d(0, 0, 1));
+    sys.AddBody(slider);
+
+    auto prismatic = chrono_types::make_shared<ChLinkLockPrismatic>();
+    prismatic->Initialize(ground, slider, ChFrame<>(ChVector3d(0, 0, 1), QUNIT));
+    sys.AddLink(prismatic);
+
+    auto actuator = chrono_types::make_shared<ChElectromechanicalActuator>();
+    actuator->SetInputFunction(chrono_types::make_shared<ChFunctionSineStep>(ChVector2d(0.5, 0), ChVector2d(0.6, input)));
+    actuator->SetInitialLoad(mass * gravity);
+    actuator->Connect(ground, slider, true, VNULL, VNULL);
+    sys.Add(actuator);
+
+    // Hold
+    while (sys.GetChTime() < 0.5 - step / 2)
+        sys.DoStepDynamics(step);
+    ASSERT_NEAR(slider->GetPos().z(), 1.0, 1e-9);
+    ASSERT_NEAR(actuator->GetLoadForce(), mass * gravity, 1e-6 * mass * gravity);
+
+    // Move at constant speed
+    while (sys.GetChTime() < 1.0 - step / 2)
+        sys.DoStepDynamics(step);
+    double speed = actuator->GetTransmissionRatio() * input * actuator->Controller().GetMaxSpeed();
+    ASSERT_NEAR(actuator->GetActuatorVelocity(), speed, 1e-4 * speed);
+    ASSERT_NEAR(actuator->GetLoadForce(), mass * gravity, 1e-3 * mass * gravity);
+}
