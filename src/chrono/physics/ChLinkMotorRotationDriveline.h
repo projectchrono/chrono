@@ -34,7 +34,7 @@ namespace chrono {
 ///
 ///  Note that it is up to the user to create a driveline where all torques are
 /// balanced action/reactions: in this case,
-///    GetMotorTorque() = GetInnerTorque1() = - GetInnerTorque2().
+///    GetMotorTorque() = -GetInnerTorque1() = GetInnerTorque2().
 /// This is not true for example, for an unbalanced driveline where one of the
 /// two inner shafts is connected to some external ChShaft.
 class ChApi ChLinkMotorRotationDriveline : public ChLinkMotorRotation {
@@ -61,7 +61,7 @@ class ChApi ChLinkMotorRotationDriveline : public ChLinkMotorRotation {
     std::shared_ptr<ChShaft> GetInnerShaft2() const { return innershaft2; }
 
     /// Get the torque between body 1 and inner shaft 1.
-    /// Note: coincident with GetMotorTorque() of this motor.
+    /// Note: opposite in sign to GetMotorTorque() of this motor.
     /// Note: if driveline is not connected to outer 1D shafts, it should be GetInnerTorque2() = - GetInnerTorque1()
     double GetInnerTorque1() const { return innerconstraint1->GetTorqueReactionOnShaft(); }
 
@@ -70,7 +70,7 @@ class ChApi ChLinkMotorRotationDriveline : public ChLinkMotorRotation {
     double GetInnerTorque2() const { return innerconstraint2->GetTorqueReactionOnShaft(); }
 
     /// Get the current actuator reaction torque [Nm]
-    virtual double GetMotorTorque() const override { return GetInnerTorque1(); }
+    virtual double GetMotorTorque() const override { return -GetInnerTorque1(); }
 
     /// Initialize the generic mate, given the two bodies to be connected, and the absolute position of
     /// the mate (the two frames to connect on the bodies will be initially coincident to that frame).
