@@ -15,7 +15,9 @@
 // Demo of the PATU 655 log crane driven by two electromechanical actuators, with
 // the work cycle of Agundez et al. (2026), Sect. 5.2: the lift actuator retracts
 // and extends again, and so does the tilt actuator. The output file holds the
-// quantities of Figs. 5-9 of the paper.
+// quantities of Figs. 5-9 of the paper. The crane and its actuators are drawn
+// with meshes of the actual crane (with --primitives, with simple shapes, and
+// the actuators as segments).
 //
 // =============================================================================
 
@@ -34,7 +36,6 @@
 
 #include "chrono/input_output/ChWriterCSV.h"
 
-#include "chrono/assets/ChVisualShapePointPoint.h"
 #include "chrono/assets/ChVisualSystem.h"
 #ifdef CHRONO_IRRLICHT
     #include "chrono_irrlicht/ChVisualSystemIrrlicht.h"
@@ -69,6 +70,7 @@ int main(int argc, char* argv[]) {
     cli.AddOption<double>("Simulation", "step_size", "Integration step size", std::to_string(step_size));
     cli.AddOption<double>("Simulation", "t_end", "Simulation length", std::to_string(t_end));
     cli.AddOption<bool>("Visualization", "no_vis", "Disable run-time visualization");
+    cli.AddOption<bool>("Visualization", "primitives", "Draw the crane with simple shapes and the actuators as segments");
     if (!cli.Parse(argc, argv)) {
         cli.Help();
         return 1;
@@ -76,6 +78,7 @@ int main(int argc, char* argv[]) {
     step_size = cli.GetAsType<double>("step_size");
     t_end = cli.GetAsType<double>("t_end");
     bool render = !cli.GetAsType<bool>("no_vis");
+    auto crane_vis = cli.GetAsType<bool>("primitives") ? PatuCrane::VisualizationType::PRIMITIVES : PatuCrane::VisualizationType::MESH;
 
     // Create (if needed) output directory
     std::string out_dir = GetChronoOutputPath() + "DEMO_ELECTROMECHANICAL_LOG_CRANE";
@@ -100,7 +103,7 @@ int main(int argc, char* argv[]) {
 
     // Crane in the initial configuration of the paper: lift boom at 60 degrees to the pillar, tilt boom at 280 degrees
     // to the lift boom
-    PatuCrane crane(sys, 60 * CH_DEG_TO_RAD, 280 * CH_DEG_TO_RAD);
+    PatuCrane crane(sys, 60 * CH_DEG_TO_RAD, 280 * CH_DEG_TO_RAD, crane_vis);
 
     // Actuators, with the parameters of the paper (the defaults of ChElectromechanicalActuator)
     auto lift = chrono_types::make_shared<ChElectromechanicalActuator>();
@@ -128,8 +131,6 @@ int main(int argc, char* argv[]) {
     tilt->SetInputFunction(speed_profile(6, 16));
 
     crane.ConnectActuators(lift, tilt);
-    lift->AddVisualShape(chrono_types::make_shared<ChVisualShapeSegment>());
-    tilt->AddVisualShape(chrono_types::make_shared<ChVisualShapeSegment>());
 
     // Create the run-time visualization system
 #ifndef CHRONO_IRRLICHT
@@ -174,7 +175,7 @@ int main(int argc, char* argv[]) {
                 vis_vsg->SetWindowPosition(100, 100);
                 vis_vsg->SetCameraAngleDeg(40.0);
                 vis_vsg->SetLightIntensity(1.0f);
-                vis_vsg->SetLightDirection(1.5 * CH_PI_2, CH_PI_4);
+                vis_vsg->SetLightDirection(CH_PI / 6, CH_PI_4);  // from the side of the camera (+X), above
                 vis_vsg->EnableShadows();
                 vis_vsg->Initialize();
 

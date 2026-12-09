@@ -1,0 +1,34 @@
+# Materials of the PATU 655 log crane meshes
+# Textures: sRGB, one tile per 0.75 m, synthesized after photos of the crane; metallic-roughness parameters
+
+newmtl blue_paint
+Kd 0.0930 0.2245 0.4256
+Ks 0.2000 0.2000 0.2000
+Pr 0.40
+Pm 0.00
+illum 2
+map_Kd blue_paint.jpg
+
+newmtl black_paint
+Kd 0.1003 0.1042 0.1120
+Ks 0.2000 0.2000 0.2000
+Pr 0.55
+Pm 0.00
+illum 2
+map_Kd black_paint.jpg
+
+newmtl chrome
+Kd 0.6882 0.6961 0.7118
+Ks 0.2000 0.2000 0.2000
+Pr 0.18
+Pm 0.00
+illum 2
+map_Kd chrome.jpg
+
+newmtl dark_steel
+Kd 0.2412 0.2490 0.2608
+Ks 0.2000 0.2000 0.2000
+Pr 0.45
+Pm 0.00
+illum 2
+map_Kd dark_steel.jpg

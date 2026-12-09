@@ -18,11 +18,15 @@
 
 #include <cmath>
 
+#include "chrono/core/ChDataPath.h"
 #include "chrono/physics/ChLinkRevolute.h"
 #include "chrono/physics/ChLinkLock.h"
 #include "chrono/physics/ChLinkDistance.h"
 #include "chrono/assets/ChVisualShapeCylinder.h"
 #include "chrono/assets/ChVisualShapeSphere.h"
+#include "chrono/assets/ChVisualShapePointPoint.h"
+#include "chrono/assets/ChVisualShapeTriangleMesh.h"
+#include "chrono/geometry/ChTriangleMeshConnected.h"
 #include "chrono/utils/ChConstants.h"
 
 #include "model/PatuCrane.h"
@@ -66,11 +70,20 @@ void AddSphere(std::shared_ptr<ChBody> body, const ChVector3d& p, double radius,
     body->AddVisualShape(sphere, ChFrame<>(body->TransformPointParentToLocal(p), QUNIT));
 }
 
+// Add a mesh of the crane (an OBJ file in data/models/patu_crane, with its materials) to the visual model of an object
+void AddMesh(std::shared_ptr<ChObj> obj, const std::string& name, const ChFrame<>& frame) {
+    auto mesh = ChTriangleMeshConnected::CreateFromWavefrontFile(GetChronoDataFile("models/patu_crane/" + name + ".obj"), true, true);
+    auto shape = chrono_types::make_shared<ChVisualShapeTriangleMesh>();
+    shape->SetMesh(mesh);
+    shape->SetName(name);
+    obj->AddVisualShape(shape, frame);
+}
+
 }  // namespace
 
 // -----------------------------------------------------------------------------
 
-PatuCrane::PatuCrane(ChSystem& sys, double phi32, double phi63) : m_sys(sys) {
+PatuCrane::PatuCrane(ChSystem& sys, double phi32, double phi63, VisualizationType vis_type) : m_sys(sys), m_vis_type(vis_type) {
     // Joint, center of mass, and actuator end point locations, with the pillar in its initial orientation. The frame
     // of each body is rotated about X by its absolute angle.
     ChVector3d J0(0, 0, 0);
@@ -151,7 +164,18 @@ PatuCrane::PatuCrane(ChSystem& sys, double phi32, double phi63) : m_sys(sys) {
     m_loc_C = m_lift_boom->TransformPointParentToLocal(C);
     m_loc_J4 = m_link4->TransformPointParentToLocal(J4);
 
-    // Visualization: simple shapes, not the geometry of the actual crane
+    // Visualization with meshes of the actual crane. The mesh of each body is given in a frame at one of its joints,
+    // with the axes of the body frame (the links of the four-bar mechanism have their Y axis along the link).
+    if (m_vis_type == VisualizationType::MESH) {
+        AddMesh(m_pillar, "pillar", ChFrame<>(m_pillar->TransformPointParentToLocal(J0), QUNIT));
+        AddMesh(m_lift_boom, "lift_boom", ChFrame<>(m_lift_boom->TransformPointParentToLocal(J1), QUNIT));
+        AddMesh(m_link4, "bracket1", ChFrame<>(m_link4->TransformPointParentToLocal(J5), QUNIT));
+        AddMesh(m_link5, "bracket2", ChFrame<>(m_link5->TransformPointParentToLocal(J4), QUNIT));
+        AddMesh(m_tilt_boom, "tilt_boom", ChFrame<>(m_tilt_boom->TransformPointParentToLocal(J2), QUNIT));
+        return;
+    }
+
+    // Visualization with simple shapes, not the geometry of the actual crane
     ChColor color_boom(0.85f, 0.55f, 0.15f);
     ChColor color_frame(0.5f, 0.5f, 0.55f);
     ChColor color_joint(0.7f, 0.3f, 0.3f);
@@ -200,6 +224,22 @@ void PatuCrane::ConnectActuators(std::shared_ptr<ChLinearActuator> lift, std::sh
     tilt->Connect(m_lift_boom, m_link4, true, m_loc_C, m_loc_J4);
     m_sys.Add(lift);
     m_sys.Add(tilt);
+
+    if (m_vis_type == VisualizationType::MESH) {
+        // Cylinders and rods on the visual carriers of the actuators. The mesh of each part extends along X from its pin,
+        // so a part at end point 2 is turned to point back toward end point 1. The lift cylinder hangs from the lift boom
+        // (end point 2), with its rod at the pillar (end point 1); the tilt cylinder is on the lift boom (end point 1),
+        // with its rod at link 4 (end point 2).
+        ChFrame<> turned(VNULL, QuatFromAngleZ(CH_PI));
+        AddMesh(lift->GetVisualCarrier1(), "lift_rod", ChFrame<>());
+        AddMesh(lift->GetVisualCarrier2(), "lift_cylinder", turned);
+        AddMesh(tilt->GetVisualCarrier1(), "tilt_cylinder", ChFrame<>());
+        AddMesh(tilt->GetVisualCarrier2(), "tilt_rod", turned);
+    } else {
+        // Segments between the actuator end points
+        lift->AddVisualShape(chrono_types::make_shared<ChVisualShapeSegment>());
+        tilt->AddVisualShape(chrono_types::make_shared<ChVisualShapeSegment>());
+    }
 }
 
 double PatuCrane::GetLiftBoomAngle() const {

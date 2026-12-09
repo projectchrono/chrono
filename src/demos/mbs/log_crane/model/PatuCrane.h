@@ -29,6 +29,10 @@
 // The lift actuator acts between the pillar and the lift boom, the tilt actuator
 // between the lift boom and link 4.
 //
+// The crane is drawn with simple shapes or with meshes of the actual crane
+// (data/models/patu_crane, converted from the parts of a URDF model of the PATU
+// crane), the actuators with segments or with meshes of their cylinders and rods.
+//
 // =============================================================================
 
 #ifndef PATU_CRANE_H
@@ -44,9 +48,15 @@
 /// Model of the PATU 655 log crane, without its actuators.
 class PatuCrane {
   public:
+    /// Visualization of the crane and its actuators.
+    enum class VisualizationType {
+        PRIMITIVES,  ///< simple shapes; actuators drawn as segments between their end points
+        MESH         ///< meshes of the actual crane; actuators drawn with meshes of their cylinders and rods
+    };
+
     /// Construct the crane in the given system, at rest.
     /// The lift boom is at angle phi32 to the pillar and the tilt boom at angle phi63 to the lift boom (in radians).
-    PatuCrane(chrono::ChSystem& sys, double phi32, double phi63);
+    PatuCrane(chrono::ChSystem& sys, double phi32, double phi63, VisualizationType vis_type = VisualizationType::MESH);
 
     /// Calculate the actuator forces that hold the crane at rest in its current configuration.
     /// The forces are positive when they extend the actuators. They are the reactions of temporary distance constraints
@@ -54,6 +64,7 @@ class PatuCrane {
     std::array<double, 2> CalcStaticActuatorForces();
 
     /// Connect the lift and tilt actuators between their end points, and add them to the system.
+    /// The actuators are drawn as set by the visualization type of the crane.
     void ConnectActuators(std::shared_ptr<chrono::ChLinearActuator> lift, std::shared_ptr<chrono::ChLinearActuator> tilt);
 
     /// Get the angle of the lift boom relative to the pillar (phi32, in radians).
@@ -74,6 +85,7 @@ class PatuCrane {
 
   private:
     chrono::ChSystem& m_sys;
+    VisualizationType m_vis_type;
 
     std::shared_ptr<chrono::ChBody> m_ground;
     std::shared_ptr<chrono::ChBody> m_pillar;
