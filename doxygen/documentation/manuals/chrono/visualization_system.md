@@ -79,7 +79,7 @@ A linear actuator (@ref chrono::ChLinearActuator "ChLinearActuator", for example
     actuator->GetVisualCarrier2()->AddVisualShape(rod_shape);
 ~~~
 
-Both carrier frames have their X axis along the actuator, from end point 1 toward end point 2, and their Z axis along a reference direction fixed in body 1; by default, this is the axis of body 1 most nearly perpendicular to the actuator, which in a planar mechanism is the pin axis (see @ref chrono::ChLinearActuator::SetVisualCarrierDirection "SetVisualCarrierDirection"). The origin of each carrier frame is at its end point. The carriers do not affect the dynamics. They are drawn by Chrono::VSG.
+Both carrier frames have their X axis along the actuator, from end point 1 toward end point 2, and their Z axis along a reference direction fixed in body 1; by default, this is the axis of body 1 most nearly perpendicular to the actuator, which in a planar mechanism is the pin axis (see @ref chrono::ChLinearActuator::SetVisualCarrierDirection "SetVisualCarrierDirection"). The origin of each carrier frame is at its end point. The carriers do not affect the dynamics. They are drawn by Chrono::VSG and exported to Blender by @ref chrono::postprocess::ChBlender "ChBlender".
 
 ### Tutorials
 

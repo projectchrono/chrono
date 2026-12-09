@@ -149,6 +149,9 @@ the Blender GUI, in many cases.
 - OBJ files are imported correctly, also when there are multiple materials assigned.
   ![](http://projectchrono.org/assets/manual/blender_addin_tutorial_130.jpg)
   
+- Linear actuators (ChLinearActuator) are exported with the shapes of their visual carriers, which move with the two ends of the
+  actuator, for example meshes of a hydraulic cylinder and its rod.
+
 - ChLineShape objects (arcs, splines, etc) are supported too, and will render as thin tubes:
   ![](http://projectchrono.org/assets/manual/blender_addin_tutorial_140.jpg)
   

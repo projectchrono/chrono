@@ -128,7 +128,8 @@ class ChApi ChActuator : public ChExternalDynamicsODE {
 ///   1 toward end point 2, and their Z axis along the component perpendicular to it of a reference direction fixed in
 ///   body 1 (see SetVisualCarrierDirection); the origin of each frame is at its end point. For an actuator not attached
 ///   to bodies, end point 1 is at the origin of the absolute frame and end point 2 at the actuator length along its X
-///   axis. The carriers do not affect the dynamics. They are drawn by Chrono::VSG.
+///   axis. The carriers do not affect the dynamics. They are drawn by Chrono::VSG and exported to Blender by
+///   ChBlender (Chrono::Postprocess).
 class ChApi ChLinearActuator : public ChActuator {
   public:
     virtual ~ChLinearActuator() {}

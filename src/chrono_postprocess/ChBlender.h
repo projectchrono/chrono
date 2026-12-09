@@ -35,7 +35,8 @@ namespace postprocess {
 
 /// Class for post processing implementation that generates scripts for Blender.
 /// The script can be used in Blender to render photo-realistic animations, if the chrono_import.py add-on is
-/// installed in Blender.
+/// installed in Blender. Physics items are exported with their visual models; linear actuators also with the visual
+/// models of their visual carriers (see ChLinearActuator).
 class ChApiPostProcess ChBlender : public ChPostProcessBase {
   public:
     ChBlender(ChSystem* system);
@@ -252,13 +253,13 @@ class ChApiPostProcess ChBlender : public ChPostProcessBase {
   private:
     void UpdateRenderList();
     void ExportAssets(std::ofstream& assets_file, std::ofstream& state_file);
-    void ExportShapes(std::ofstream& assets_file, std::ofstream& state_file, std::shared_ptr<ChPhysicsItem> item);
+    void ExportShapes(std::ofstream& assets_file, std::ofstream& state_file, std::shared_ptr<ChObj> item);
     void ExportMaterials(std::ofstream& mfile,
                          std::unordered_map<size_t, std::shared_ptr<ChVisualMaterial>>& m_materials,
                          const std::vector<std::shared_ptr<ChVisualMaterial>>& materials,
                          bool per_frame,
                          std::shared_ptr<ChVisualShape> mshape);
-    void ExportItemState(std::ofstream& state_file, std::shared_ptr<ChPhysicsItem> item, const ChFramed& parentframe);
+    void ExportItemState(std::ofstream& state_file, std::shared_ptr<ChObj> item, const ChFramed& parentframe);
 
     const std::string unique_bl_id(size_t mpointer) const;
 

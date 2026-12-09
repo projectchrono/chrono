@@ -18,6 +18,7 @@
 
 #include "chrono/geometry/ChTriangleMeshConnected.h"
 
+#include "chrono/physics/ChActuator.h"
 #include "chrono/physics/ChLinkMate.h"
 #include "chrono/physics/ChParticleCloud.h"
 
@@ -348,11 +349,17 @@ void ChBlender::ExportScript(const std::string& filename) {
 void ChBlender::ExportAssets(std::ofstream& assets_file, std::ofstream& state_file) {
     for (const auto& item : m_items) {
         ExportShapes(assets_file, state_file, item);
+
+        // Visual carriers of a linear actuator (objects moving with its two ends)
+        if (const auto& actuator = std::dynamic_pointer_cast<ChLinearActuator>(item)) {
+            ExportShapes(assets_file, state_file, actuator->GetVisualCarrier1());
+            ExportShapes(assets_file, state_file, actuator->GetVisualCarrier2());
+        }
     }
 }
 
-// Write geometries and materials in the Blender assets script for all physics items with a visual model
-void ChBlender::ExportShapes(std::ofstream& assets_file, std::ofstream& state_file, std::shared_ptr<ChPhysicsItem> item) {
+// Write geometries and materials in the Blender assets script for all objects with a visual model
+void ChBlender::ExportShapes(std::ofstream& assets_file, std::ofstream& state_file, std::shared_ptr<ChObj> item) {
     // Nothing to do if the item does not have a visual model
     if (!item->GetVisualModel())
         return;
@@ -908,7 +915,7 @@ void ChBlender::ExportMaterials(std::ofstream& mfile,
     }
 }
 
-void ChBlender::ExportItemState(std::ofstream& state_file, std::shared_ptr<ChPhysicsItem> item, const ChFramed& parentframe) {
+void ChBlender::ExportItemState(std::ofstream& state_file, std::shared_ptr<ChObj> item, const ChFramed& parentframe) {
     auto vis_model = item->GetVisualModel();
 
     bool has_stored_assets = false;
@@ -1081,6 +1088,14 @@ void ChBlender::ExportData(const std::string& filename) {
 
         // Save time-dependent data for the geometry of objects in ...nnnn.POV and in ...nnnn.DAT file
         for (const auto& item : m_items) {
+            // Visual carriers of a linear actuator, at their current frames (even if the actuator has no visual model)
+            if (const auto& actuator = std::dynamic_pointer_cast<ChLinearActuator>(item)) {
+                for (const auto& carrier : {actuator->GetVisualCarrier1(), actuator->GetVisualCarrier2()}) {
+                    if (carrier->GetVisualModel())
+                        ExportItemState(state_file, carrier, carrier->GetVisualModelFrame() >> blender_frame);
+                }
+            }
+
             // Nothing to do if no visual model attached to this physics item
             if (!item->GetVisualModel())
                 continue;
