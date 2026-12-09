@@ -141,6 +141,7 @@ void ChElementHexaCorot_20::GetStateBlock(ChVectorDynamic<>& mD) {
 void ChElementHexaCorot_20::ComputeJacobian(ChMatrixDynamic<>& Jacobian, ChMatrixDynamic<>& J1, ChVector3d coord) {
     ChMatrixDynamic<> J2(20, 3);
 
+    // Derivatives of the shape functions with respect to (r, s, t), in the node order of ShapeFunctions()
     J1(0, 0) = -(1 - coord.y()) * (1 - coord.z()) * (-1 - 2 * coord.x() - coord.y() - coord.z()) / 8;
     J1(0, 1) = +(1 - coord.y()) * (1 - coord.z()) * (-1 + 2 * coord.x() - coord.y() - coord.z()) / 8;
     J1(0, 2) = +(1 + coord.y()) * (1 - coord.z()) * (-1 + 2 * coord.x() + coord.y() - coord.z()) / 8;
@@ -157,10 +158,10 @@ void ChElementHexaCorot_20::ComputeJacobian(ChMatrixDynamic<>& Jacobian, ChMatri
     J1(0, 13) = +(1 - coord.y() * coord.y()) * (1 + coord.z()) / 4;
     J1(0, 14) = coord.x() * (1 + coord.y()) * (1 + coord.z()) / (-2);
     J1(0, 15) = -(1 - coord.y() * coord.y()) * (1 + coord.z()) / 4;
-    J1(0, 16) = +(1 - coord.y()) * (1 - coord.z() * coord.z()) / 4;
-    J1(0, 17) = +(1 + coord.y()) * (1 - coord.z() * coord.z()) / 4;
-    J1(0, 18) = -(1 + coord.y()) * (1 - coord.z() * coord.z()) / 4;
-    J1(0, 19) = -(1 - coord.y()) * (1 - coord.z() * coord.z()) / 4;
+    J1(0, 16) = -(1 - coord.y()) * (1 - coord.z() * coord.z()) / 4;
+    J1(0, 17) = +(1 - coord.y()) * (1 - coord.z() * coord.z()) / 4;
+    J1(0, 18) = +(1 + coord.y()) * (1 - coord.z() * coord.z()) / 4;
+    J1(0, 19) = -(1 + coord.y()) * (1 - coord.z() * coord.z()) / 4;
 
     J1(1, 0) = -(1 - coord.x()) * (1 - coord.z()) * (-1 - coord.x() - 2 * coord.y() - coord.z()) / 8;
     J1(1, 1) = -(1 + coord.x()) * (1 - coord.z()) * (-1 + coord.x() - 2 * coord.y() - coord.z()) / 8;
@@ -178,10 +179,10 @@ void ChElementHexaCorot_20::ComputeJacobian(ChMatrixDynamic<>& Jacobian, ChMatri
     J1(1, 13) = coord.y() * (1 + coord.x()) * (1 + coord.z()) / (-2);
     J1(1, 14) = +(1 - coord.x() * coord.x()) * (1 + coord.z()) / 4;
     J1(1, 15) = coord.y() * (1 - coord.x()) * (1 + coord.z()) / (-2);
-    J1(1, 16) = -(1 + coord.x()) * (1 - coord.z() * coord.z()) / 4;
-    J1(1, 17) = +(1 + coord.x()) * (1 - coord.z() * coord.z()) / 4;
-    J1(1, 18) = +(1 - coord.x()) * (1 - coord.z() * coord.z()) / 4;
-    J1(1, 19) = -(1 - coord.x()) * (1 - coord.z() * coord.z()) / 4;
+    J1(1, 16) = -(1 - coord.x()) * (1 - coord.z() * coord.z()) / 4;
+    J1(1, 17) = -(1 + coord.x()) * (1 - coord.z() * coord.z()) / 4;
+    J1(1, 18) = +(1 + coord.x()) * (1 - coord.z() * coord.z()) / 4;
+    J1(1, 19) = +(1 - coord.x()) * (1 - coord.z() * coord.z()) / 4;
 
     J1(2, 0) = -(1 - coord.x()) * (1 - coord.y()) * (-1 - coord.x() - coord.y() - 2 * coord.z()) / 8;
     J1(2, 1) = -(1 + coord.x()) * (1 - coord.y()) * (-1 + coord.x() - coord.y() - 2 * coord.z()) / 8;
@@ -199,10 +200,10 @@ void ChElementHexaCorot_20::ComputeJacobian(ChMatrixDynamic<>& Jacobian, ChMatri
     J1(2, 13) = +(1 + coord.x()) * (1 - coord.y() * coord.y()) / 4;
     J1(2, 14) = +(1 - coord.x() * coord.x()) * (1 + coord.y()) / 4;
     J1(2, 15) = +(1 - coord.x()) * (1 - coord.y() * coord.y()) / 4;
-    J1(2, 16) = coord.z() * (1 + coord.x()) * (1 - coord.y()) / (-2);
-    J1(2, 17) = coord.z() * (1 + coord.x()) * (1 + coord.y()) / (-2);
-    J1(2, 18) = coord.z() * (1 - coord.x()) * (1 + coord.y()) / (-2);
-    J1(2, 19) = coord.z() * (1 - coord.x()) * (1 - coord.y()) / (-2);
+    J1(2, 16) = coord.z() * (1 - coord.x()) * (1 - coord.y()) / (-2);
+    J1(2, 17) = coord.z() * (1 + coord.x()) * (1 - coord.y()) / (-2);
+    J1(2, 18) = coord.z() * (1 + coord.x()) * (1 + coord.y()) / (-2);
+    J1(2, 19) = coord.z() * (1 - coord.x()) * (1 + coord.y()) / (-2);
 
     J2(0, 0) = nodes[0]->GetX0().x();
     J2(1, 0) = nodes[1]->GetX0().x();

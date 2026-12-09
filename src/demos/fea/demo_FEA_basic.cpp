@@ -526,8 +526,8 @@ void test_5() {
     // Create the tetrahedron element, and assign
     // its nodes and material
     auto melement1 = chrono_types::make_shared<ChElementHexaCorot_20>();
-    melement1->SetNodes(mnode1, mnode2, mnode3, mnode4, mnode5, mnode6, mnode7, mnode8, mnode9, mnode10, mnode11,
-                        mnode12, mnode13, mnode14, mnode15, mnode16, mnode17, mnode18, mnode19, mnode20);
+    melement1->SetNodes(mnode1, mnode2, mnode3, mnode4, mnode5, mnode6, mnode7, mnode8, mnode9, mnode10, mnode11, mnode12, mnode13, mnode14, mnode15, mnode16, mnode20, mnode17,
+                        mnode18, mnode19);
     melement1->SetMaterial(mmaterial);
 
     // Use this statement to use the reduced integration
