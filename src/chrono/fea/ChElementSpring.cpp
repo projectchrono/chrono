@@ -63,7 +63,8 @@ void ChElementSpring::ComputeKRMmatricesGlobal(ChMatrixRef H, double Kfactor, do
         double L = (nodes[1]->GetPos() - nodes[0]->GetPos()).Length();
         double internal_Kforce_local = this->spring_k * (L - L_ref);
 
-        ChMatrix33<> kgV = Kfactor * (internal_Kforce_local / L_ref) * (ChMatrix33<>(1) - V);
+        // the direction (x2 - x1) / L of the axial force has the derivative (I - V) / L, with the current length L
+        ChMatrix33<> kgV = Kfactor * (internal_Kforce_local / L) * (ChMatrix33<>(1) - V);
         H.block(0, 0, 3, 3) += kgV;
         H.block(3, 3, 3, 3) += kgV;
         H.block(0, 3, 3, 3) += -kgV;
