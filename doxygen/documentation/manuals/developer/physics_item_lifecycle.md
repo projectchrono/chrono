@@ -119,6 +119,7 @@ Rules:
 Items with initial conditions:
 
 - **ChExternalDynamicsODE / ChExternalDynamicsDAE**: `SetupInitial()` sizes the states and allocates the `ChVariables` and Jacobian storage; `SetupInitialState()` calls `SetInitialConditions(...)`. For a DAE not in explicit form, the mass matrix is evaluated once, right after the initial conditions are set. These items do not need an explicit initialization call; the deprecated `Initialize()` runs both phases on the item through the wrapper, and later calls have no effect. `GetInitialStates()` (and `GetInitialStateDerivatives()` for a DAE) initializes the item first if needed.
+- **ChActuator**: `SetupInitial()` also sets up the coupling KRM block over the two connected bodies, if the actuator uses one (for example for a reflected mass, see ChLinearActuator), after all actuator parameters are set.
 - **ChHydraulicActuatorBase**: `SetupInitialState()` calls `OnInitialize(...)`, then the parent's `SetupInitialState()`. Construction-time `Initialize(body1, body2, ...)` connects the bodies only.
 - **ChExternalFmu**: `SetupInitial()` initializes the FMU (with the user's initial conditions and parameters) and then the parent; `SetupInitialState()` reads the FMU's continuous states into the ODE states through `SetInitialConditions(...)`. Setters that must be called before initialization check `IsInitialized()`.
 - **Pretensioning and similar setups** (for example spokes stretched after the mesh recorded its reference): an item overrides `SetupInitialState()`.

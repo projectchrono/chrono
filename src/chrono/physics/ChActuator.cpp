@@ -17,10 +17,25 @@
 
 namespace chrono {
 
-ChActuator::ChActuator() : is_attached(false), calculate_consistent_IC(false) {}
+ChActuator::ChActuator() : is_attached(false), m_body1(nullptr), m_body2(nullptr), calculate_consistent_IC(false) {}
 
 double ChActuator::GetInput(double t) const {
+    if (!ref_fun)
+        return 0;
     return ChClamp(ref_fun->GetVal(t), -1.0, +1.0);
+}
+
+void ChActuator::SetupInitial() {
+    // Size the internal states and allocate their solver variables
+    ChExternalDynamicsODE::SetupInitial();
+
+    // If used, set up the coupling KRM block over the variables of the two connected bodies
+    if (is_attached && EnableCouplingKRM()) {
+        std::vector<ChVariables*> vars;
+        vars.push_back(&m_body1->Variables());
+        vars.push_back(&m_body2->Variables());
+        m_KRM_coupling.SetVariables(vars);
+    }
 }
 
 void ChActuator::IntLoadResidual_F(const unsigned int off, ChVectorDynamic<>& R, const double c) {
@@ -63,7 +78,9 @@ void ChActuator::LoadKRMMatrices(double Kfactor, double Rfactor, double Mfactor)
 
 // -----------------------------------------------------------------------------
 
-ChLinearActuator::ChLinearActuator() : ChActuator() {}
+ChLinearActuator::ChLinearActuator() : ChActuator(), s_0(0), s(0), sd(0), F0(0), m_quad_accel(0) {
+    m_length_jac.setZero();
+}
 
 void ChLinearActuator::SetActuatorInitialLength(double len) {
     s_0 = len;
@@ -95,71 +112,139 @@ void ChLinearActuator::Connect(std::shared_ptr<ChBody> body1, std::shared_ptr<Ch
     if (local) {
         m_loc1 = loc1;
         m_loc2 = loc2;
-        m_aloc1 = body1->TransformPointLocalToParent(loc1);
-        m_aloc2 = body2->TransformPointLocalToParent(loc2);
     } else {
         m_loc1 = body1->TransformPointParentToLocal(loc1);
         m_loc2 = body2->TransformPointParentToLocal(loc2);
-        m_aloc1 = loc1;
-        m_aloc2 = loc2;
     }
-
-    s_0 = (m_aloc1 - m_aloc2).Length();
 
     // Resize temporary vector of generalized body forces
     m_Qforce.resize(12);
 
-    // If enabled, set up the coupling KRM block
-    if (EnableCouplingKRM()) {
-        std::vector<ChVariables*> vars;
-        vars.push_back(&m_body1->Variables());
-        vars.push_back(&m_body2->Variables());
-        m_KRM_coupling.SetVariables(vars);
-    }
+    // Initialize the actuator length and its rate from the current body states
+    UpdateKinematics();
+    s_0 = s;
+}
+
+void ChLinearActuator::UpdateKinematics() {
+    m_aloc1 = m_body1->TransformPointLocalToParent(m_loc1);
+    m_aloc2 = m_body2->TransformPointLocalToParent(m_loc2);
+    ChVector3d avel1 = m_body1->PointSpeedLocalToParent(m_loc1);
+    ChVector3d avel2 = m_body2->PointSpeedLocalToParent(m_loc2);
+
+    // Actuator length and its rate of change
+    ChVector3d d = m_aloc1 - m_aloc2;  // from point 2 to point 1
+    ChVector3d d_dt = avel1 - avel2;   // rate of change of d
+    s = d.Length();
+    ChVector3d dir = d / s;
+    sd = Vdot(dir, d_dt);
+
+    // Jacobian of the length rate with respect to the body velocities (sd = J * v), where the velocities of each body
+    // are the linear velocity of its center of mass (absolute frame) and its angular velocity (local frame).
+    // J also gives the generalized forces on the two bodies for a unit actuator force.
+    ChVector3d r1 = m_aloc1 - m_body1->GetPos();
+    ChVector3d r2 = m_aloc2 - m_body2->GetPos();
+    m_length_jac.segment(0, 3) = dir.eigen();
+    m_length_jac.segment(3, 3) = m_body1->TransformDirectionParentToLocal(Vcross(r1, dir)).eigen();
+    m_length_jac.segment(6, 3) = -dir.eigen();
+    m_length_jac.segment(9, 3) = -m_body2->TransformDirectionParentToLocal(Vcross(r2, dir)).eigen();
+
+    // Part of the length acceleration that depends on velocities only (sdd = J * a + quad_accel)
+    ChVector3d w1 = m_body1->GetAngVelParent();
+    ChVector3d w2 = m_body2->GetAngVelParent();
+    m_quad_accel = Vdot(dir, Vcross(w1, Vcross(w1, r1)) - Vcross(w2, Vcross(w2, r2))) + (d_dt.Length2() - sd * sd) / s;
+}
+
+double ChLinearActuator::GetActuatorAcceleration() const {
+    if (!is_attached)
+        return 0;
+
+    ChVectorN<double, 12> acc;
+    acc.segment(0, 3) = m_body1->GetPosDt2().eigen();
+    acc.segment(3, 3) = m_body1->GetAngAccLocal().eigen();
+    acc.segment(6, 3) = m_body2->GetPosDt2().eigen();
+    acc.segment(9, 3) = m_body2->GetAngAccLocal().eigen();
+
+    return m_length_jac.dot(acc) + m_quad_accel;
 }
 
 void ChLinearActuator::Update(double time, UpdateFlags update_flags) {
+    // If the actuator is attached to bodies, update its length and rate from the body states.
+    // This must precede the update of the actuator dynamics, which may depend on them.
+    if (is_attached)
+        UpdateKinematics();
+
     // Update the dynamics of this actuator (if any)
     ChExternalDynamicsODE::Update(time, update_flags);
 
-    // If the actuator is attached to bodies
-    // - update its length and rate from the body states
-    // - apply the generated force to the two bodies
+    // If the actuator is attached to bodies, apply the generated force to the two bodies.
+    // The inertia force of a reflected mass enters through the mass matrix, except for its quadratic velocity term.
     if (is_attached) {
-        m_aloc1 = m_body1->TransformPointLocalToParent(m_loc1);
-        m_aloc2 = m_body2->TransformPointLocalToParent(m_loc2);
-
-        auto avel1 = m_body1->PointSpeedLocalToParent(m_loc1);
-        auto avel2 = m_body2->PointSpeedLocalToParent(m_loc2);
-
-        ChVector3d dir = (m_aloc1 - m_aloc2).GetNormalized();
-
-        s = (m_aloc1 - m_aloc2).Length();
-        sd = Vdot(dir, avel1 - avel2);
-
-        ////std::cout << "time = " << time << "    s=" << s << "   sd=" << sd << std::endl;
-
-        // Actuator force
-        auto f = GetActuatorForce(time);
-        ChVector3d force = f * dir;
-
-        // Force and moment acting on body 1
-        auto atorque1 = Vcross(m_aloc1 - m_body1->GetPos(), force);          // applied torque (absolute frame)
-        auto ltorque1 = m_body1->TransformDirectionParentToLocal(atorque1);  // applied torque (local frame)
-        m_Qforce.segment(0, 3) = force.eigen();
-        m_Qforce.segment(3, 3) = ltorque1.eigen();
-
-        // Force and moment acting on body 2
-        auto atorque2 = Vcross(m_aloc2 - m_body2->GetPos(), -force);         // applied torque (absolute frame)
-        auto ltorque2 = m_body2->TransformDirectionParentToLocal(atorque2);  // applied torque (local frame)
-        m_Qforce.segment(6, 3) = -force.eigen();
-        m_Qforce.segment(9, 3) = ltorque2.eigen();
+        double force = GetActuatorForce(time) - GetReflectedMass() * m_quad_accel;
+        m_Qforce = force * m_length_jac;
     }
+}
+
+void ChLinearActuator::ComputeCouplingKRM(ChMatrixRef H, double Kfactor, double Rfactor, double Mfactor) {
+    // Mass matrix of the reflected mass, m * J^T * J.
+    // The stiffness and damping terms of its quadratic velocity force are small compared to the mass term and omitted.
+    H.noalias() = (Mfactor * GetReflectedMass()) * (m_length_jac * m_length_jac.transpose());
+}
+
+void ChLinearActuator::IntLoadResidual_Mv(const unsigned int off, ChVectorDynamic<>& R, const ChVectorDynamic<>& w, const double c) {
+    if (!IsActive())
+        return;
+
+    // Internal actuator states (unit mass)
+    ChExternalDynamicsODE::IntLoadResidual_Mv(off, R, w, c);
+
+    // Reflected mass, with mass matrix m * J^T * J
+    double mass = GetReflectedMass();
+    if (!is_attached || mass == 0)
+        return;
+
+    ChBody* bodies[2] = {m_body1, m_body2};
+
+    double Jw = 0;
+    for (int i = 0; i < 2; i++) {
+        if (bodies[i]->Variables().IsActive())
+            Jw += m_length_jac.segment(6 * i, 6).dot(w.segment(bodies[i]->Variables().GetOffset(), 6));
+    }
+    for (int i = 0; i < 2; i++) {
+        if (bodies[i]->Variables().IsActive())
+            R.segment(bodies[i]->Variables().GetOffset(), 6) += (c * mass * Jw) * m_length_jac.segment(6 * i, 6);
+    }
+}
+
+void ChLinearActuator::IntLoadLumpedMass_Md(const unsigned int off, ChVectorDynamic<>& Md, double& err, const double c) {
+    if (!IsActive())
+        return;
+
+    // Internal actuator states (unit mass)
+    ChExternalDynamicsODE::IntLoadLumpedMass_Md(off, Md, err, c);
+
+    // Diagonal of the reflected mass matrix m * J^T * J; its off-diagonal terms are a lumping error
+    double mass = GetReflectedMass();
+    if (!is_attached || mass == 0)
+        return;
+
+    ChBody* bodies[2] = {m_body1, m_body2};
+
+    double sum_abs = 0;
+    double sum_sq = 0;
+    for (int i = 0; i < 2; i++) {
+        if (!bodies[i]->Variables().IsActive())
+            continue;
+        auto jac = m_length_jac.segment(6 * i, 6);
+        Md.segment(bodies[i]->Variables().GetOffset(), 6) += (c * mass) * jac.cwiseAbs2();
+        sum_abs += jac.cwiseAbs().sum();
+        sum_sq += jac.squaredNorm();
+    }
+    err += 0.5 * mass * (sum_abs * sum_abs - sum_sq);
 }
 
 // -----------------------------------------------------------------------------
 
-ChRotationalActuator::ChRotationalActuator() : ChActuator(), m_turns(0), m_last_angle(0) {}
+ChRotationalActuator::ChRotationalActuator() : ChActuator(), a_0(0), a(0), ad(0), T0(0), m_turns(0), m_last_angle(0) {}
 
 void ChRotationalActuator::SetActuatorInitialAngle(double angle) {
     a_0 = angle;
@@ -255,28 +340,21 @@ void ChRotationalActuator::Connect(std::shared_ptr<ChBody> body1, std::shared_pt
 
     // Resize temporary vector of generalized body forces
     m_Qforce.resize(12);
-
-    // If enabled, set up the coupling KRM block
-    if (EnableCouplingKRM()) {
-        std::vector<ChVariables*> vars;
-        vars.push_back(&m_body1->Variables());
-        vars.push_back(&m_body2->Variables());
-        m_KRM_coupling.SetVariables(vars);
-    }
 }
 
 void ChRotationalActuator::Update(double time, UpdateFlags update_flags) {
+    // If the actuator is attached to bodies, update its angle and rate from the body states.
+    // This must precede the update of the actuator dynamics, which may depend on them.
+    if (is_attached) {
+        CalcAngle();
+        AdjustAngle();
+    }
+
     // Update the dynamics of this actuator (if any)
     ChExternalDynamicsODE::Update(time, update_flags);
 
-    // If the actuator is attached to bodies
-    // - update its angle and rate from the body states
-    // - apply the generated torque to the two bodies
+    // If the actuator is attached to bodies, apply the generated torque to the two bodies
     if (is_attached) {
-        // Calculate current angle and angle rate
-        CalcAngle();
-        AdjustAngle();
-
         // Calculate torque along actuator axis
         auto t = GetActuatorTorque(time);
         ChVector3d torque = t * m_axis;

@@ -41,7 +41,8 @@ class ChApi ChActuator : public ChExternalDynamicsODE {
     void SetInputFunction(std::shared_ptr<ChFunction> fun) { ref_fun = fun; }
 
     /// Get current actuator input.
-    /// Evaluate the provided actuator input function and clamp return value to [-1,1].
+    /// Evaluate the provided actuator input function and clamp return value to [-1,1]. Without an input function, the
+    /// input is zero.
     double GetInput(double t) const;
 
     /// Deprecated: a stand-alone actuator (with actuator position and rate provided from the outside) no longer
@@ -50,6 +51,9 @@ class ChApi ChActuator : public ChExternalDynamicsODE {
 
   protected:
     ChActuator();
+
+    /// Initialization phase 1: size the internal states and, if used, set up the coupling KRM block.
+    virtual void SetupInitial() override;
 
     // Interface to ChExternalDynamicsODE -- default implementation assumes no internal dynamics
 
@@ -79,7 +83,8 @@ class ChApi ChActuator : public ChExternalDynamicsODE {
     /// Enable use of a coupling KRM block.
     /// If enabled, the coupling KRM block depends on the variables of the two connected bodies. In that case, the
     /// derived class must provide an implementation for the ComputeCouplingKRM function.
-    /// Note that this feature can be used only if the actuator is attached (i.e., Connect was invoked).
+    /// Note that this feature can be used only if the actuator is attached (i.e., Connect was invoked). The block is
+    /// set up during initialization, so this function is called after all actuator parameters are set.
     virtual bool EnableCouplingKRM() { return false; }
 
     /// Compute the coupling KRM block, if used.
@@ -106,6 +111,14 @@ class ChApi ChActuator : public ChExternalDynamicsODE {
 /// An actuator can be attached between two bodies, in which case the actuator length and length rate of change
 /// are inferred from the states of those two bodies. Alternatively, an actuator can be instantiated stand-alone
 /// (e.g., for use in co-simulation), in which case the actuator length and rate must be provided from outside.
+///
+/// Reflected mass:
+///   A derived class can report a mass that moves with the actuator length (see GetReflectedMass), such as the rotor
+///   of an electric motor that drives the actuator through a screw. For an actuator attached to bodies, this mass
+///   enters the mass matrix of the system, and the force on the bodies is F - m * s'', where F is the actuator force
+///   (see GetActuatorForce) and s'' is the second time derivative of the actuator length. A stand-alone actuator cannot
+///   account for it: the caller receives F only, and its own model must carry the reflected mass (for example, with a
+///   ChActuatorTSDA given the same reflected mass).
 class ChApi ChLinearActuator : public ChActuator {
   public:
     virtual ~ChLinearActuator() {}
@@ -131,7 +144,7 @@ class ChApi ChLinearActuator : public ChActuator {
     /// Returns a zero location if the actuator is not attached to bodies.
     ChVector3d GetPoint1Abs() const { return m_aloc1; }
 
-    /// Get the endpoint location on 2nd body (expressed in body coordinate system).
+    /// Get the endpoint location on 2nd body (expressed in absolute coordinate system).
     /// Returns a zero location if the actuator is not attached to bodies.
     ChVector3d GetPoint2Abs() const { return m_aloc2; }
 
@@ -139,15 +152,47 @@ class ChApi ChLinearActuator : public ChActuator {
     /// Can be used in a co-simulation interface.
     void SetActuatorLength(double len, double vel);
 
+    /// Get the current actuator length.
+    double GetActuatorLength() const { return s; }
+
+    /// Get the current rate of change of the actuator length.
+    double GetActuatorVelocity() const { return sd; }
+
+    /// Get the current second time derivative of the actuator length.
+    /// For an actuator attached to bodies, the value is evaluated from the body accelerations of the last step. It is
+    /// zero for a stand-alone actuator.
+    double GetActuatorAcceleration() const;
+
     /// Get the actuator force at the specified time.
-    /// Can be used in a co-simulation interface.
+    /// Can be used in a co-simulation interface. The force does not include the inertia force of a reflected mass.
     virtual double GetActuatorForce(double time) = 0;
+
+    /// Get the mass reflected along the actuator axis (default: 0).
+    /// See the class description. A derived class returning a positive value must do so from initialization on.
+    virtual double GetReflectedMass() const { return 0; }
 
   protected:
     ChLinearActuator();
 
     /// Update the physics item at current state.
     virtual void Update(double time, UpdateFlags update_flags) override final;
+
+    /// Update the actuator length and its rate, with their dependence on the body states, from the connected bodies.
+    void UpdateKinematics();
+
+    /// Enable the coupling KRM block if the actuator has a reflected mass.
+    /// A derived class that uses the coupling KRM block for other terms must keep it enabled in that case.
+    virtual bool EnableCouplingKRM() override { return GetReflectedMass() > 0; }
+
+    /// Load the coupling KRM block with the mass matrix of the reflected mass.
+    /// A derived class that adds other terms to the block must call this function first.
+    virtual void ComputeCouplingKRM(ChMatrixRef H, double Kfactor, double Rfactor, double Mfactor) override;
+
+    /// Add the product of the mass matrix (internal states and reflected mass) with the given vector to the residual.
+    virtual void IntLoadResidual_Mv(const unsigned int off, ChVectorDynamic<>& R, const ChVectorDynamic<>& w, const double c) override final;
+
+    /// Add the diagonal of the lumped mass matrix (internal states and reflected mass).
+    virtual void IntLoadLumpedMass_Md(const unsigned int off, ChVectorDynamic<>& Md, double& err, const double c) override final;
 
     ChVector3d m_loc1;   ///< point on body 1 (local frame)
     ChVector3d m_loc2;   ///< point on body 2 (local frame)
@@ -159,6 +204,9 @@ class ChApi ChLinearActuator : public ChActuator {
     double sd;   ///< current actuator speed [m/s]
 
     double F0;  ///< estimated initial loading force
+
+    ChVectorN<double, 12> m_length_jac;  ///< Jacobian of the length rate with respect to the body velocities
+    double m_quad_accel;                 ///< quadratic velocity term of the length acceleration
 };
 
 /// Base class for a rotational actuator acting between two bodies.

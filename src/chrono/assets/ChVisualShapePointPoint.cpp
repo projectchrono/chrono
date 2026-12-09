@@ -19,7 +19,7 @@
 #include "chrono/physics/ChLinkRevoluteSpherical.h"
 #include "chrono/physics/ChLinkTSDA.h"
 #include "chrono/physics/ChLinkRSDA.h"
-#include "chrono/physics/ChHydraulicActuator.h"
+#include "chrono/physics/ChActuator.h"
 
 namespace chrono {
 
@@ -47,7 +47,7 @@ void ChVisualShapePointPoint::Update(ChObj* updater, const ChFrame<>& frame) {
     } else if (auto link = dynamic_cast<ChLink*>(updater)) {
         point1 = link->GetBody1()->GetPos();
         point2 = link->GetBody2()->GetPos();
-    } else if (auto actuator = dynamic_cast<ChHydraulicActuatorBase*>(updater)) {
+    } else if (auto actuator = dynamic_cast<ChLinearActuator*>(updater)) {
         point1 = actuator->GetPoint1Abs();
         point2 = actuator->GetPoint2Abs();
     } else {

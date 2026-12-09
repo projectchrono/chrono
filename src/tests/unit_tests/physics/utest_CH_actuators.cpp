@@ -16,6 +16,9 @@
 // - RSDA: tracking of the actuator angle over several revolutions, in both directions; the torque law, including its
 //   constant term; the reaction torque between two free bodies
 // - TSDA: the force law, including its constant term
+// - linear actuator kinematics: the length, its rate and its acceleration for two bodies in general motion
+// - TSDA with a reflected mass (an inerter): the added inertia along the actuator axis, none across it, and none at
+//   constant actuator length
 // - hydraulic actuator with a throttle valve: the flows between the directional valve, hose 3, and the piston side
 //
 // =============================================================================
@@ -27,6 +30,7 @@
 
 #include "chrono/physics/ChSystemNSC.h"
 #include "chrono/physics/ChSystemSMC.h"
+#include "chrono/physics/ChLinkRevolute.h"
 #include "chrono/physics/ChActuatorRSDA.h"
 #include "chrono/physics/ChActuatorTSDA.h"
 #include "chrono/physics/ChHydraulicActuator.h"
@@ -176,6 +180,179 @@ TEST(ChActuatorTSDA, force) {
 
 // -----------------------------------------------------------------------------
 
+// The actuator length, its rate and its acceleration for two bodies in general motion, against finite differences of
+// the attachment point trajectories. Each body moves with constant linear and angular accelerations, the angular
+// velocity and acceleration being given in the body frame.
+TEST(ChLinearActuator, kinematics) {
+    struct Motion {
+        ChVector3d pos, vel, acc;  // center of mass (absolute frame)
+        ChQuaterniond rot;         // orientation
+        ChVector3d wvel, wacc;     // angular velocity and acceleration (body frame)
+    };
+    const Motion m1{ChVector3d(0.1, -0.3, 0.2), ChVector3d(0.5, 0.2, -0.4), ChVector3d(-1.2, 0.7, 0.3), QuatFromAngleAxis(0.4, ChVector3d(1, 2, 3).GetNormalized()),
+                    ChVector3d(0.8, -1.1, 0.6), ChVector3d(2.0, 0.5, -1.5)};
+    const Motion m2{ChVector3d(1.4, 0.9, -0.6), ChVector3d(-0.3, 0.6, 0.1), ChVector3d(0.4, -0.9, 1.1), QuatFromAngleAxis(-0.7, ChVector3d(-2, 1, 1).GetNormalized()),
+                    ChVector3d(-0.5, 1.3, 0.9), ChVector3d(-1.0, 2.5, 0.4)};
+    const ChVector3d loc1(0.3, -0.2, 0.5);  // attachment point on body 1 (body frame)
+    const ChVector3d loc2(-0.4, 0.1, 0.2);  // attachment point on body 2 (body frame)
+
+    // Attachment point at time t; the orientation advances by the rotation vector w*t + alpha*t^2/2 in the body frame
+    auto point = [](const Motion& m, const ChVector3d& loc, double t) {
+        ChVector3d pos = m.pos + m.vel * t + 0.5 * t * t * m.acc;
+        ChQuaterniond rot = m.rot * QuatFromRotVec(m.wvel * t + 0.5 * t * t * m.wacc);
+        return pos + rot.Rotate(loc);
+    };
+    auto length = [&](double t) { return (point(m1, loc1, t) - point(m2, loc2, t)).Length(); };
+
+    ChSystemNSC sys;
+
+    auto body1 = chrono_types::make_shared<ChBody>();
+    auto body2 = chrono_types::make_shared<ChBody>();
+    for (auto& [body, m] : {std::make_pair(body1, m1), std::make_pair(body2, m2)}) {
+        body->SetPos(m.pos);
+        body->SetRot(m.rot);
+        body->SetPosDt(m.vel);
+        body->SetPosDt2(m.acc);
+        body->SetAngVelLocal(m.wvel);
+        body->SetAngAccLocal(m.wacc);  // after the angular velocity, which it uses
+        sys.AddBody(body);
+    }
+
+    auto actuator = chrono_types::make_shared<ChActuatorTSDA>();
+    actuator->Connect(body1, body2, true, loc1, loc2);
+    sys.Add(actuator);
+    sys.Update(0.0);
+
+    const double h = 1e-4;
+    double s_fd = length(0);
+    double sd_fd = (length(h) - length(-h)) / (2 * h);
+    double sdd_fd = (length(h) - 2 * length(0) + length(-h)) / (h * h);
+
+    ASSERT_NEAR(actuator->GetActuatorLength(), s_fd, 1e-12);
+    ASSERT_NEAR(actuator->GetActuatorVelocity(), sd_fd, 1e-7);
+    ASSERT_NEAR(actuator->GetActuatorAcceleration(), sdd_fd, 1e-5);
+}
+
+// An inerter (ChActuatorTSDA with a reflected mass) between the ground and a free body. Along the actuator axis, the
+// body accelerates as if its mass were increased by the reflected mass, also over several steps (which checks the
+// mass-times-velocity terms of the residual); across the axis, the body is unaffected.
+TEST(ChActuatorTSDA, reflected_mass_translation) {
+    const double m = 2;    // body mass
+    const double mr = 50;  // reflected mass
+    const double f = 30;   // constant actuator force, pushing the body away from the ground
+    const double step = 1e-3;
+
+    // System with the body below the ground point, so that the actuator axis is along Z
+    auto create = [&](ChSystem& sys, const ChVector3d& gravity) {
+        sys.SetGravitationalAcceleration(gravity);
+        sys.SetSolver(chrono_types::make_shared<ChSolverSparseQR>());
+        sys.SetTimestepperType(ChTimestepper::Type::EULER_IMPLICIT_LINEARIZED);
+
+        auto ground = chrono_types::make_shared<ChBody>();
+        ground->SetFixed(true);
+        sys.AddBody(ground);
+
+        auto body = chrono_types::make_shared<ChBody>();
+        body->SetMass(m);
+        body->SetPos(ChVector3d(0, 0, -2));
+        sys.AddBody(body);
+
+        auto actuator = chrono_types::make_shared<ChActuatorTSDA>();
+        actuator->SetConstantForce(f);
+        actuator->SetReflectedMass(mr);
+        actuator->Connect(ground, body, true, VNULL, VNULL);
+        sys.Add(actuator);
+
+        return std::make_pair(body, actuator);
+    };
+
+    // Along the axis, over several steps from rest
+    {
+        ChSystemSMC sys;
+        auto [body, actuator] = create(sys, VNULL);
+        for (int n = 1; n <= 10; n++) {
+            sys.DoStepDynamics(step);
+            ASSERT_NEAR(body->GetPosDt2().z(), -f / (m + mr), 1e-12) << "at step " << n;
+            ASSERT_NEAR(body->GetPosDt().z(), -n * step * f / (m + mr), 1e-12) << "at step " << n;
+            ASSERT_NEAR(actuator->GetActuatorVelocity(), n * step * f / (m + mr), 1e-12) << "at step " << n;
+            ASSERT_NEAR(actuator->GetActuatorAcceleration(), f / (m + mr), 1e-10) << "at step " << n;
+        }
+    }
+
+    // Across the axis (gravity along X), in the first step from rest
+    {
+        const double gx = 4;
+        ChSystemSMC sys;
+        auto [body, actuator] = create(sys, ChVector3d(gx, 0, 0));
+        sys.DoStepDynamics(step);
+        ASSERT_NEAR(body->GetPosDt2().x(), gx, 1e-10);
+        ASSERT_NEAR(body->GetPosDt2().z(), -f / (m + mr), 1e-10);
+    }
+}
+
+// A body turning at a constant rate about a revolute joint at the ground attachment point keeps the actuator length
+// constant (s'' = 0), so an inerter changes neither the motion nor the joint reaction. The terms of s'' in the body
+// accelerations and in the body velocities are each large, so this checks that they cancel.
+TEST(ChActuatorTSDA, reflected_mass_rotation) {
+    const double m = 1;      // body mass
+    const double mr = 10;    // reflected mass
+    const double omega = 2;  // angular velocity
+    const double step = 1e-4;
+    const int num_steps = 100;
+
+    struct Result {
+        double omega;     // final angular velocity
+        double reaction;  // magnitude of the final joint reaction force
+        double sdd;       // final actuator length acceleration
+    };
+
+    auto run = [&](double reflected_mass) {
+        ChSystemSMC sys;
+        sys.SetGravitationalAcceleration(VNULL);
+        sys.SetSolver(chrono_types::make_shared<ChSolverSparseQR>());
+        sys.SetTimestepperType(ChTimestepper::Type::EULER_IMPLICIT_LINEARIZED);
+
+        auto ground = chrono_types::make_shared<ChBody>();
+        ground->SetFixed(true);
+        sys.AddBody(ground);
+
+        // Body with its center of mass at distance 1 from the joint, turning about Z
+        auto body = chrono_types::make_shared<ChBody>();
+        body->SetMass(m);
+        body->SetInertiaXX(ChVector3d(0.1, 0.1, 0.1));
+        body->SetPos(ChVector3d(1, 0, 0));
+        body->SetPosDt(ChVector3d(0, omega, 0));
+        body->SetAngVelParent(ChVector3d(0, 0, omega));
+        sys.AddBody(body);
+
+        auto joint = chrono_types::make_shared<ChLinkRevolute>();
+        joint->Initialize(ground, body, ChFrame<>(VNULL, QUNIT));
+        sys.AddLink(joint);
+
+        // Actuator from the joint to a body point beyond the center of mass, at distance 2 from the joint
+        auto actuator = chrono_types::make_shared<ChActuatorTSDA>();
+        actuator->SetReflectedMass(reflected_mass);
+        actuator->Connect(ground, body, false, VNULL, ChVector3d(2, 0, 0));
+        sys.Add(actuator);
+
+        for (int i = 0; i < num_steps; i++)
+            sys.DoStepDynamics(step);
+
+        return Result{body->GetAngVelParent().z(), joint->GetReaction2().force.Length(), actuator->GetActuatorAcceleration()};
+    };
+
+    auto r0 = run(0);
+    auto r1 = run(mr);
+
+    // An error in the velocity terms would change the reaction by about mr * omega^2 = 40, ten times the reaction
+    ASSERT_NEAR(r0.reaction, m * omega * omega, 1e-3);
+    ASSERT_NEAR(r1.omega, r0.omega, 1e-9);
+    ASSERT_NEAR(r1.reaction, r0.reaction, 0.02 * r0.reaction);
+    ASSERT_NEAR(r1.sdd, 0.0, 1e-2);
+}
+
+// -----------------------------------------------------------------------------
+
 // Hydraulic actuator with a throttle valve, with a blocked cylinder and an open directional valve (as in
 // demo_MBS_hydraulic_actuator). The directional valve feeds hose 3, and the throttle valve passes the flow on to the
 // piston side, so the piston side starts filling only once hose 3 is above it.
@@ -245,3 +422,4 @@ TEST(ChHydraulicActuator3, throttle_valve) {
         ASSERT_NEAR(rhs(3), rate3 * (Q0 - Q31), 1e-12 * rate3 * std::abs(Q0));
     }
 }
+
