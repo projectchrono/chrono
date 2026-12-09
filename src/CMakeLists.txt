@@ -146,17 +146,6 @@ else()
   return()
 endif()
 
-# Fix for VS 2017 15.8 and newer to handle alignment specification with Eigen.
-if((${CMAKE_SYSTEM_NAME} MATCHES "Windows" AND MSVC AND "${MSVC_VERSION}" GREATER_EQUAL 1915) OR NOT CH_USE_EIGEN_OPENMP)
-    target_compile_definitions(Eigen3::Eigen INTERFACE "_ENABLE_EXTENDED_ALIGNED_STORAGE")
-endif()
-
-cmake_dependent_option(CH_USE_EIGEN_OPENMP "Compile Chrono with OpenMP support in Eigen" ON "CH_ENABLE_OPENMP" OFF)
-
-if (NOT CH_USE_EIGEN_OPENMP)
-  target_compile_definitions(Eigen3::Eigen INTERFACE "EIGEN_DONT_PARALLELIZE")
-endif()
-
 #-----------------------------------------------------------------------------
 # SSE / AVX / FMA / NEON support
 #-----------------------------------------------------------------------------
@@ -278,6 +267,24 @@ endif()
 # Allow caller to disable OpenMP use (even if OpenMP found)
 # Note that some modules may override this or be disabled without OpenMP support
 cmake_dependent_option(CH_ENABLE_OPENMP "Enable OpenMP support in Chrono" ON "OPENMP_FOUND" OFF)
+
+#-----------------------------------------------------------------------------
+# Eigen settings that depend on OpenMP support
+#
+# Defined after CH_ENABLE_OPENMP, on which CH_USE_EIGEN_OPENMP depends, so that
+# the first configuration of a build tree gives the same settings as later ones.
+#-----------------------------------------------------------------------------
+
+cmake_dependent_option(CH_USE_EIGEN_OPENMP "Compile Chrono with OpenMP support in Eigen" ON "CH_ENABLE_OPENMP" OFF)
+
+# Fix for VS 2017 15.8 and newer to handle alignment specification with Eigen.
+if((${CMAKE_SYSTEM_NAME} MATCHES "Windows" AND MSVC AND "${MSVC_VERSION}" GREATER_EQUAL 1915) OR NOT CH_USE_EIGEN_OPENMP)
+    target_compile_definitions(Eigen3::Eigen INTERFACE "_ENABLE_EXTENDED_ALIGNED_STORAGE")
+endif()
+
+if (NOT CH_USE_EIGEN_OPENMP)
+  target_compile_definitions(Eigen3::Eigen INTERFACE "EIGEN_DONT_PARALLELIZE")
+endif()
 
 #-----------------------------------------------------------------------------
 # MPI support

@@ -28,9 +28,6 @@ include(CheckLanguage)
 include(ChronoGPUToolchains)
 include(ChronoGPUVendor)
 
-mark_as_advanced(FORCE CMAKE_CUDA_ARCHITECTURES)
-mark_as_advanced(FORCE CMAKE_HIP_ARCHITECTURES)
-
 message(STATUS "Searching for GPU backends")
 
 #-----------------------------------------------------------------------------
@@ -260,48 +257,6 @@ unset(_chrono_hip_platform_request)
 
 chrono_report_missing_gpu_toolchain()
 
-# Report a global preference that cannot be honoured.
-#
-# CHRONO_GPU_BACKEND is documented as a preference, so quietly using the other
-# backend is the correct OUTCOME -- but doing it silently is not. Someone who
-# passed -DCHRONO_GPU_BACKEND=HIP and got a CUDA build with no mention of HIP
-# anywhere in the log has no way to tell whether their request was honoured,
-# ignored, or misspelled.
-#
-# Reported once here, where the toolchain facts are known, rather than once per
-# feature in Layer 2: the cause is global, so repeating it per module would be
-# noise around a single piece of information.
-if(NOT CHRONO_GPU_BACKEND STREQUAL "AUTO")
-  set(_requested_available FALSE)
-  if(CHRONO_GPU_BACKEND STREQUAL "CUDA" AND CHRONO_CUDA_FOUND)
-    set(_requested_available TRUE)
-  elseif(CHRONO_GPU_BACKEND STREQUAL "HIP" AND CHRONO_HIP_FOUND)
-    set(_requested_available TRUE)
-  endif()
-
-  if(_requested_available)
-    message(STATUS "  Preferred GPU backend:   ${CHRONO_GPU_BACKEND} (available)")
-  else()
-    set(_hint "")
-    if(CHRONO_GPU_BACKEND STREQUAL "HIP" AND CHRONO_GPU_VENDOR_RESOLVED STREQUAL "NVIDIA")
-      set(_hint
-          "  This build targets NVIDIA. To use HIP on NVIDIA hardware, configure with "
-          "-DCHRONO_ENABLE_HIP_ON_NVIDIA=ON (requires CMake >= 3.28); to build for AMD "
-          "hardware instead, use -DCHRONO_GPU_VENDOR=AMD.")
-    elseif(CHRONO_GPU_BACKEND STREQUAL "CUDA" AND CHRONO_GPU_VENDOR_RESOLVED STREQUAL "AMD")
-      set(_hint "  This build targets AMD, where CUDA is not searched for. Use "
-                "-DCHRONO_GPU_VENDOR=NVIDIA to build for NVIDIA hardware.")
-    endif()
-    string(REPLACE ";" "" _hint "${_hint}")
-
-    message(WARNING
-      "CHRONO_GPU_BACKEND=${CHRONO_GPU_BACKEND} was requested, but ${CHRONO_GPU_BACKEND} is "
-      "not available in this configuration (CUDA=${CHRONO_CUDA_FOUND}, HIP=${CHRONO_HIP_FOUND}). "
-      "Modules will use whichever backend they can.\n"
-      "${_hint}")
-  endif()
-endif()
-
 # Retained for backward compatibility with anything reading a single "is there
 # a GPU" flag. Under independent facts this is simply the disjunction; it must
 # NOT be used to decide which backend anything compiles as.
@@ -310,6 +265,11 @@ if(CHRONO_CUDA_FOUND OR CHRONO_HIP_FOUND)
 else()
   set(CHRONO_GPU_FOUND FALSE)
 endif()
+
+# Hide the architecture lists that enabling CUDA or HIP adds to the cache (here,
+# after the toolchain search, so that the entries exist on the first configuration).
+mark_as_advanced(FORCE CMAKE_CUDA_ARCHITECTURES)
+mark_as_advanced(FORCE CMAKE_HIP_ARCHITECTURES)
 
 # Hide the knobs that are irrelevant for the resolved vendor.
 if(CHRONO_GPU_VENDOR_RESOLVED STREQUAL "NVIDIA")
