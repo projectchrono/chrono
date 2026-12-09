@@ -1034,7 +1034,7 @@ void ChElementShellReissner4::ComputeInternalJacobians(double Kfactor, double Rf
 
         m_JacobianMatrix.block(24, 0, 7, 24) += K_beta_q;
         m_JacobianMatrix.block(0, 24, 24, 7) += K_beta_q.transpose();
-        m_JacobianMatrix.block(24, 4, 7, 7) += K_beta_beta;
+        m_JacobianMatrix.block(24, 24, 7, 7) += K_beta_beta;
 #endif
 
         // Damping matrix
