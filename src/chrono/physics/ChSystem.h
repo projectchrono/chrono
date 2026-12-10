@@ -843,6 +843,14 @@ class ChApi ChSystem : public ChIntegrableIIorder {
                                  const double c               ///< a scaling factor
                                  ) override;
 
+    /// Increment a vector R with a term that has the damping matrix (-dF/dv) multiplied a given vector w:
+    ///    R += c*(-dF/dv)*w
+    /// The damping matrix is the R part of the KRM blocks of all items (stiff loads, links, FEA elements).
+    virtual void LoadResidual_Rv(ChVectorDynamic<>& R,        ///< result: the R residual, R += c*(-dF/dv)*w
+                                 const ChVectorDynamic<>& w,  ///< the w vector
+                                 const double c               ///< a scaling factor
+                                 ) override;
+
     /// Adds the lumped mass to a Md vector, representing a mass diagonal matrix. Used by lumped explicit integrators.
     /// If mass lumping is impossible or approximate, adds scalar error to "error" parameter.
     ///    Md += c*diag(M)    or   Md += c*HRZ(M)

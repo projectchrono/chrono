@@ -1227,6 +1227,42 @@ void ChSystem::LoadResidual_Mv(ChVectorDynamic<>& R, const ChVectorDynamic<>& w,
     contact_container->IntLoadResidual_Mv(displ_v + contact_container->GetOffset_w(), R, w, c);
 }
 
+// Increment a vector R with the damping matrix (-dF/dv) times a vector w: R += c*(-dF/dv)*w.
+// The damping matrix is assembled in the solver descriptor (R part of the KRM blocks, in active-variable
+// ordering), so w is packed into the descriptor variables, multiplied there, and unpacked back.
+void ChSystem::LoadResidual_Rv(ChVectorDynamic<>& R, const ChVectorDynamic<>& w, const double c) {
+    if (c == 0 || !descriptor->HasKRMBlocks())
+        return;
+
+    // w -> descriptor variables (zero force residual and multipliers)
+    ChStateDelta w_state(w, this);
+    ChVectorDynamic<> zero_R(GetNumCoordsVelLevel());
+    zero_R.setZero();
+    ChVectorDynamic<> zero_L(GetNumConstraints());
+    zero_L.setZero();
+    IntToDescriptor(0, w_state, zero_R, 0, zero_L, zero_L);
+    ChVectorDynamic<> w_q;
+    descriptor->FromVariablesToVector(w_q, true);
+
+    // Load the R part only (K and M factors zero) and multiply; no mass term for variables without KRM blocks
+    double mass_factor = descriptor->GetMassFactor();
+    LoadKRMMatrices(0, c, 0);
+    descriptor->SetMassFactor(0);
+    ChVectorDynamic<> l_zero(descriptor->CountActiveConstraints());
+    l_zero.setZero();
+    ChVectorDynamic<> Rw_q;
+    descriptor->SystemProductUpper(Rw_q, w_q, l_zero, false);
+    descriptor->SetMassFactor(mass_factor);
+
+    // descriptor variables -> state ordering, accumulate into R
+    descriptor->FromVectorToVariables(Rw_q);
+    ChStateDelta Rw;
+    Rw.setZero(GetNumCoordsVelLevel(), this);
+    ChVectorDynamic<> L_dummy(GetNumConstraints());
+    IntFromDescriptor(0, Rw, 0, L_dummy);
+    R += Rw;
+}
+
 // Adds the lumped mass to a Md vector, representing a mass diagonal matrix. Used by lumped explicit integrators.
 // If mass lumping is impossible or approximate, adds scalar error to "error" parameter.
 //    Md += c*diag(M)    or   Md += c*HRZ(M)
