@@ -77,10 +77,16 @@ Instructions for setting up an external project that uses Chrono.
 
 <h3>Developer Manuals</h3>
 
-These manuals describe the internal design of Chrono. They are written for the Chrono development team and for users who extend Chrono with their own classes (for example a new physics item, FEA element, or node type).
+These manuals describe the internal design of Chrono. They are written for the Chrono development team and for users who extend Chrono with their own classes (for example a new physics item, actuator, FEA element, or node type).
 They complement the User Manuals, which describe how to use Chrono, and the API reference, which documents individual classes and functions.
 
 - [Physics Item Lifecycle](@ref physics_item_lifecycle)
+
+  How physics items are initialized, set up, and updated during a simulation, and how checkpoints save and restore their state.
+
+- [Guidelines for New Actuators](@ref actuator_guidelines)
+
+  How to add an actuator model: the structure the actuators share, the functions a new one implements, its coupling with the multibody system, and its tests, demos and documentation.
 
 ---
 
