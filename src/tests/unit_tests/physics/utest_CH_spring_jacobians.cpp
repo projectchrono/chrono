@@ -120,9 +120,11 @@ static Jacobians FiniteDifferenceJacobians(ChSystem& sys, ChLinkBase& link) {
 }
 
 // Check that two matrices agree, relative to the largest entry of the reference matrix.
+// The entries must be finite: the maximum coefficient computed below skips NaN entries.
 static void CheckMatrix(const ChMatrixDynamic<>& A, const ChMatrixDynamic<>& ref, double rel_tol, const std::string& label) {
     ASSERT_EQ(A.rows(), ref.rows()) << label;
     ASSERT_EQ(A.cols(), ref.cols()) << label;
+    ASSERT_TRUE(A.allFinite()) << label << ": non-finite entries";
     double scale = std::max(1.0, ref.cwiseAbs().maxCoeff());
     double error = (A - ref).cwiseAbs().maxCoeff();
     EXPECT_LE(error, rel_tol * scale) << label << ": max error " << error << ", max entry " << scale;
@@ -236,54 +238,61 @@ TEST(ChLinkTSDA, jacobians_finite_differences) {
     CheckMatrix(jac.R, jac_fd.R, 1e-5, "TSDA damping matrix");
 }
 
-// Linear RSDA between bodies with aligned frames, at the rest angle and at zero relative angular velocity. The torques
-// on the bodies are -/+ t z, with z the RSDA axis and t = -k a - c da/dt, where a is the relative rotation of body 2
-// about z. Then the only nonzero entries of K and R are those for the rotations about z, [k -k; -k k] and [c -c; -c c].
-// The bodies spin about z only: a spin about another axis makes the relative angle rate depend on the body orientations,
-// which adds damping terms to K.
+// Linear RSDA between bodies whose frames are turned about the RSDA axis, at the rest angle and at zero relative angular
+// velocity. The torques on the bodies are -/+ t z, with z the RSDA axis and t = -k (a - a0) - c da/dt, where a is the
+// relative rotation of body 2 about z and a0 the rest angle. Then the only nonzero entries of K and R are those for the
+// rotations about z, [k -k; -k k] and [c -c; -c c]. The bodies spin about z only: a spin about another axis makes the
+// relative angle rate depend on the body orientations, which adds damping terms to K. The angles include the quarter
+// turns, where the angle is most sensitive to how it is extracted from the frame orientations.
 TEST(ChLinkRSDA, jacobians_analytical) {
     const double k = 300;
     const double c = 5;
 
-    ChSystemNSC sys;
-    std::shared_ptr<ChBody> body1, body2;
-    CreateBodies(sys, body1, body2);
-    body1->SetPos(ChVector3d(0.3, 0.2, 0.1));
-    body2->SetPos(ChVector3d(-0.4, -0.3, 0.5));
-    body1->SetAngVelLocal(ChVector3d(0, 0, 0.4));
-    body2->SetAngVelLocal(ChVector3d(0, 0, 0.4));
+    for (double angle : {0.0, CH_PI_2, 2.5, -CH_PI_2, -2.5}) {
+        ChSystemNSC sys;
+        std::shared_ptr<ChBody> body1, body2;
+        CreateBodies(sys, body1, body2);
+        body1->SetPos(ChVector3d(0.3, 0.2, 0.1));
+        body2->SetPos(ChVector3d(-0.4, -0.3, 0.5));
+        body1->SetAngVelLocal(ChVector3d(0, 0, 0.4));
+        body2->SetAngVelLocal(ChVector3d(0, 0, 0.4));
 
-    auto spring = chrono_types::make_shared<ChLinkRSDA>();
-    spring->Initialize(body1, body2, ChFramed(ChVector3d(0, 0, 0.2)));
-    spring->SetSpringCoefficient(k);
-    spring->SetDampingCoefficient(c);
-    spring->IsStiff(true);
-    sys.AddLink(spring);
+        // RSDA frames with a common Z axis, the frame on body 2 turned by the given angle (also the rest angle)
+        auto spring = chrono_types::make_shared<ChLinkRSDA>();
+        spring->Initialize(body1, body2, false, ChFramed(ChVector3d(0, 0, 0.2)), ChFramed(ChVector3d(0, 0, 0.2), QuatFromAngleZ(angle)));
+        spring->SetSpringCoefficient(k);
+        spring->SetDampingCoefficient(c);
+        spring->IsStiff(true);
+        sys.AddLink(spring);
 
-    auto jac = LinkJacobians(sys);
+        std::string at = " at angle " + std::to_string(angle);
+        ASSERT_NEAR(spring->GetAngle(), angle, 1e-12) << "RSDA angle" + at;
 
-    ChMatrixDynamic<> K(12, 12);
-    ChMatrixDynamic<> R(12, 12);
-    K.setZero();
-    R.setZero();
-    int z1 = body1->Variables().GetOffset() + 5;
-    int z2 = body2->Variables().GetOffset() + 5;
-    K(z1, z1) = k;
-    K(z1, z2) = -k;
-    K(z2, z1) = -k;
-    K(z2, z2) = k;
-    R(z1, z1) = c;
-    R(z1, z2) = -c;
-    R(z2, z1) = -c;
-    R(z2, z2) = c;
+        auto jac = LinkJacobians(sys);
 
-    CheckMatrix(jac.K, K, 1e-6, "RSDA stiffness matrix");
-    CheckMatrix(jac.R, R, 1e-6, "RSDA damping matrix");
+        ChMatrixDynamic<> K(12, 12);
+        ChMatrixDynamic<> R(12, 12);
+        K.setZero();
+        R.setZero();
+        int z1 = body1->Variables().GetOffset() + 5;
+        int z2 = body2->Variables().GetOffset() + 5;
+        K(z1, z1) = k;
+        K(z1, z2) = -k;
+        K(z2, z1) = -k;
+        K(z2, z2) = k;
+        R(z1, z1) = c;
+        R(z1, z2) = -c;
+        R(z2, z1) = -c;
+        R(z2, z2) = c;
 
-    // The analytical Jacobians also agree with central finite differences
-    auto jac_fd = FiniteDifferenceJacobians(sys, *spring);
-    CheckMatrix(jac_fd.K, K, 1e-5, "RSDA stiffness matrix (finite differences)");
-    CheckMatrix(jac_fd.R, R, 1e-5, "RSDA damping matrix (finite differences)");
+        CheckMatrix(jac.K, K, 1e-6, "RSDA stiffness matrix" + at);
+        CheckMatrix(jac.R, R, 1e-6, "RSDA damping matrix" + at);
+
+        // The analytical Jacobians also agree with central finite differences
+        auto jac_fd = FiniteDifferenceJacobians(sys, *spring);
+        CheckMatrix(jac_fd.K, K, 1e-5, "RSDA stiffness matrix (finite differences)" + at);
+        CheckMatrix(jac_fd.R, R, 1e-5, "RSDA damping matrix (finite differences)" + at);
+    }
 }
 
 // Nonlinear RSDA, preloaded (away from the rest angle), in a general configuration.

@@ -158,12 +158,7 @@ void ChLinkRSDA::CalcAngle() {
     double c = Vdot(f1, f2);
 
     // Get angle (in [-pi , +pi])
-    double a = std::asin(s);
-    if (c >= 0) {
-        m_angle = a;
-    } else {
-        m_angle = (s >= 0) ? CH_PI - a : -CH_PI - a;
-    }
+    m_angle = std::atan2(s, c);
 
     // Get angle rate of change
     m_axis = rot1.GetAxisZ();
@@ -267,9 +262,7 @@ void ChLinkRSDA::ComputeQ(double time,                  // current time
 
     // Angle in [-pi, +pi], then the angle relative to the current configuration (accounting for the adjustments
     // and full turns applied to the current angle)
-    double a = std::asin(s);
-    if (c < 0)
-        a = (s >= 0) ? CH_PI - a : -CH_PI - a;
+    double a = std::atan2(s, c);
     double delta = a - m_raw_angle;
     if (delta > CH_PI)
         delta -= CH_2PI;

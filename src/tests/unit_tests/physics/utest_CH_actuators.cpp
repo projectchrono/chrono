@@ -13,8 +13,9 @@
 // =============================================================================
 //
 // Unit tests for the actuators:
-// - RSDA: tracking of the actuator angle over several revolutions, in both directions; the torque law, including its
-//   constant term; the reaction torque between two free bodies
+// - RSDA: tracking of the actuator angle over several revolutions, in both directions; the angle at the quarter turns
+//   and with the rotor tilted off the actuator axis; the torque law, including its constant term; the reaction torque
+//   between two free bodies
 // - TSDA: the force law, including its constant term
 // - linear actuator kinematics: the length, its rate and its acceleration for two bodies in general motion
 // - linear actuator visual carriers: their frames, with the default and a user-set reference direction, and stand-alone
@@ -100,6 +101,34 @@ TEST(ChActuatorRSDA, multi_turn) {
         double torque = t0 + t * u - k * (angle - rest) - c * omega;
         ASSERT_NEAR(actuator->GetActuatorAngle(), angle, 1e-8) << "at rotor angle " << angle;
         ASSERT_NEAR(actuator->GetActuatorTorque(0.0), torque, 1e-6) << "at rotor angle " << angle;
+    }
+}
+
+// The actuator angle is the rotation of body 2 about the actuator axis, in all four quadrants and at the quarter turns
+// (where rounding can put the computed sine of the angle just outside [-1, 1]), also when body 2 is tilted off that axis
+// (as a joint violation would do).
+TEST(ChActuatorRSDA, angle_extraction) {
+    for (double tilt : {0.0, 1e-3}) {  // rotation of the rotor about its own Y axis
+        for (double angle : {0.4, CH_PI_2, 2.5, -2.5, -CH_PI_2, -0.4}) {
+            ChSystemNSC sys;
+
+            auto ground = chrono_types::make_shared<ChBody>();
+            ground->SetFixed(true);
+            sys.AddBody(ground);
+
+            auto rotor = chrono_types::make_shared<ChBody>();
+            sys.AddBody(rotor);
+
+            // Actuator with its axis along the absolute Z axis
+            auto actuator = chrono_types::make_shared<ChActuatorRSDA>();
+            actuator->Connect(ground, rotor, ChFrame<>());
+            sys.Add(actuator);
+
+            rotor->SetRot(QuatFromAngleZ(angle) * QuatFromAngleY(tilt));
+            sys.Update(0.0);
+
+            ASSERT_NEAR(actuator->GetActuatorAngle(), angle, 1e-12) << "at rotor angle " << angle << " and tilt " << tilt;
+        }
     }
 }
 
