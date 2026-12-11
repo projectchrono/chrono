@@ -22,6 +22,8 @@
 // - TSDA with a reflected mass (an inerter): the added inertia along the actuator axis, none across it, and none at
 //   constant actuator length
 // - hydraulic actuator with a throttle valve: the flows between the directional valve, hose 3, and the piston side
+// - hydraulic actuators with an initial load: the equilibrium initial state of both circuits (closed spool, least change
+//   of the pressures, tank pressure as their lower bound), and a slider held at rest from the first step
 // - PMSM: the electromagnetic torque with unequal inductances
 // - electromechanical actuator: the equilibrium initial conditions (against the values of the paper), the analytic
 //   Jacobian, and an actuator lifting a slider (holding it in place, then moving it at the commanded speed)
@@ -536,6 +538,103 @@ TEST(ChHydraulicActuator3, throttle_valve) {
         ASSERT_GT(rhs(1), 0);
         ASSERT_NEAR(rhs(3), rate3 * (Q0 - Q31), 1e-12 * rate3 * std::abs(Q0));
     }
+}
+
+// With an initial load, a hydraulic actuator (with either circuit) starts in equilibrium with it at rest: the spool is
+// closed, even if an open initial position was set, the cylinder force balances the load, and all state rates are zero.
+// The pressures are the least change of the user-specified ones, a change along (A1, -A2), unless one of them would
+// fall below the tank pressure, where it is then held.
+TEST(ChHydraulicActuator, initial_load) {
+    const double pT = 0.1e6;                        // tank pressure
+    const Vec2 p0(4.163e6, 3.461e6);                // user-specified initial pressures (they carry a load of about 6858.5)
+    const double loads[] = {0, 15e3, 45e3, -30e3};  // the last two hold the rod-side and the piston-side pressure at pT
+
+    for (int circuit = 2; circuit <= 3; circuit++) {
+        for (double load : loads) {
+            std::string label = "circuit with " + std::to_string(circuit) + " volumes, load " + std::to_string(load);
+
+            std::shared_ptr<ChHydraulicActuatorBase> actuator;
+            if (circuit == 2)
+                actuator = chrono_types::make_shared<ChHydraulicActuator2>();
+            else
+                actuator = chrono_types::make_shared<ChHydraulicActuator3>();
+
+            ChSystemSMC sys;
+            actuator->SetPressures(7.6e6, pT);
+            actuator->Cylinder().SetInitialChamberLengths(0.221, 0.221);
+            actuator->Cylinder().SetInitialChamberPressures(p0(0), p0(1));
+            actuator->DirectionalValve().SetInitialSpoolPosition(0.3);
+            actuator->SetActuatorInitialLength(0.5);
+            actuator->SetInitialLoad(load);
+            sys.Add(actuator);
+
+            // Force balance and closed spool, before the first step
+            const Vec2& A = actuator->Cylinder().GetAreas();
+            auto p = actuator->GetCylinderPressures();
+            ASSERT_NEAR(actuator->GetActuatorForce(0.0), load, 1e-9 * 1e4) << label;
+            ASSERT_EQ(actuator->GetValvePosition(), 0.0) << label;
+
+            // Least change of the pressures, or one pressure held at the tank pressure
+            if (load == 45e3) {
+                ASSERT_EQ(p[1], pT) << label;
+            } else if (load == -30e3) {
+                ASSERT_EQ(p[0], pT) << label;
+            } else {
+                ASSERT_GT(std::min(p[0], p[1]), pT) << label;
+                double cross = (p[0] - p0(0)) * (-A(1)) - (p[1] - p0(1)) * A(0);
+                ASSERT_NEAR(cross, 0.0, 1e-6) << label;
+            }
+
+            // Zero state rates; in the 3-volume circuit, hose 3 starts at the piston-side pressure
+            sys.Update(0.0);
+            const auto& rhs = actuator->GetRHS();
+            for (int i = 0; i < rhs.size(); i++)
+                ASSERT_EQ(rhs(i), 0.0) << label << ", state " << i;
+            if (circuit == 3)
+                ASSERT_EQ(actuator->GetStates()(3), p[0]) << label;
+        }
+    }
+}
+
+// An attached hydraulic actuator given the weight of a slider as its initial load holds the slider at rest from the
+// first step, although the user-specified pressures carry a different load.
+TEST(ChHydraulicActuator2, initial_load_holds_slider) {
+    const double mass = 500;
+    const double gravity = 9.81;
+    const double step = 1e-4;
+
+    ChSystemSMC sys;
+    sys.SetGravitationalAcceleration(ChVector3d(0, 0, -gravity));
+    sys.SetSolver(chrono_types::make_shared<ChSolverSparseQR>());
+    sys.SetTimestepperType(ChTimestepper::Type::EULER_IMPLICIT_LINEARIZED);
+
+    auto ground = chrono_types::make_shared<ChBody>();
+    ground->SetFixed(true);
+    sys.AddBody(ground);
+
+    auto slider = chrono_types::make_shared<ChBody>();
+    slider->SetMass(mass);
+    slider->SetPos(ChVector3d(0, 0, 1));
+    sys.AddBody(slider);
+
+    auto prismatic = chrono_types::make_shared<ChLinkLockPrismatic>();
+    prismatic->Initialize(ground, slider, ChFrame<>(ChVector3d(0, 0, 1), QUNIT));
+    sys.AddLink(prismatic);
+
+    // Actuator below the slider, with the valve kept closed
+    auto actuator = chrono_types::make_shared<ChHydraulicActuator2>();
+    actuator->Cylinder().SetInitialChamberLengths(0.221, 0.221);
+    actuator->Cylinder().SetInitialChamberPressures(4.163e6, 3.461e6);
+    actuator->SetInputFunction(chrono_types::make_shared<ChFunctionConst>(0));
+    actuator->SetInitialLoad(mass * gravity);
+    actuator->Connect(ground, slider, true, VNULL, VNULL);
+    sys.Add(actuator);
+
+    for (int i = 0; i < 1000; i++)
+        sys.DoStepDynamics(step);
+
+    ASSERT_NEAR(slider->GetPos().z(), 1.0, 1e-9);
+    ASSERT_NEAR(actuator->GetActuatorForce(sys.GetChTime()), mass * gravity, 1e-6 * mass * gravity);
 }
 
 // -----------------------------------------------------------------------------

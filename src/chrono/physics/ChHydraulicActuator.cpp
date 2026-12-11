@@ -25,10 +25,38 @@ void ChHydraulicActuatorBase::SetPressures(double pump_pressure, double tank_pre
 }
 
 void ChHydraulicActuatorBase::SetupInitialState() {
-    OnInitialize(cyl.p0, cyl.L0, dvalve.U0);
+    // For an actuator attached to bodies, the actuator length and its rate come from the initial body states
+    if (is_attached)
+        UpdateKinematics();
+
+    Vec2 pressures = cyl.p0;
+    double spool = dvalve.U0;
+
+    // With an initial load, start in equilibrium with it. With the directional valve closed, no flow passes, so the
+    // pressure rates vanish at rest for any pressures, and only the cylinder force must balance the load:
+    //   A1 * p1 - A2 * p2 + f = F0,
+    // where f is the rest of the cylinder force (friction and end stops). Move the user-specified pressures as little
+    // as possible (least squares) onto this line. A pressure below the tank pressure is held at the tank pressure, and
+    // the other one is set from the force balance.
+    if (calculate_consistent_IC) {
+        spool = 0;
+        const Vec2& A = cyl.GetAreas();
+        double other_force = cyl.EvalForce(Vec2::Zero(), s - s_0, sd);
+        double force = A(0) * pressures(0) - A(1) * pressures(1) + other_force;
+        pressures += ((F0 - force) / (A(0) * A(0) + A(1) * A(1))) * Vec2(A(0), -A(1));
+        if (pressures(1) < pT) {
+            pressures(1) = pT;
+            pressures(0) = (F0 - other_force + A(1) * pT) / A(0);
+        } else if (pressures(0) < pT) {
+            pressures(0) = pT;
+            pressures(1) = (A(0) * pT + other_force - F0) / A(1);
+        }
+    }
+
+    OnInitialize(pressures, cyl.L0, spool);
 
     // Load the initial conditions of the external dynamics
-    ChExternalDynamicsODE::SetupInitialState();
+    ChLinearActuator::SetupInitialState();
 }
 
 // The actuator states are allocated and set to their initial conditions during initialization. If the system was not
@@ -114,32 +142,6 @@ bool ChHydraulicActuator2::CalculateJac(double time,                   // curren
 void ChHydraulicActuator2::OnInitialize(const Vec2& cyl_p0, const Vec2& cyl_L0, double dvalve_U0) {
     pc0 = cyl_p0;
     U0 = dvalve_U0;
-
-    if (!calculate_consistent_IC)
-        return;
-
-    // Change pc0 and U0 so that it is consistent with cylinder L0.
-    // Solve for U0 and pc0 from the following non-linear system:
-    //   A * (p1 - p2) - F0 = 0
-    //   dp1/dt = 0
-    //   dp2/dt = 0
-
-    //// TODO
-    /*
-    const auto& Ac = cyl.GetAreas();
-
-    ChMatrixNM<double, 3, 3> dF;
-    Vec3 F;
-
-    auto pc0_d = EvaluatePressureRates(0, pc0, U0);
-    F(0) = (pc0(0) * Ac(0) - pc0(1) * Ac(1)) - F0;
-    F(1) = pc0_d(0);
-    F(2) = pc0_d(1);
-
-    dF(0, 0) = Ac(0);
-    dF(0, 1) = -Ac(1);
-    dF(0, 2) = 0;
-    */
 }
 
 double ChHydraulicActuator2::ExtractValveSpoolPosition() const {
@@ -239,11 +241,6 @@ bool ChHydraulicActuator3::CalculateJac(double time,                   // curren
 void ChHydraulicActuator3::OnInitialize(const Vec2& cyl_p0, const Vec2& cyl_L0, double dvalve_U0) {
     pc0 = cyl_p0;
     U0 = dvalve_U0;
-
-    if (!calculate_consistent_IC)
-        return;
-
-    //// TODO: Change pc0 and U0 so that it is consistent with cylinder L_0
 }
 
 double ChHydraulicActuator3::ExtractValveSpoolPosition() const {

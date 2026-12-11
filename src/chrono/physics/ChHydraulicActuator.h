@@ -38,9 +38,13 @@ namespace chrono {
 /// and combine these in circuits with different numbers of fluid (oil) volumes.
 ///
 /// Initial load:
-///   If provided, this value is used in calculating consistent initial conditions, using the initial directional valve
-///   spool position and the initial cylinder pressures as initial guesses. Otherwise, the initial actuator state is set
-///   to the user specified values (which may be inconsistent with the configuration of the cylinder piston).
+///   If an initial load is provided (see SetInitialLoad), the actuator starts in equilibrium with it at rest: the
+///   directional valve spool is closed, and the initial cylinder pressures are changed as little as possible (in the
+///   least-squares sense) so that the cylinder force balances the load. A pressure that would fall below the tank
+///   pressure is held at the tank pressure, and the other one is set from the force balance. If the actuator is moving
+///   initially, the pressures still balance the load, but the valve flows do not match the piston motion. Without an
+///   initial load, the actuator starts from the user-specified spool position and pressures, which may not balance the
+///   load on the cylinder.
 ///
 /// Input function:
 ///   This function should return the directional valve input, normalized to the interval [-1,1]. The extreme values
@@ -75,13 +79,13 @@ class ChApi ChHydraulicActuatorBase : public ChLinearActuator {
   protected:
     ChHydraulicActuatorBase();
 
-    /// Initialization phase 2: process the initial cylinder pressures and valve displacement (see OnInitialize), then
-    /// load the initial conditions.
+    /// Initialization phase 2: set the initial spool position and cylinder pressures, then load the initial conditions.
+    /// With an initial load, these are in equilibrium with it (see the class description). They are passed to the
+    /// derived class through OnInitialize.
     virtual void SetupInitialState() override;
 
-    /// Process initial cylinder pressures and initial valve displacement.
-    /// Optionally, if the initial load F0 is provided, a derived class may calculate consistent initial conditions
-    /// using the provided values as an initial guess.
+    /// Set the initial cylinder pressures and spool position.
+    /// The values are in equilibrium with the initial load, if one was provided (see SetupInitialState).
     virtual void OnInitialize(const Vec2& cyl_p0, const Vec2& cyl_L0, double dvalve_U0) = 0;
 
     /// Extract directional valve spool position from current state.
