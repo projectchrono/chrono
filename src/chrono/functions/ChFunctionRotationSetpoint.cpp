@@ -106,14 +106,22 @@ ChVector3d ChFunctionRotationSetpoint::GetAngAcc(double s) const {
     return A;
 }
 
+
+CH_ENUM_MAPPER_BEGIN(eChSetpointMode_mapper, ChFunctionRotationSetpoint::eChSetpointMode)
+CH_ENUM_VAL(ZERO_ORDER_HOLD)
+CH_ENUM_VAL(FIRST_ORDER_HOLD)
+// CH_ENUM_VAL(SOH);
+CH_ENUM_VAL(OVERRIDE)
+CH_ENUM_MAPPER_END(eChSetpointMode_mapper)
+
+
 void ChFunctionRotationSetpoint::ArchiveOut(ChArchiveOut& archive_out) {
     // version number
     archive_out.VersionWrite<ChFunctionRotationSetpoint>();
     // serialize parent class
     ChFunctionRotation::ArchiveOut(archive_out);
     // serialize all member data:
-    eChSetpointMode_mapper mmapper;
-    archive_out << CHNVP(mmapper(mode), "mode");
+    archive_out << CHNVP(eChSetpointMode_mapper(mode), "mode");
     archive_out << CHNVP(Q);
     archive_out << CHNVP(W);
     archive_out << CHNVP(A);
@@ -125,8 +133,7 @@ void ChFunctionRotationSetpoint::ArchiveIn(ChArchiveIn& archive_in) {
     // deserialize parent class
     ChFunctionRotation::ArchiveIn(archive_in);
     // deserialize all member data:
-    eChSetpointMode_mapper mmapper;
-    archive_in >> CHNVP(mmapper(mode), "mode");
+    archive_in >> CHNVP(eChSetpointMode_mapper(mode), "mode");
     archive_in >> CHNVP(Q);
     archive_in >> CHNVP(W);
     archive_in >> CHNVP(A);

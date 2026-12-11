@@ -709,9 +709,9 @@ class ChEnumMapper : public ChEnumMapperBase {
 
 /// Three macros to simplify the use of enum mapper.
 /// Use them always in sequence, with nothing else in between.
-/// Possibly, use them just after you defined an enum.
-/// After this, you have a class called "MyEnum_mapper", inherited
-/// from ChEnumMapper, and you can use it for converting enums from/to strings.
+/// Possibly, use them in cpp, right before where you implement ArchiveIN ad ArchiveOUT.
+/// Otherwise, these can be used in a header file, right after the enum definition,
+/// also if inside a class definition, in case you do not have a cpp and just inlined ArchiveIN/OUT.
 /// Example:
 ///
 /// enum eChMyenum {
@@ -720,28 +720,37 @@ class ChEnumMapper : public ChEnumMapperBase {
 ///           FAT
 ///   };
 ///
-///  CH_ENUM_MAPPER_BEGIN(MyEnum);
+///  CH_ENUM_MAPPER_BEGIN(MyEnum_mapper, eChMyenum);
 ///   CH_ENUM_VAL(ATHLETIC);
 ///   CH_ENUM_VAL(SKINNY);
 ///   CH_ENUM_VAL(FAT, "fatty");  // overrides the "FAT" mapped string with "fatty"
-///  CH_ENUM_MAPPER_END(MyEnum);
+///  CH_ENUM_MAPPER_END(MyEnum_mapper);
 ///
-#define CH_ENUM_MAPPER_BEGIN(__enum_type)                           \
-    class __enum_type##_mapper : public ChEnumMapper<__enum_type> { \
-      public:                                                       \
-        __enum_type##_mapper() {
-#define CH_ENUM_VAL(...) this->AddMapping("" STRINGIFY(FIRST(__VA_ARGS__)) "", FIRST(__VA_ARGS__) REST(__VA_ARGS__));
+/// After this, you have an object called "MyEnum_mapper", inherited
+/// from MyEnum_mapper_class, and you can use it for converting enums from/to strings
+/// when doing ArchiveIN/ArchiveOUT, as in  
 
-#define CH_ENUM_MAPPER_END(__enum_type)                       \
-    }                                                         \
-    ;                                                         \
-    ChEnumMapper<__enum_type> operator()(__enum_type& mval) { \
-        ChEnumMapper<__enum_type> res(this->enummap);         \
-        res.value_ptr = &mval;                                \
-        return res;                                           \
-    }                                                         \
-    }                                                         \
-    ;
+#define CH_ENUM_MAPPER_BEGIN(__mymapper_name, __enum_type)            \
+    class __mymapper_name##_class : public ChEnumMapper<__enum_type> { \
+      public:                                                          \
+        using enum_T = __enum_type;                                    \
+        ChEnumMapper<__enum_type>& operator()(__enum_type& mval) {     \
+            this->value_ptr = &mval;                                   \
+            return *this;                                              \
+        }                                                              \
+        __mymapper_name##_class() {
+#define CH_ENUM_VAL(...) this->AddMapping("" STRINGIFY(FIRST(__VA_ARGS__)) "", FIRST(enum_T::__VA_ARGS__) REST(__VA_ARGS__));
+
+#define CH_ENUM_MAPPER_END(__mymapper_name)                 \
+    }                                                        \
+    }                                                        \
+    ; /* trick to allow using macros also inside classes: */ \
+    struct __mymapper_name##_t {                             \
+        inline static __mymapper_name##_class val;           \
+    };                                                       \
+    static constexpr auto& __mymapper_name = __mymapper_name##_t::val;   
+
+
 
 //
 // Wrapper class to ease the archival of std::pair

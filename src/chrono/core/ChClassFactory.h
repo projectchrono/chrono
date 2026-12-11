@@ -542,7 +542,7 @@ class ChClassRegistration : public ChClassRegistrationBase {
 };
 
 /// Macro to register a class into the global class factory.
-/// - Put this macro into a .cpp, where you prefer, but not into a .h header!
+/// - Put this macro into a .cpp, where you prefer, also in .h header
 /// - Use it as
 ///      CH_FACTORY_REGISTER(my_class)
 #define CH_FACTORY_REGISTER(classname)                                                  \

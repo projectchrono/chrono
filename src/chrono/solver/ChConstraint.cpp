@@ -89,17 +89,13 @@ void ChConstraint::UpdateActiveFlag() {
     this->active = (valid && !disabled && !redundant && !broken && mode != (Mode::FREE));
 }
 
-// To avoid putting the following mapper macro inside the class definition,
-// enclose macros in local 'ChConstraint_Mode_enum_mapper'.
-class ChConstraint_Mode_enum_mapper : public ChConstraint {
-  public:
-    CH_ENUM_MAPPER_BEGIN(Mode);
-    CH_ENUM_VAL(Mode::FREE);
-    CH_ENUM_VAL(Mode::LOCK);
-    CH_ENUM_VAL(Mode::UNILATERAL);
-    CH_ENUM_VAL(Mode::FRICTION);
-    CH_ENUM_MAPPER_END(Mode);
-};
+
+CH_ENUM_MAPPER_BEGIN(ChConstraint_Mode_mapper, ChConstraint::Mode)
+CH_ENUM_VAL(FREE)
+CH_ENUM_VAL(LOCK)
+CH_ENUM_VAL(UNILATERAL)
+CH_ENUM_VAL(FRICTION)
+CH_ENUM_MAPPER_END(ChConstraint_Mode_mapper)
 
 void ChConstraint::ArchiveOut(ChArchiveOut& archive_out) {
     // version number
@@ -111,8 +107,7 @@ void ChConstraint::ArchiveOut(ChArchiveOut& archive_out) {
     archive_out << CHNVP(disabled);
     archive_out << CHNVP(redundant);
     archive_out << CHNVP(broken);
-    ChConstraint_Mode_enum_mapper::Mode_mapper modemapper;
-    archive_out << CHNVP(modemapper(mode), "mode");
+    archive_out << CHNVP(ChConstraint_Mode_mapper(mode), "mode");
 }
 
 void ChConstraint::ArchiveIn(ChArchiveIn& archive_in) {
@@ -125,9 +120,7 @@ void ChConstraint::ArchiveIn(ChArchiveIn& archive_in) {
     archive_in >> CHNVP(disabled);
     archive_in >> CHNVP(redundant);
     archive_in >> CHNVP(broken);
-    ChConstraint_Mode_enum_mapper::Mode_mapper modemapper;
-    archive_in >> CHNVP(modemapper(mode), "mode");
-
+    archive_in >> CHNVP(ChConstraint_Mode_mapper(mode), "mode");
 
     UpdateActiveFlag();
 }

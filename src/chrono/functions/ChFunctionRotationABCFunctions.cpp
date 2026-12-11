@@ -53,21 +53,16 @@ ChQuaternion<> ChFunctionRotationABCFunctions::GetQuat(double s) const {
     return QuatFromAngleSet({angleset, ChVector3d(angleA->GetVal(s), angleB->GetVal(s), angleC->GetVal(s))});
 }
 
-// To avoid putting the following mapper macro inside the class definition,
-// enclose macros in local 'ChFunctionRotationABCFunctions_RotRep_enum_mapper'.
-class ChFunctionRotationABCFunctions_RotRep_enum_mapper : public ChFunctionRotationABCFunctions {
-  public:
-    typedef RotRepresentation ChRotationRepresentation;
 
-    CH_ENUM_MAPPER_BEGIN(ChRotationRepresentation);
-    CH_ENUM_VAL(RotRepresentation::ANGLE_AXIS);
-    CH_ENUM_VAL(RotRepresentation::EULER_ANGLES_ZXZ);
-    CH_ENUM_VAL(RotRepresentation::CARDAN_ANGLES_ZXY);
-    CH_ENUM_VAL(RotRepresentation::CARDAN_ANGLES_ZYX);
-    CH_ENUM_VAL(RotRepresentation::CARDAN_ANGLES_XYZ);
-    CH_ENUM_VAL(RotRepresentation::RODRIGUES);
-    CH_ENUM_MAPPER_END(ChRotationRepresentation);
-};
+CH_ENUM_MAPPER_BEGIN(RotRepresentation_mapper, RotRepresentation)
+CH_ENUM_VAL(ANGLE_AXIS)
+CH_ENUM_VAL(EULER_ANGLES_ZXZ)
+CH_ENUM_VAL(CARDAN_ANGLES_ZXY)
+CH_ENUM_VAL(CARDAN_ANGLES_ZYX)
+CH_ENUM_VAL(CARDAN_ANGLES_XYZ)
+CH_ENUM_VAL(RODRIGUES)
+CH_ENUM_MAPPER_END(RotRepresentation_mapper)
+
 
 void ChFunctionRotationABCFunctions::ArchiveOut(ChArchiveOut& archive_out) {
     // version number
@@ -78,9 +73,7 @@ void ChFunctionRotationABCFunctions::ArchiveOut(ChArchiveOut& archive_out) {
     archive_out << CHNVP(angleA);
     archive_out << CHNVP(angleB);
     archive_out << CHNVP(angleC);
-
-    ChFunctionRotationABCFunctions_RotRep_enum_mapper::ChRotationRepresentation_mapper setmapper;
-    archive_out << CHNVP(setmapper(angleset), "angle_set");
+    archive_out << CHNVP(RotRepresentation_mapper(angleset), "angle_set");
 }
 
 void ChFunctionRotationABCFunctions::ArchiveIn(ChArchiveIn& archive_in) {
@@ -92,9 +85,7 @@ void ChFunctionRotationABCFunctions::ArchiveIn(ChArchiveIn& archive_in) {
     archive_in >> CHNVP(angleA);
     archive_in >> CHNVP(angleB);
     archive_in >> CHNVP(angleC);
-
-    ChFunctionRotationABCFunctions_RotRep_enum_mapper::ChRotationRepresentation_mapper setmapper;
-    archive_in >> CHNVP(setmapper(angleset), "angle_set");
+    archive_in >> CHNVP(RotRepresentation_mapper(angleset), "angle_set");
 }
 
 }  // end namespace chrono

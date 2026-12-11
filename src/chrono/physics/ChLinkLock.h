@@ -174,7 +174,7 @@ class ChApi ChLinkLock : public ChLinkMarkers {
     /// Method to allow deserialization of transient data from archives.
     virtual void ArchiveIn(ChArchiveIn& archive_in) override;
 
-  protected:
+
     /// Type of link-lock
     enum class Type {
         LOCK,
@@ -194,6 +194,8 @@ class ChApi ChLinkLock : public ChLinkMarkers {
         CLEARANCE,
         REVOLUTEPRISMATIC
     };
+
+protected:
 
     Type type;  ///< type of link_lock joint
 

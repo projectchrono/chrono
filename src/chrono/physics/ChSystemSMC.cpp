@@ -81,29 +81,26 @@ void ChSystemSMC::SetContactForceTorqueAlgorithm(std::unique_ptr<ChContactForceT
     m_force_algo = std::move(algorithm);
 }
 
-// Trick to avoid putting the following mapper macro inside the class definition in .h file:
-// enclose macros in local 'ChSystemSMC_Properties_enum_mapper', just to avoid avoiding cluttering of the parent class.
-class ChSystemSMC_Properties_enum_mapper : public ChSystemSMC {
-  public:
-    CH_ENUM_MAPPER_BEGIN(ContactForceModel);
-    CH_ENUM_VAL(Hooke);
-    CH_ENUM_VAL(Hertz);
-    CH_ENUM_VAL(PlainCoulomb);
-    CH_ENUM_VAL(Flores)
-    CH_ENUM_MAPPER_END(ContactForceModel);
 
-    CH_ENUM_MAPPER_BEGIN(AdhesionForceModel);
-    CH_ENUM_VAL(AdhesionForceModel::Constant);
-    CH_ENUM_VAL(AdhesionForceModel::DMT);
-    CH_ENUM_VAL(AdhesionForceModel::Perko);
-    CH_ENUM_MAPPER_END(AdhesionForceModel);
+CH_ENUM_MAPPER_BEGIN(ChSystemSMC_ContactForceModel_mapper, ChSystemSMC::ContactForceModel)
+CH_ENUM_VAL(Hooke)
+CH_ENUM_VAL(Hertz)
+CH_ENUM_VAL(PlainCoulomb)
+CH_ENUM_VAL(Flores)
+CH_ENUM_MAPPER_END(ChSystemSMC_ContactForceModel_mapper)
 
-    CH_ENUM_MAPPER_BEGIN(TangentialDisplacementModel);
-    CH_ENUM_VAL(None);
-    CH_ENUM_VAL(OneStep);
-    CH_ENUM_VAL(MultiStep);
-    CH_ENUM_MAPPER_END(TangentialDisplacementModel);
-};
+CH_ENUM_MAPPER_BEGIN(ChSystemSMC_AdhesionForceModel_mapper, ChSystemSMC::AdhesionForceModel)
+CH_ENUM_VAL(Constant)
+CH_ENUM_VAL(DMT)
+CH_ENUM_VAL(Perko)
+CH_ENUM_MAPPER_END(ChSystemSMC_AdhesionForceModel_mapper)
+
+CH_ENUM_MAPPER_BEGIN(ChSystemSMC_TangentialDisplacementModel_mapper, ChSystemSMC::TangentialDisplacementModel)
+CH_ENUM_VAL(None)
+CH_ENUM_VAL(OneStep)
+CH_ENUM_VAL(MultiStep)
+CH_ENUM_MAPPER_END(ChSystemSMC_TangentialDisplacementModel_mapper)
+
 
 void ChSystemSMC::ArchiveOut(ChArchiveOut& archive_out) {
     // version number
@@ -116,12 +113,9 @@ void ChSystemSMC::ArchiveOut(ChArchiveOut& archive_out) {
     archive_out << CHNVP(m_use_mat_props);
     archive_out << CHNVP(m_minSlipVelocity);
     archive_out << CHNVP(m_characteristicVelocity);
-    ChSystemSMC_Properties_enum_mapper::ContactForceModel_mapper mmodel_mapper;
-    archive_out << CHNVP(mmodel_mapper(m_contact_model), "contact_model");
-    ChSystemSMC_Properties_enum_mapper::AdhesionForceModel_mapper madhesion_mapper;
-    archive_out << CHNVP(madhesion_mapper(m_adhesion_model), "adhesion_model");
-    ChSystemSMC_Properties_enum_mapper::TangentialDisplacementModel_mapper mtangential_mapper;
-    archive_out << CHNVP(mtangential_mapper(m_tdispl_model), "tangential_model");
+    archive_out << CHNVP(ChSystemSMC_ContactForceModel_mapper(m_contact_model), "contact_model");
+    archive_out << CHNVP(ChSystemSMC_AdhesionForceModel_mapper(m_adhesion_model), "adhesion_model");
+    archive_out << CHNVP(ChSystemSMC_TangentialDisplacementModel_mapper(m_tdispl_model), "tangential_model");
     //// TODO  complete...
 }
 
@@ -137,12 +131,9 @@ void ChSystemSMC::ArchiveIn(ChArchiveIn& archive_in) {
     archive_in >> CHNVP(m_use_mat_props);
     archive_in >> CHNVP(m_minSlipVelocity);
     archive_in >> CHNVP(m_characteristicVelocity);
-    ChSystemSMC_Properties_enum_mapper::ContactForceModel_mapper mmodel_mapper;
-    archive_in >> CHNVP(mmodel_mapper(m_contact_model), "contact_model");
-    ChSystemSMC_Properties_enum_mapper::AdhesionForceModel_mapper madhesion_mapper;
-    archive_in >> CHNVP(madhesion_mapper(m_adhesion_model), "adhesion_model");
-    ChSystemSMC_Properties_enum_mapper::TangentialDisplacementModel_mapper mtangential_mapper;
-    archive_in >> CHNVP(mtangential_mapper(m_tdispl_model), "tangential_model");
+    archive_in >> CHNVP(ChSystemSMC_ContactForceModel_mapper(m_contact_model), "contact_model");
+    archive_in >> CHNVP(ChSystemSMC_AdhesionForceModel_mapper(m_adhesion_model), "adhesion_model");
+    archive_in >> CHNVP(ChSystemSMC_TangentialDisplacementModel_mapper(m_tdispl_model), "tangential_model");
     //// TODO  complete...
 
     // Recompute statistics, offsets, etc.

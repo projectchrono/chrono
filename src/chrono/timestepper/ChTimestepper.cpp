@@ -18,27 +18,24 @@
 
 namespace chrono {
 
-// Trick to avoid putting the following mapper macro inside the class definition in .h file:
-// enclose macros in local 'ChTimestepper_Type_enum_mapper', just to avoid avoiding cluttering of the parent class.
-class ChTimestepper_Type_enum_mapper : public ChTimestepper {
-  public:
-    CH_ENUM_MAPPER_BEGIN(Type);
-    CH_ENUM_VAL(Type::EULER_EXPLICIT_I);
-    CH_ENUM_VAL(Type::EULER_EXPLICIT_II);
-    CH_ENUM_VAL(Type::EULER_SEMI_IMPLICIT);
-    CH_ENUM_VAL(Type::RUNGE_KUTTA);
-    CH_ENUM_VAL(Type::HEUN);
-    CH_ENUM_VAL(Type::LEAPFROG);
-    CH_ENUM_VAL(Type::EULER_IMPLICIT);
-    CH_ENUM_VAL(Type::EULER_IMPLICIT_LINEARIZED);
-    CH_ENUM_VAL(Type::EULER_IMPLICIT_PROJECTED);
-    CH_ENUM_VAL(Type::TRAPEZOIDAL);
-    CH_ENUM_VAL(Type::TRAPEZOIDAL_LINEARIZED);
-    CH_ENUM_VAL(Type::NEWMARK);
-    CH_ENUM_VAL(Type::HHT);
-    CH_ENUM_VAL(Type::CUSTOM);
-    CH_ENUM_MAPPER_END(Type);
-};
+
+CH_ENUM_MAPPER_BEGIN(ChTimestepper_Type_mapper, ChTimestepper::Type)
+CH_ENUM_VAL(EULER_EXPLICIT_I)
+CH_ENUM_VAL(EULER_EXPLICIT_II)
+CH_ENUM_VAL(EULER_SEMI_IMPLICIT)
+CH_ENUM_VAL(RUNGE_KUTTA)
+CH_ENUM_VAL(HEUN)
+CH_ENUM_VAL(LEAPFROG)
+CH_ENUM_VAL(EULER_IMPLICIT)
+CH_ENUM_VAL(EULER_IMPLICIT_LINEARIZED)
+CH_ENUM_VAL(EULER_IMPLICIT_PROJECTED)
+CH_ENUM_VAL(TRAPEZOIDAL)
+CH_ENUM_VAL(TRAPEZOIDAL_LINEARIZED)
+CH_ENUM_VAL(NEWMARK)
+CH_ENUM_VAL(HHT)
+CH_ENUM_VAL(CUSTOM)
+CH_ENUM_MAPPER_END(ChTimestepper_Type_mapper);
+
 
 // -----------------------------------------------------------------------------
 
@@ -48,9 +45,8 @@ void ChTimestepper::ArchiveOut(ChArchiveOut& archive) {
     // version number
     archive.VersionWrite<ChTimestepper>();
     // method type:
-    ChTimestepper_Type_enum_mapper::Type_mapper typemapper;
     Type type = GetType();
-    archive << CHNVP(typemapper(type), "timestepper_type");
+    archive << CHNVP(ChTimestepper_Type_mapper(type), "timestepper_type"); // unnecessary - but useful for debugging
     // serialize all member data:
     archive << CHNVP(verbose);
 }
@@ -59,9 +55,8 @@ void ChTimestepper::ArchiveIn(ChArchiveIn& archive) {
     // version number
     /*int version =*/archive.VersionRead<ChTimestepper>();
     // method type:
-    ChTimestepper_Type_enum_mapper::Type_mapper typemapper;
     Type type = GetType();
-    archive >> CHNVP(typemapper(type), "timestepper_type");
+    archive >> CHNVP(ChTimestepper_Type_mapper(type), "timestepper_type"); // unnecessary - but useful for debugging
     // stream in all member data:
     archive >> CHNVP(verbose);
 }

@@ -19,13 +19,6 @@ namespace chrono {
 // Register into the object factory, to enable run-time dynamic creation and persistence
 CH_FACTORY_REGISTER(ChLinkLockBrake)
 
-class ChLinkLockBrake_Mode_enum_mapper : public ChLinkLockBrake {
-  public:
-    CH_ENUM_MAPPER_BEGIN(Mode);
-    CH_ENUM_VAL(Mode::ROTATION);
-    CH_ENUM_VAL(Mode::TRANSLATEX);
-    CH_ENUM_MAPPER_END(Mode);
-};
 
 ChLinkLockBrake::ChLinkLockBrake()
     : brake_torque(0), stick_ratio(1.1), brake_mode(Mode::ROTATION), last_dir(0), must_stick(false) {
@@ -119,6 +112,12 @@ void ChLinkLockBrake::UpdateForces(double time) {
         must_stick = false;
 }
 
+
+CH_ENUM_MAPPER_BEGIN(ChLinkLockBrake_Mode_mapper, ChLinkLockBrake::Mode)
+CH_ENUM_VAL(ROTATION)
+CH_ENUM_VAL(TRANSLATEX)
+CH_ENUM_MAPPER_END(ChLinkLockBrake_Mode_mapper)
+
 void ChLinkLockBrake::ArchiveOut(ChArchiveOut& archive_out) {
     // version number
     archive_out.VersionWrite<ChLinkLockBrake>();
@@ -129,9 +128,7 @@ void ChLinkLockBrake::ArchiveOut(ChArchiveOut& archive_out) {
     // serialize all member data:
     archive_out << CHNVP(brake_torque);
     archive_out << CHNVP(stick_ratio);
-
-    ChLinkLockBrake_Mode_enum_mapper::Mode_mapper typemapper;
-    archive_out << CHNVP(typemapper(brake_mode), "ChLinkLockBrake__Mode");
+    archive_out << CHNVP(ChLinkLockBrake_Mode_mapper(brake_mode), "ChLinkLockBrake__Mode");
 }
 
 /// Method to allow de serialization of transient data from archives.
@@ -145,9 +142,7 @@ void ChLinkLockBrake::ArchiveIn(ChArchiveIn& archive_in) {
     // deserialize all member data:
     archive_in >> CHNVP(brake_torque);
     archive_in >> CHNVP(stick_ratio);
-
-    ChLinkLockBrake_Mode_enum_mapper::Mode_mapper typemapper;
-    archive_in >> CHNVP(typemapper(brake_mode), "ChLinkLockBrake__Mode");
+    archive_in >> CHNVP(ChLinkLockBrake_Mode_mapper(brake_mode), "ChLinkLockBrake__Mode");
 }
 
 }  // end namespace chrono

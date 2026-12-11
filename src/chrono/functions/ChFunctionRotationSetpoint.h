@@ -52,15 +52,6 @@ class ChApi ChFunctionRotationSetpoint : public ChFunctionRotation {
                   ///< regardless of s until next SetSetpointAndDerivatives()
     };
 
-    /// @cond
-    CH_ENUM_MAPPER_BEGIN(eChSetpointMode);
-    CH_ENUM_VAL(ZERO_ORDER_HOLD);
-    CH_ENUM_VAL(FIRST_ORDER_HOLD);
-    // CH_ENUM_VAL(SOH);
-    CH_ENUM_VAL(OVERRIDE);
-    CH_ENUM_MAPPER_END(eChSetpointMode);
-    /// @endcond
-
     /// Set the extrapolation/interpolation mode.
     void SetMode(eChSetpointMode mmode) { mode = mmode; }
     

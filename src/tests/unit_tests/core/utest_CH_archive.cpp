@@ -44,17 +44,16 @@ using namespace chrono;
 
 enum ExplorerMode { Idle = 0, Running = 1 };
 
-CH_ENUM_MAPPER_BEGIN(ExplorerMode);
-CH_ENUM_VAL(Idle);
-CH_ENUM_VAL(Running, "running_mode_with_a_long_descriptive_name");
-CH_ENUM_MAPPER_END(ExplorerMode);
+CH_ENUM_MAPPER_BEGIN(ExplorerMode_mapper, ExplorerMode)
+CH_ENUM_VAL(Idle)
+CH_ENUM_VAL(Running, "running_mode_with_a_long_descriptive_name")
+CH_ENUM_MAPPER_END(ExplorerMode_mapper)
 
 struct ExplorerEnumSample {
     ExplorerMode mode = Running;
 
     void ArchiveOut(ChArchiveOut& archive_out) {
-        ExplorerMode_mapper mapper;
-        archive_out << CHNVP(mapper(mode), "mode");
+        archive_out << CHNVP(ExplorerMode_mapper(mode), "mode");
     }
 };
 

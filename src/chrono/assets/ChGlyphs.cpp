@@ -236,6 +236,14 @@ void ChGlyphs::SetGlyphTensor(unsigned int id, ChVector3d mpoint, ChQuaternion<>
     (*this->eigenvalues)[id] = meigenvalues;
 }
 
+
+CH_ENUM_MAPPER_BEGIN(eCh_GlyphType_mapper, ChGlyphs::eCh_GlyphType);
+CH_ENUM_VAL(GLYPH_POINT);
+CH_ENUM_VAL(GLYPH_VECTOR);
+CH_ENUM_VAL(GLYPH_COORDSYS);
+CH_ENUM_VAL(GLYPH_TENSOR);
+CH_ENUM_MAPPER_END(eCh_GlyphType_mapper);
+
 void ChGlyphs::ArchiveOut(ChArchiveOut& archive_out) {
     // version number
     archive_out.VersionWrite<ChGlyphs>();
@@ -243,8 +251,7 @@ void ChGlyphs::ArchiveOut(ChArchiveOut& archive_out) {
     ChVisualShape::ArchiveOut(archive_out);
     // serialize all member data:
     archive_out << CHNVP(points);
-    eCh_GlyphType_mapper mmapper;
-    archive_out << CHNVP(mmapper(draw_mode), "draw_mode");
+    archive_out << CHNVP(eCh_GlyphType_mapper(draw_mode), "draw_mode");
     archive_out << CHNVP(zbuffer_hide);
     archive_out << CHNVP(m_properties);
 }
@@ -256,8 +263,7 @@ void ChGlyphs::ArchiveIn(ChArchiveIn& archive_in) {
     ChVisualShape::ArchiveIn(archive_in);
     // stream in all member data:
     archive_in >> CHNVP(points);
-    eCh_GlyphType_mapper mmapper;
-    archive_in >> CHNVP(mmapper(draw_mode), "draw_mode");
+    archive_in >> CHNVP(eCh_GlyphType_mapper(draw_mode), "draw_mode");
     archive_in >> CHNVP(zbuffer_hide);
     archive_in >> CHNVP(m_properties);
 }

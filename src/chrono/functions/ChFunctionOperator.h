@@ -76,21 +76,6 @@ class ChApi ChFunctionOperator : public ChFunction {
     /// Method to allow de-serialization of transient data from archives.
     virtual void ArchiveIn(ChArchiveIn& archive_in) override;
 
-    /// @cond
-    CH_ENUM_MAPPER_BEGIN(OpType);
-    CH_ENUM_VAL(ADD);
-    CH_ENUM_VAL(SUB);
-    CH_ENUM_VAL(MUL);
-    CH_ENUM_VAL(DIV);
-    CH_ENUM_VAL(POW);
-    CH_ENUM_VAL(MAX);
-    CH_ENUM_VAL(MIN);
-    CH_ENUM_VAL(MODULO);
-    CH_ENUM_VAL(FABS);
-    CH_ENUM_VAL(FUNCT);
-    CH_ENUM_MAPPER_END(OpType);
-    /// @endcond
-
   private:
     std::shared_ptr<ChFunction> m_first_fun;
     std::shared_ptr<ChFunction> m_second_fun;

@@ -19,14 +19,6 @@ namespace chrono {
 // Register into the object factory, to enable run-time dynamic creation and persistence
 CH_FACTORY_REGISTER(ChLinkDistance)
 
-class ChLinkDistance_Mode_enum_mapper : public ChLinkDistance {
-  public:
-    CH_ENUM_MAPPER_BEGIN(Mode);
-    CH_ENUM_VAL(Mode::BILATERAL);
-    CH_ENUM_VAL(Mode::UNILATERAL_MAXDISTANCE);
-    CH_ENUM_VAL(Mode::UNILATERAL_MINDISTANCE);
-    CH_ENUM_MAPPER_END(Mode);
-};
 
 ChLinkDistance::ChLinkDistance() : m_pos1(VNULL), m_pos2(VNULL), distance(0), curr_dist(0) {
     SetMode(Mode::BILATERAL);
@@ -252,6 +244,13 @@ void ChLinkDistance::ConstraintsFetch_react(double factor) {
     react_torque = VNULL;
 }
 
+
+CH_ENUM_MAPPER_BEGIN(ChLinkDistance_Mode_mapper, ChLinkDistance::Mode)
+CH_ENUM_VAL(BILATERAL)
+CH_ENUM_VAL(UNILATERAL_MAXDISTANCE)
+CH_ENUM_VAL(UNILATERAL_MINDISTANCE)
+CH_ENUM_MAPPER_END(ChLinkDistance_Mode_mapper)
+
 void ChLinkDistance::ArchiveOut(ChArchiveOut& archive_out) {
     // version number
     archive_out.VersionWrite<ChLinkDistance>();
@@ -263,9 +262,7 @@ void ChLinkDistance::ArchiveOut(ChArchiveOut& archive_out) {
     archive_out << CHNVP(distance);
     archive_out << CHNVP(m_pos1);
     archive_out << CHNVP(m_pos2);
-
-    ChLinkDistance_Mode_enum_mapper::Mode_mapper typemapper;
-    archive_out << CHNVP(typemapper(mode), "ChLinkDistance__Mode");
+    archive_out << CHNVP(ChLinkDistance_Mode_mapper(mode), "ChLinkDistance__Mode");
 }
 
 /// Method to allow de serialization of transient data from archives.
@@ -283,9 +280,8 @@ void ChLinkDistance::ArchiveIn(ChArchiveIn& archive_in) {
 
     Cx.SetVariables(&m_body1->Variables(), &m_body2->Variables());
 
-    ChLinkDistance_Mode_enum_mapper::Mode_mapper typemapper;
     Mode mode_temp;
-    archive_in >> CHNVP(typemapper(mode_temp), "ChLinkDistance__Mode");
+    archive_in >> CHNVP(ChLinkDistance_Mode_mapper(mode_temp), "ChLinkDistance__Mode");
     SetMode(mode_temp);
 }
 
