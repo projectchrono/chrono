@@ -199,12 +199,14 @@ vis.Initialize()
 
 print("Instanced bodies:", mcore_vis.GetNumInstancedBodies(), "of", len(sys.GetBodies()))
 
-# Simulation loop (rendering continues after the end of the simulation, until the window is closed)
+# Simulation loop (rendering continues after the end of the simulation, until the window is closed, but no more
+# images are saved)
 render_steps = int(math.ceil(1 / (render_fps * time_step)))
 step = 0
 while vis.Run():
     if sys.GetChTime() >= time_end:
-        vis.Render()
+        vis.Render()  # the first of these renders saves the image of the last simulated frame
+        mcore_vis.SetImageOutput(False)
         continue
     if step % render_steps == 0:
         vis.Render()

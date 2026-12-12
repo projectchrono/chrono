@@ -200,13 +200,15 @@ int main(int argc, char* argv[]) {
 
     std::cout << "Instanced bodies: " << mcore_vis->GetNumInstancedBodies() << " of " << sys.GetBodies().size() << std::endl;
 
-    // Simulation loop (rendering continues after the end of the simulation, until the window is closed)
+    // Simulation loop (rendering continues after the end of the simulation, until the window is closed, but no more
+    // images are saved)
     double time = 0;
     int render_steps = static_cast<int>(std::ceil(1 / (render_fps * time_step)));
     int step = 0;
     while (vis->Run()) {
         if (time >= time_end) {
-            vis->Render();
+            vis->Render();  // the first of these renders saves the image of the last simulated frame
+            mcore_vis->SetImageOutput(false);
             continue;
         }
 
