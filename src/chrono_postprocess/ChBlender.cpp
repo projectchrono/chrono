@@ -75,6 +75,7 @@ ChBlender::ChBlender(ChSystem* system) : ChPostProcessBase(system) {
     wireframe_thickness = 0.001;
     single_asset_file = true;
     rank = -1;
+    use_tags = false;
 
     SetBlenderUp_is_ChronoY();
 }
@@ -277,8 +278,17 @@ void ChBlender::ExportScript(const std::string& filename) {
 
     std::string assets_filename = out_script_filename + ".assets.py";
     {
+        // Create asset file
         std::ofstream assets_file(base_path + assets_filename);
-        assets_file << "# File containing meshes and objects for rendering Blender scenes, shared through all frames." << std::endl;
+
+        // first line in header is time-date (useful on the Blender side, when "Auto merge" is on, to auto detect
+        // when parallel simulations generated n outputs)
+        std::time_t now = std::time(nullptr); 
+        std::tm* ltm = std::localtime(&now); 
+        assets_file << "# " << std::put_time(ltm, "%Y-%m-%d %H:%M:%S") << "\n";
+
+        assets_file << "# File containing meshes and objects for rendering Blender scenes, shared through all frames."
+                    << std::endl;
         assets_file << "# This file must be imported in Blender using File/Import/chrono import menu, " << std::endl;
         assets_file << "# that is available in Blender if you installed the chrono_import.py add-on.\n" << std::endl;
 
@@ -454,6 +464,7 @@ void ChBlender::ExportShapes(std::ofstream& assets_file, std::ofstream& state_fi
                    << "new_object = bpy.context.object\n"
                    << "new_object.name = '" << shapename << "'\n"
                    << "new_object.data.materials.append(None)\n"
+                   << "rotate_cube_UVs(new_object)\n"
                    << collection << ".objects.link(new_object)\n"
                    << "bpy.context.scene.collection.objects.unlink(new_object)\n"
                    << std::endl;
@@ -932,6 +943,13 @@ void ChBlender::ExportItemState(std::ofstream& state_file, std::shared_ptr<ChPhy
     }
 
     if (has_stored_assets) {
+
+        std::string blender_obj_name;
+        if (this->use_tags)
+            blender_obj_name = std::to_string(item->GetTag());
+        else
+            blender_obj_name = item->GetName();
+
         if (auto particleclones = std::dynamic_pointer_cast<ChParticleCloud>(item)) {
             state_file << "make_chrono_object_clones('" << item->GetName() << "',"
                        << "(" << parentframe.GetPos().x() << "," << parentframe.GetPos().y() << "," << parentframe.GetPos().z() << "),"
