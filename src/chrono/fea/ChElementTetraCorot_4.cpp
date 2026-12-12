@@ -239,7 +239,7 @@ void ChElementTetraCorot_4::ComputeKRMmatricesGlobal(ChMatrixRef H, double Kfact
     H = mkfactor * CKCt;
 
     // For M mass matrix:
-    if (Mfactor) {
+    if (Mfactor || (Rfactor && this->Material->GetRayleighDampingAlpha())) {
         double lumped_node_mass = (this->GetVolume() * this->Material->GetDensity()) / 4.0;
         for (int id = 0; id < 12; id++) {
             double amfactor = Mfactor + Rfactor * this->GetMaterial()->GetRayleighDampingAlpha();

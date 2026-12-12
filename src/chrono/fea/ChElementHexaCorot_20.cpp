@@ -569,7 +569,7 @@ void ChElementHexaCorot_20::ComputeKRMmatricesGlobal(ChMatrixRef H, double Kfact
     H = mkfactor * CKCt;
 
     // For M mass matrix:
-    if (Mfactor) {
+    if (Mfactor || (Rfactor && this->Material->GetRayleighDampingAlpha())) {
         double lumped_node_mass = (this->Volume * this->Material->GetDensity()) / 20.0;
         for (unsigned int id = 0; id < GetNumCoordsPosLevel(); id++) {
             double amfactor = Mfactor + Rfactor * this->GetMaterial()->GetRayleighDampingAlpha();

@@ -572,7 +572,7 @@ void ChElementTetraCorot_10::ComputeKRMmatricesGlobal(ChMatrixRef H, double Kfac
     H.block(0, 0, GetNumCoordsPosLevel(), GetNumCoordsPosLevel()) = mkfactor * CKCt;
 
     // For M mass matrix:
-    if (Mfactor) {
+    if (Mfactor || (Rfactor && this->Material->GetRayleighDampingAlpha())) {
         double lumped_node_mass = (this->GetVolume() * this->Material->GetDensity()) / (double)this->GetNumNodes();
         for (unsigned int id = 0; id < GetNumCoordsPosLevel(); id++) {
             double amfactor = Mfactor + Rfactor * this->GetMaterial()->GetRayleighDampingAlpha();
@@ -605,8 +605,8 @@ void ChElementTetraCorot_10::ComputeInternalForces(ChVectorDynamic<>& Fi) {
     displ.segment(27, 3) = A.transpose() * nodes[9]->pos_dt.eigen();
 
     double lumped_node_mass = (GetVolume() * Material->GetDensity()) / GetNumNodes();
-    ChVectorDynamic<> FiR_local =
-        Material->GetRayleighDampingBeta() * (StiffnessMatrix * displ + lumped_node_mass * displ);
+    ChVectorDynamic<> FiR_local = Material->GetRayleighDampingBeta() * StiffnessMatrix * displ 
+                            + (lumped_node_mass * Material->GetRayleighDampingAlpha()) * displ;
     //// TODO  better per-node lumping, or 12x12 consistent mass matrix.
 
     FiK_local += FiR_local;
