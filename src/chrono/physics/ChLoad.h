@@ -40,7 +40,7 @@ class ChApi ChLoadJacobians {
     ChMatrixDynamic<double> M;  ///< dQ/da
 
     /// Set references to the associated variables, automatically creating/resizing the KRM matrix as needed.
-    void SetVariables(std::vector<ChVariables*> mvariables);
+    void SetVariables(const std::vector<ChVariables*>& mvariables);
 };
 
 // -----------------------------------------------------------------------------
