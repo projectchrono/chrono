@@ -1137,6 +1137,8 @@ set(Chrono_solver_SOURCES
     solver/ChSolverBB.cpp
     solver/ChSolverAPGD.cpp
     solver/ChSolverADMM.cpp
+    solver/ChSolverLumped.cpp
+    solver/ChSolverLumpedPSOR.cpp
     solver/ChKRMBlock.cpp
     solver/ChNlsolver.cpp
     solver/ChGeneralizedEigenSolverSym.cpp
@@ -1158,6 +1160,8 @@ set(Chrono_solver_HEADERS
     solver/ChSolverAPGD.h
     solver/ChSolverADMM.h
     solver/ChSolverPSOR.h
+    solver/ChSolverLumped.h
+    solver/ChSolverLumpedPSOR.h
     solver/ChKRMBlock.h
     solver/ChNlsolver.h
     solver/ChGeneralizedEigenSolverBase.h
@@ -1644,7 +1648,7 @@ if(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
         target_compile_options(Chrono_core PUBLIC $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler="/Zc:__cplusplus">)
 
         # CUDA 13+ CCCL headers require MSVC's conforming preprocessor
-        if(CHRONO_CUDA_FOUND AND CUDAToolkit_VERSION VERSION_GREATER_EQUAL "13.0")
+        if(CHRONO_CUDA_FOUND AND DEFINED CUDAToolkit_VERSION AND CUDAToolkit_VERSION VERSION_GREATER_EQUAL "13.0")
           target_compile_options(Chrono_core PUBLIC $<$<COMPILE_LANGUAGE:CXX>:/Zc:preprocessor>)
           target_compile_options(Chrono_core PUBLIC $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler="/Zc:preprocessor">) # without this flag the memory alignment seems to be broken          
         endif()

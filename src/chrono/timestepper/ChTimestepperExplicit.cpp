@@ -15,6 +15,8 @@
 #include <cmath>
 
 #include "chrono/timestepper/ChTimestepperExplicit.h"
+#include "chrono/physics/ChSystem.h"
+#include "chrono/solver/ChIterativeSolverVI.h"
 
 namespace chrono {
 
@@ -22,46 +24,46 @@ namespace chrono {
 
 CH_UPCASTING(ChTimestepperExplicit, ChTimestepper)
 
-ChTimestepperExplicit::ChTimestepperExplicit() : lumping_parameters(nullptr) {}
+ChTimestepperExplicit::ChTimestepperExplicit() : c_penalty(nullptr) {}
 
 ChTimestepperExplicit::~ChTimestepperExplicit() {
-    if (lumping_parameters)
-        delete (lumping_parameters);
+    if (c_penalty)
+        delete (c_penalty);
 }
 
-void ChTimestepperExplicit::SetDiagonalLumpingON(double Ck, double Cr) {
-    lumping_parameters = new ChLumpingParms(Ck, Cr);
+void ChTimestepperExplicit::SetConstraintsAsPenaltyON(double Ck, double Cr) {
+    c_penalty = new ChConstrParms(Ck, Cr);
 }
 
-void ChTimestepperExplicit::SetDiagonalLumpingOFF() {
-    if (lumping_parameters)
-        delete (lumping_parameters);
+void ChTimestepperExplicit::SetConstraintsAsPenaltyOFF() {
+    if (c_penalty)
+        delete (c_penalty);
 }
 
 double ChTimestepperExplicit::GetLumpingError() {
-    if (this->lumping_parameters)
-        return lumping_parameters->error;
+    if (this->c_penalty)
+        return c_penalty->error;
     else
         return 0;
 }
 
 void ChTimestepperExplicit::ResetLumpingError() {
-    if (this->lumping_parameters)
-        lumping_parameters->error = 0;
+    if (this->c_penalty)
+        c_penalty->error = 0;
 }
 
 void ChTimestepperExplicit::ArchiveOut(ChArchiveOut& archive) {
     // version number
     archive.VersionWrite(1);
     // serialize all member data:
-    archive << CHNVP(lumping_parameters);
+    archive << CHNVP(c_penalty);
 }
 
 void ChTimestepperExplicit::ArchiveIn(ChArchiveIn& archive) {
     // version number
     /*int version =*/archive.VersionRead();
     // stream in all member data:
-    archive >> CHNVP(lumping_parameters);
+    archive >> CHNVP(c_penalty);
 }
 
 // -----------------------------------------------------------------------------
@@ -82,7 +84,7 @@ void ChTimestepperEulerExplicitIorder::Advance(double dt) {
 
     integrable->StateGather(Y, T);  // state <- system
 
-    integrable->StateSolve(dYdt, L, Y, T, dt, false, UpdateFlags::UPDATE_ALL_NO_VISUAL, lumping_parameters);  // dY/dt = f(Y,T)
+    integrable->StateSolve(dYdt, L, Y, T, dt, false, UpdateFlags::UPDATE_ALL_NO_VISUAL, c_penalty);  // dY/dt = f(Y,T)
 
     // Euler formula
     //   y_new= y + dy/dt * dt
@@ -138,7 +140,7 @@ void ChTimestepperEulerExplicitIIorder::Advance(double dt) {
 
     integrable->StateGather(X, V, T);  // state <- system
 
-    integrable->StateSolveA(A, L, X, V, T, dt, false, UpdateFlags::UPDATE_ALL_NO_VISUAL, lumping_parameters);  // Dv/dt = f(x,v,T)
+    integrable->StateSolveA(A, L, X, V, T, dt, false, UpdateFlags::UPDATE_ALL_NO_VISUAL, c_penalty);  // Dv/dt = f(x,v,T)
 
     // Euler formula!
 
@@ -192,7 +194,7 @@ void ChTimestepperEulerSemiImplicit::Advance(double dt) {
     integrable->StateGather(X, V, T);  // state <- system
 
     integrable->StateSolveA(A, L, X, V, T, dt, false, UpdateFlags::UPDATE_ALL_NO_VISUAL,
-                            lumping_parameters);  // Dv/dt = f(x,v,T)   Dv = f(x,v,T)*dt
+                            c_penalty);  // Dv/dt = f(x,v,T)   Dv = f(x,v,T)*dt
 
     // Semi-implicit Euler formula!   (note the order of update of x and v, respect to original Euler II order explicit)
 
@@ -250,17 +252,17 @@ void ChTimestepperRungeKutta::Advance(double dt) {
     integrable->StateSolve(Dydt1, L, Y, T, dt,
                            false,              // no need to scatter state before computation
                            UpdateFlags::UPDATE_ALL_NO_VISUAL,  // full update? (not used since no scatter)
-                           lumping_parameters  // optional lumping?
+                           c_penalty  // optional: handle constraints via penalty?
     );
 
     y_new = Y + Dydt1 * 0.5 * dt;  // integrable.StateIncrement(y_new, Y, Dydt1*0.5*dt);
-    integrable->StateSolve(Dydt2, L, y_new, T + dt * 0.5, dt, true, UpdateFlags::UPDATE_ALL_NO_VISUAL, lumping_parameters);
+    integrable->StateSolve(Dydt2, L, y_new, T + dt * 0.5, dt, true, UpdateFlags::UPDATE_ALL_NO_VISUAL, c_penalty);
 
     y_new = Y + Dydt2 * 0.5 * dt;  // integrable.StateIncrement(y_new, Y, Dydt2*0.5*dt);
-    integrable->StateSolve(Dydt3, L, y_new, T + dt * 0.5, dt, true, UpdateFlags::UPDATE_ALL_NO_VISUAL, lumping_parameters);
+    integrable->StateSolve(Dydt3, L, y_new, T + dt * 0.5, dt, true, UpdateFlags::UPDATE_ALL_NO_VISUAL, c_penalty);
 
     y_new = Y + Dydt3 * dt;  // integrable.StateIncrement(y_new, Y, Dydt3*dt);
-    integrable->StateSolve(Dydt4, L, y_new, T + dt, dt, true, UpdateFlags::UPDATE_ALL_NO_VISUAL, lumping_parameters);
+    integrable->StateSolve(Dydt4, L, y_new, T + dt, dt, true, UpdateFlags::UPDATE_ALL_NO_VISUAL, c_penalty);
 
     Y = Y + (Dydt1 + Dydt2 * 2.0 + Dydt3 * 2.0 + Dydt4) * CH_1_6 * dt;  // integrable.StateIncrement(...);
     dYdt = Dydt4;                                                       // to check
@@ -313,10 +315,10 @@ void ChTimestepperHeun::Advance(double dt) {
     integrable->StateSolve(Dydt1, L, Y, T, dt,
                            false,              // no need to scatter state before computation
                            UpdateFlags::UPDATE_ALL_NO_VISUAL,  // full update? ( not used, since no scatter)
-                           lumping_parameters  // optional lumping?
+                           c_penalty  // optional: handle constraints via penalty?
     );
     y_new = Y + Dydt1 * dt;
-    integrable->StateSolve(Dydt2, L, y_new, T + dt, dt, true, UpdateFlags::UPDATE_ALL_NO_VISUAL, lumping_parameters);
+    integrable->StateSolve(Dydt2, L, y_new, T + dt, dt, true, UpdateFlags::UPDATE_ALL_NO_VISUAL, c_penalty);
 
     Y = Y + (Dydt1 + Dydt2) * (dt / 2.);
     dYdt = Dydt2;
@@ -369,7 +371,7 @@ void ChTimestepperLeapfrog::Advance(double dt) {
     X = X + V * dt + Aold * (0.5 * dt * dt);
 
     // computes new A  (NOTE!!true for imposing a state-> system scatter update,because X changed..)
-    integrable->StateSolveA(A, L, X, V, T, dt, true, UpdateFlags::UPDATE_ALL_NO_VISUAL, lumping_parameters);  // Dv/dt = f(x,v,T)   Dv = f(x,v,T)*dt
+    integrable->StateSolveA(A, L, X, V, T, dt, true, UpdateFlags::UPDATE_ALL_NO_VISUAL, c_penalty);  // Dv/dt = f(x,v,T)   Dv = f(x,v,T)*dt
 
     // advance V
 
@@ -395,5 +397,126 @@ void ChTimestepperLeapfrog::ArchiveIn(ChArchiveIn& archive) {
 
     ChTimestepperExplicit::ArchiveIn(archive);
 }
+
+
+// -----------------------------------------------------------------------------
+
+// Register into the object factory, to enable run-time dynamic creation and persistence
+CH_FACTORY_REGISTER(ChTimestepperExplicitProjected)
+CH_UPCASTING(ChTimestepperExplicitProjected, ChTimestepperIIorder)
+CH_UPCASTING(ChTimestepperExplicitProjected, ChTimestepperExplicit)
+
+
+/// Performs an integration timestep.
+void ChTimestepperExplicitProjected::Advance(double dt) {
+    integrable->StateSetup(X, V, A);
+
+    auto msys = dynamic_cast<ChSystem*>(integrable);
+    std::shared_ptr<ChIterativeSolverVI> mprojsolver;
+    if (msys) {
+        mprojsolver = std::dynamic_pointer_cast<ChIterativeSolverVI>(msys->GetSolver());
+        if (!mprojsolver)
+            throw std::invalid_argument("ChTimestepperExplicitProjected requires a ChIterativeSolverVI solver, e.g. ChSolverLumpedPSOR, ChSolverPSOR, etc.");
+    }
+
+    // L may be needed for warm starting StateSolveCorrection.
+    // Call it here before explicit_stepper->Advance(dt) may change L
+    L.setZero(integrable->GetNumConstraints());
+    integrable->StateGatherReactions(L);
+
+    // A) advance time step with explicit integrator,
+    //    constraints not necessarily satisfied at acc. level,
+    //    and not satisfied at all on position or velocity level
+
+    int old_max_iters = mprojsolver->GetMaxIterations();
+    mprojsolver->SetMaxIterations(0);  // disable projection in the solver, so that the explicit stepper does not do any projection
+
+    // perform explicit time step (e.g. Euler, RK, Leapfrog, etc.)
+    this->explicit_stepper->Advance(dt);
+    
+    mprojsolver->SetMaxIterations(old_max_iters);  // re-enable projection in the solver, so that the explicit stepper does not do any projection
+
+    L_expl.setZero(integrable->GetNumConstraints());  // reactions, if any, computed by the explicit stepper
+    integrable->StateGatherReactions(L_expl);
+
+    // B)  do a projection to satisfy constraints at the end of time step (as in Rattle/Shake, but
+    //     simplified as a correction only on velocity with stabilization, to save cpu time.)
+
+    // [ M      Cq' ] [ Vend-V ] = [ 0         ]
+    // [ Cq     0   ] [ -dt*l  ] = [ -C/dt - Ct]
+
+    Qc.setZero(integrable->GetNumConstraints());
+    R.setZero(integrable->GetNumCoordsVelLevel());
+    Vend.setZero(integrable->GetNumCoordsVelLevel(), integrable);
+    /*
+    if (auto stepper_II = std::dynamic_pointer_cast<ChTimestepperIIorder>(explicit_stepper)) {
+        X = stepper_II->GetStatePos();  // to speedup recycle last X of the explicit stepper
+        V = stepper_II->GetStateVel();
+        A = stepper_II->GetStateAcc();
+        T = integrable->GetTime();  // not yet implemented! we need T.. for the moment use the StateGather, and no speedup
+    } else {
+    */
+    // RK and similar 1st order steppers do not have X and V, so do this:
+    integrable->StateGather(X, V, T);  // state <- system>
+    integrable->StateGatherAcceleration(A);
+    //}
+
+    L = L_expl;  // warm start (partial): contribution if any of reactions from explicit stepper
+
+    L *= dt;  // because L reactions = forces, but here we use L = impulses
+
+    this->Qc_do_clamp = true;
+    // integrable->LoadResidual_F(R, dt);        // R  = dt*f  NO! effect of forces F already taken into account by the explicit stepper
+    integrable->LoadResidual_Mv(R, V, 1.0);      // R += M*(v_old)
+    integrable->LoadConstraint_C(Qc, stab_factor * 1.0 / dt, stab_factor * 1.0, true,
+                                 Qc_clamping);   // Qc = C/dt   (true = clamping enabled, super handy for very small dt as often in explicit stepping)
+    integrable->LoadConstraint_Ct(Qc, 1.0, dt);  // Qc += Ct    (sign will be flipped later by StateSolveCorrection)
+
+    integrable->StateSolveCorrection(       //
+        Vend, L, R, Qc,                     // note, L as impulses, for warm starting
+        1.0,                                // factor for M
+        0,                                  // factor for dF/dv
+        0,                                  // factor for dF/dx
+        X, V, T,                            // not needed
+        false,                              // do not scatter update to Xnew Vnew T+dt before computing correction
+        UpdateFlags::UPDATE_ALL_NO_VISUAL,  // no need for full update, since no scatter
+        true,                               // always call the solver's Setup
+        true                                // always call the solver's Setup analyze phase
+    );
+
+    L *= (1.0 / dt);  // Back from impulses to forces. Note it is not -(1.0/dt) because we assume StateSolveCorrection already flips sign of Dl
+
+    X += (Vend - V) * dt;        // correct position after projection
+    A += (Vend - V) * (1 / dt);  // correct acceleration after projection
+    V = Vend;                    // correct velocity after projection
+    L += L_expl;                 // correct reaction forces after projection
+
+    // -------
+
+    // Scatter states to the system
+    integrable->StateScatter(X, V, T, UpdateFlags::UPDATE_ALL);  // state -> system
+    integrable->StateScatterAcceleration(A);                     // state -> system auxiliary data
+    integrable->StateScatterReactions(L);
+}
+
+
+/// Method to allow serialization of transient data to archives.
+void ChTimestepperExplicitProjected::ArchiveOut(ChArchiveOut& archive) {
+    // version number
+    archive.VersionWrite<ChTimestepperExplicitProjected>();
+
+    ChTimestepperExplicit::ArchiveOut(archive);
+}
+
+/// Method to allow de-serialization of transient data from archives.
+inline void ChTimestepperExplicitProjected::ArchiveIn(ChArchiveIn& archive) {
+    // version number
+    /*int version =*/archive.VersionRead<ChTimestepperExplicitProjected>();
+
+    ChTimestepperExplicit::ArchiveIn(archive);
+}
+
+
+
 
 }  // end namespace chrono

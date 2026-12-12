@@ -23,22 +23,20 @@ namespace chrono {
 /// @{
 
 /// Base class for explicit integrators.
-/// Such integrators might require solution of a nonlinear problem if constraints are added, otherwise they can use
-/// penalty in constraints and lumped masses to avoid the linear system. Diagonal lumping is off by default.
+/// Such integrators might require solution of linear problems if constraints are added, otherwise they can use
+/// penalty in constraints and lumped mass solvers to avoid the linear system. Constraints as penalty is off by default.
 class ChApi ChTimestepperExplicit : public ChTimestepper {
   public:
     virtual ~ChTimestepperExplicit();
 
-    /// Turn on the diagonal lumping.
+    /// Turn on the constraints as penalty.
     /// This can achieve a large speedup because no linear system is needed to compute the derivative (i.e.
-    /// acceleration in II order systems), but not all Chintegrable might support the diagonal lumping.
-    /// - If lumping is not supported because ChIntegrable::LoadLumpedMass_Md() not implemented, throw exception.
-    /// - If lumping introduces some approximation, you'll get nonzero in GetLumpingError().
+    /// acceleration in II order systems), but not all ChIntegrable might support the constraints as penalty.
     /// Optionally parameters: the stiffness penalty for constraints, and damping penalty for constraints.
-    void SetDiagonalLumpingON(double Ck = 1000, double Cr = 0);
+    void SetConstraintsAsPenaltyON(double Ck = 1000, double Cr = 0);
 
-    /// Turn off the diagonal lumping (default is off)
-    void SetDiagonalLumpingOFF();
+    /// Turn off the constraints as penalty (default is off)
+    void SetConstraintsAsPenaltyOFF();
 
     /// Gets the diagonal lumping error done last time the integrator has been called
     double GetLumpingError();
@@ -55,7 +53,7 @@ class ChApi ChTimestepperExplicit : public ChTimestepper {
   protected:
     ChTimestepperExplicit();
 
-    ChLumpingParms* lumping_parameters;
+    ChConstrParms* c_penalty;
 };
 
 /// Euler explicit timestepper.
@@ -209,6 +207,56 @@ class ChApi ChTimestepperLeapfrog : public ChTimestepperIIorder, public ChTimest
   protected:
     ChStateDelta Aold;
 };
+
+
+/// Explicit timestep followed by constraint projection. The constraint correction may be done with a 
+/// very cheap solver: typically you want to use this timestepper with a solver of type ChSolverLumpedPSOR,
+/// that uses a diagonal lumped mass to compute acceleration = M^{-1} Forces, then it is run on the 
+/// stabilization that tries to correct velocities and positions to satisfy constraints (the benefit of 
+/// using ChTimestepperExplicitProjected + ChSolverLumpedPSOR is that it supports also non-smooth frictional 
+/// contacts).
+
+class ChApi ChTimestepperExplicitProjected : public ChTimestepperIIorder, public ChTimestepperExplicit {
+  public:
+    ChTimestepperExplicitProjected(ChIntegrableIIorder* intgr, std::shared_ptr<ChTimestepperExplicit> mexplicit) : 
+        ChTimestepperIIorder(intgr), 
+        explicit_stepper(mexplicit) {};
+
+    /// Set the speed limit of exiting from constraint interpenetration situations.
+    /// Usually set a positive value, (about 0.1...2 m/s, as exiting speed).
+    void SetMaxPenetrationRecoverySpeed(double value) { Qc_clamping = value; }
+
+    /// Set the stabilization factor for the velocity correction.
+    /// Usually set a value between 0 and 1 (e.g., 0.8). If zero: off stabilization.
+    /// Close to 0: stabilization grows too slow in time.
+    /// Close to 1: stabilization grows too fast in time, may cause oscillations.
+    void SetStabilizationFactor(double value) { stab_factor = value; }
+
+    virtual Type GetType() const override { return Type::CUSTOM; }
+
+    /// Return the associated integrable object.
+    virtual ChIntegrable* GetIntegrable() const override { return integrable; }
+
+    /// Performs an integration timestep.
+    virtual void Advance(double dt) override;
+
+    /// Method to allow serialization of transient data to archives.
+    virtual void ArchiveOut(ChArchiveOut& archive) override;
+
+    /// Method to allow de-serialization of transient data from archives.
+    virtual void ArchiveIn(ChArchiveIn& archive) override;
+
+  protected:
+    std::shared_ptr<ChTimestepperExplicit> explicit_stepper;
+    ChStateDelta Vend;
+    ChVectorDynamic<> L;
+    ChVectorDynamic<> L_expl;
+    ChVectorDynamic<> R;
+    ChVectorDynamic<> Qc;
+    double stab_factor = 0.8;
+};
+
+
 
 /// @} chrono_timestepper
 
