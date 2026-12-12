@@ -248,8 +248,8 @@ TEST_P(ChShaftTest, shaft_body) {
     double spring_trqA = -1.38162;  // spring torque on shaftA
     double spring_trqC = 1.38162;   // spring torque on shaftC
 
-    double trqA = -2.83766;  // reaction on shaftA
-    double trqB = 2.83766;   // reaction on bodyB (z component)
+    double trqA = 2.83766;   // reaction on shaftA
+    double trqB = -2.83766;  // reaction on bodyB (z component)
 
     ASSERT_NEAR(shaftA->GetPos(), posA, tol_pos);
     ASSERT_NEAR(shaftA->GetPosDt(), velA, tol_vel);

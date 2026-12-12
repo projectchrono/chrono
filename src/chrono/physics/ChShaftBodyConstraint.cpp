@@ -50,11 +50,11 @@ void ChShaftBodyRotation::Update(double time, UpdateFlags update_flags) {
 }
 
 void ChShaftBodyRotation::IntStateGatherReactions(const unsigned int off_L, ChVectorDynamic<>& L) {
-    L(off_L) = -torque_react;
+    L(off_L) = torque_react;
 }
 
 void ChShaftBodyRotation::IntStateScatterReactions(const unsigned int off_L, const ChVectorDynamic<>& L) {
-    torque_react = -L(off_L);
+    torque_react = L(off_L);
 }
 
 void ChShaftBodyRotation::IntLoadResidual_CqL(const unsigned int off_L,    // offset in L multipliers
@@ -140,7 +140,7 @@ void ChShaftBodyRotation::LoadConstraintJacobians() {
 
 void ChShaftBodyRotation::ConstraintsFetch_react(double factor) {
     // From constraints to react vector:
-    torque_react = -constraint.GetLagrangeMultiplier() * factor;
+    torque_react = constraint.GetLagrangeMultiplier() * factor;
 }
 
 void ChShaftBodyRotation::ArchiveOut(ChArchiveOut& archive_out) {
@@ -207,11 +207,11 @@ void ChShaftBodyTranslation::Update(double time, UpdateFlags update_flags) {
 }
 
 void ChShaftBodyTranslation::IntStateGatherReactions(const unsigned int off_L, ChVectorDynamic<>& L) {
-    L(off_L) = -force_react;
+    L(off_L) = force_react;
 }
 
 void ChShaftBodyTranslation::IntStateScatterReactions(const unsigned int off_L, const ChVectorDynamic<>& L) {
-    force_react = -L(off_L);
+    force_react = L(off_L);
 }
 
 void ChShaftBodyTranslation::IntLoadResidual_CqL(const unsigned int off_L,    // offset in L multipliers
@@ -298,7 +298,7 @@ void ChShaftBodyTranslation::LoadConstraintJacobians() {
 
 void ChShaftBodyTranslation::ConstraintsFetch_react(double factor) {
     // From constraints to react vector:
-    force_react = -constraint.GetLagrangeMultiplier() * factor;
+    force_react = constraint.GetLagrangeMultiplier() * factor;
 }
 
 void ChShaftBodyTranslation::ArchiveOut(ChArchiveOut& archive_out) {
