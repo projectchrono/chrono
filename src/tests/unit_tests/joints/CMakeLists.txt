@@ -12,6 +12,7 @@ set(TESTS
     utest_JOINT_transpring
     utest_JOINT_tsda
     utest_JOINT_rotspring
+    utest_JOINT_revtrans_reactions
 )
 
 
