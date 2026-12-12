@@ -493,6 +493,11 @@ void ChElementTetraCorot_4_P::ComputeKRMmatricesGlobal(ChMatrixRef H, double Kfa
         }
     //// TODO  better per-node lumping, or 4x4 consistent c integration as per mass matrices.
 
+    // For R matrix: consistent rate matrix of the term  div [C_r] grad dP/dt, if any
+    if (Rfactor)
+        if (!this->GetMaterial()->GetRateConstitutiveMatrix().isZero())
+            H += (Rfactor * Volume) * MatrB.transpose() * Material->GetRateConstitutiveMatrix() * MatrB;
+
     // For M mass matrix: NONE in Poisson equation c dT/dt + div [C] grad T = f
 }
 
@@ -506,7 +511,23 @@ void ChElementTetraCorot_4_P::ComputeInternalForces(ChVectorDynamic<>& Fi) {
     // [local Internal Forces] = [Klocal] * P
     ChVectorDynamic<> FiK_local = StiffnessMatrix * displ;
 
-    //// TODO  derivative terms? + [Rlocal] * P_dt ???? ***NO because Poisson  rho dP/dt + div [C] grad P = 0
+    // Add the term c * dP/dt of the Poisson equation  c dP/dt + div [C] grad P = f, with the same lumped
+    // approximation of c as in the R matrix of ComputeKRMmatricesGlobal (the field P is the position-level state of the
+    // nodes, so this is the damping-like force whose Jacobian is R).
+    if (this->GetMaterial()->Get_DtMultiplier()) {
+        double lumped_node_c = (this->GetVolume() * this->GetMaterial()->Get_DtMultiplier()) / 4.0;
+        for (int id = 0; id < 4; id++) {
+            FiK_local(id) += lumped_node_c * nodes[id]->GetFieldValDt();
+        }
+    }
+
+    // Add the term  - div [C_r] grad dP/dt, if any, with the consistent rate matrix of ComputeKRMmatricesGlobal
+    if (!this->GetMaterial()->GetRateConstitutiveMatrix().isZero()) {
+        ChVectorN<double, 4> displ_dt;
+        for (int id = 0; id < 4; id++)
+            displ_dt(id) = nodes[id]->GetFieldValDt();
+        FiK_local += Volume * MatrB.transpose() * (Material->GetRateConstitutiveMatrix() * (MatrB * displ_dt));
+    }
 
     FiK_local *= -1.0;
 
