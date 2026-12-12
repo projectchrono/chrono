@@ -80,6 +80,24 @@ function(CollectCSharpFiles out_list module_list)
       list(APPEND tmp_list "${CS}")
     endforeach()
   endif()
+
+  # Multicore module
+  list (FIND module_list "multicore" index)
+  if (${index} GREATER -1)
+    set(Chrono_CSHARP_MULTICORE_DIR "${PROJECT_BINARY_DIR}/../chrono_csharp/multicore")
+    file(GLOB Chrono_CSHARP_MULTICORE_SOURCES
+         LIST_DIRECTORIES false
+         RELATIVE "${Chrono_CSHARP_MULTICORE_DIR}"
+         CONFIGURE_DEPENDS
+         "${Chrono_CSHARP_MULTICORE_DIR}/*.cs")
+    FindDuplicates(Chrono_CSHARP_MULTICORE_DUPLICATES "${tmp_list}"
+                                                      "${Chrono_CSHARP_MULTICORE_SOURCES}")
+    list(REMOVE_ITEM Chrono_CSHARP_MULTICORE_SOURCES ${Chrono_CSHARP_MULTICORE_DUPLICATES})
+    foreach(CS ${Chrono_CSHARP_MULTICORE_SOURCES})
+      list(APPEND file_list "${Chrono_CSHARP_MULTICORE_DIR}/${CS}")
+      list(APPEND tmp_list "${CS}")
+    endforeach()
+  endif()
   
   # Postprocess module
   list (FIND module_list "postprocess" index)
@@ -213,9 +231,11 @@ message(STATUS "  SENSOR module enabled?      ${CH_ENABLE_MODULE_SENSOR}")
 message(STATUS "  POSTPROCESS module enabled? ${CH_ENABLE_MODULE_POSTPROCESS}")
 message(STATUS "  IRRLICHT module enabled?    ${CH_ENABLE_MODULE_IRRLICHT}")
 message(STATUS "  VSG module enabled?         ${CH_ENABLE_MODULE_VSG}")
+message(STATUS "  MULTICORE module enabled?   ${CH_ENABLE_MODULE_MULTICORE}")
 message(STATUS "  Runtime output directory:   ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
 
 add_subdirectory(core)
 add_subdirectory(mbs)
+add_subdirectory(multicore)
 add_subdirectory(vehicle)
 add_subdirectory(sensor)

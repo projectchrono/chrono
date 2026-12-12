@@ -5,7 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
-  - [\[Added\] Python wrappers for Chrono::Multicore](#added-python-wrappers-for-chronomulticore)
+  - [\[Added\] Python and C# wrappers for Chrono::Multicore](#added-python-and-c-wrappers-for-chronomulticore)
   - [\[Fixed\] Lifetime of Python callbacks in PyChrono](#fixed-lifetime-of-python-callbacks-in-pychrono)
   - [\[Changed\] Refactoring of Chrono::Modal](#changed-refactoring-of-chronomodal)
   - [\[Changed\] Assembly analysis](#changed-assembly-analysis)
@@ -160,9 +160,11 @@ Change Log
 
 # Unreleased (development branch) 
 
-## [Added] Python wrappers for Chrono::Multicore
+## [Added] Python and C# wrappers for Chrono::Multicore
 
 PyChrono has a new module, `pychrono.multicore`, built when both Chrono::Multicore and the Python module are enabled. It wraps the Chrono::Multicore systems (`ChSystemMulticoreNSC` and `ChSystemMulticoreSMC`), their settings (the `collision` and `solver` groups returned by `GetSettings()`), the solver type and mode enums, and the multicore math types `real3` and `vec3`, which these settings and `GetBodyContactForce` use. Bodies, links and visualization systems come from `pychrono.core` and the visualization modules, as with any other Chrono system. The demos `demo_MCORE_ballsNSC.py` and `demo_MCORE_mixerSMC.py` in `src/demos/python/multicore` show how to set up and run such a system. The containers of 3-DOF particles and the Chrono::Multicore VSG plugin are not wrapped.
+
+The C# wrappers wrap the same classes in a new library, `Chrono_csharp_multicore`, built when both Chrono::Multicore and the C# module are enabled. The C# demo `demo_CS_MCORE_ballsNSC` shows their use.
 
 The Chrono multicore collision system (`ChCollisionSystemMulticore`), which is part of the core module when Chrono is built with Thrust, is now also wrapped in PyChrono and in the C# wrappers. A system that uses `ChCollisionSystem::Type::MULTICORE` can therefore set the broadphase grid, the narrowphase algorithm, the collision envelope and the active bounding box from Python or C#.
 

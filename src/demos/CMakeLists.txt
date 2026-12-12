@@ -245,16 +245,24 @@ if(CH_ENABLE_MODULE_CSHARP)
     option(BUILD_DEMOS_CSHARP "Build demo programs for Csharp module" TRUE)
     mark_as_advanced(FORCE BUILD_DEMOS_CSHARP)
     if(BUILD_DEMOS_CSHARP)
+       # The C# vehicle module is built only with the vehicle models; for the C# demos, Vehicle means that module
+       if(CH_ENABLE_MODULE_VEHICLE AND CH_ENABLE_MODULE_VEHICLE_MODELS)
+          set(CSHARP_DEMOS_VEHICLE ON)
+       else()
+          set(CSHARP_DEMOS_VEHICLE OFF)
+       endif()
+
        # Configure the standalone C# demo sub-build, forwarding the wrapper flag so
        # it knows when chrono_csharp_wrapper.dll should be referenced instead of raw .cs files
        add_custom_target(Csharp_demos ALL
              COMMAND ${CMAKE_COMMAND} -S ${CMAKE_CURRENT_SOURCE_DIR}/csharp -B ${PROJECT_BINARY_DIR}/demos_csharp
                  -DCMAKE_RUNTIME_OUTPUT_DIRECTORY:PATH=${CMAKE_RUNTIME_OUTPUT_DIRECTORY}
-                 -DCH_ENABLE_MODULE_VEHICLE:BOOL=${CH_ENABLE_MODULE_VEHICLE}
+                 -DCH_ENABLE_MODULE_VEHICLE:BOOL=${CSHARP_DEMOS_VEHICLE}
                  -DCH_ENABLE_MODULE_SENSOR:BOOL=${CH_ENABLE_MODULE_SENSOR}
                  -DCH_ENABLE_MODULE_POSTPROCESS:BOOL=${CH_ENABLE_MODULE_POSTPROCESS}
                  -DCH_ENABLE_MODULE_IRRLICHT:BOOL=${CH_ENABLE_MODULE_IRRLICHT}
                  -DCH_ENABLE_MODULE_VSG:BOOL=${CH_ENABLE_MODULE_VSG}
+                 -DCH_ENABLE_MODULE_MULTICORE:BOOL=${CH_ENABLE_MODULE_MULTICORE}
                  -DCH_USE_OPENCRG:BOOL=${CH_USE_OPENCRG}
                  -DCH_USE_CSHARP_WRAPPER:BOOL=${CH_USE_CSHARP_WRAPPER}
              COMMAND ${CMAKE_COMMAND} --build ${PROJECT_BINARY_DIR}/demos_csharp --config $<CONFIG>)
@@ -263,7 +271,7 @@ if(CH_ENABLE_MODULE_CSHARP)
        if(CH_USE_CSHARP_WRAPPER)
           add_dependencies(Csharp_demos Chrono_csharp_wrapper)
           endif()
-       if(CH_ENABLE_MODULE_VEHICLE)
+       if(CSHARP_DEMOS_VEHICLE)
           add_dependencies(Csharp_demos Chrono_csharp_vehicle)
        endif()
        if(CH_ENABLE_MODULE_SENSOR)
@@ -277,6 +285,9 @@ if(CH_ENABLE_MODULE_CSHARP)
        endif()
        if(CH_ENABLE_MODULE_VSG)
           add_dependencies(Csharp_demos Chrono_csharp_vsg)
+       endif()
+       if(CH_ENABLE_MODULE_MULTICORE)
+          add_dependencies(Csharp_demos Chrono_csharp_multicore)
        endif()
     endif()
 endif()

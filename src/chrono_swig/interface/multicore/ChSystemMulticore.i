@@ -35,5 +35,11 @@ using namespace chrono;
 // The containers of 3-DOF particles are not wrapped
 %ignore chrono::ChSystemMulticoreNSC::Add3DOFContainer;
 
+#ifdef SWIGCSHARP
+// SWIG generates these as new virtual methods that hide ChSystem.GetContactMethod (warning CS0114)
+%csmethodmodifiers chrono::ChSystemMulticoreNSC::GetContactMethod "public override";
+%csmethodmodifiers chrono::ChSystemMulticoreSMC::GetContactMethod "public override";
+#endif
+
 // Parse the header file to generate wrappers
 %include "../../../chrono_multicore/physics/ChSystemMulticore.h"

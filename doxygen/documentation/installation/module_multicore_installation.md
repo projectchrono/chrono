@@ -53,3 +53,5 @@ Not all the features of the standard _serial_ version of Chrono are supported.
 - Look at the C++ source of [demos](@ref tutorial_table_of_content_chrono_multicore) to learn how to use the functions of this module.
 
 - From Python, use the *pychrono.multicore* module, built when the [Python module](@ref module_python_installation) is also enabled. The Python demos are in `src/demos/python/multicore`.
+
+- From C#, use the Chrono::Multicore classes generated when the [C# module](@ref module_csharp_installation) is also enabled (library `Chrono_csharp_multicore`). The C# demo is in `src/demos/csharp/multicore`.
