@@ -16,6 +16,9 @@ import pychrono.irrlicht as chronoirr
 
 print ("Example: demonstration of collisions and contacts")
 
+# Collision detection system (Type_BULLET or Type_MULTICORE)
+collision_type = chrono.ChCollisionSystem.Type_BULLET
+
 def AddFallingItems(sys):
     # Shared contact materials for falling objects
     sph_mat = chrono.ChContactMaterialNSC()
@@ -120,7 +123,20 @@ def AddContainer(sys):
 #  Create the simulation sys and add items
 sys = chrono.ChSystemNSC()
 sys.SetGravityY()
-sys.SetCollisionSystemType(chrono.ChCollisionSystem.Type_BULLET)
+sys.SetCollisionSystemType(collision_type)
+
+# Settings specific to the Chrono multicore collision system
+if collision_type == chrono.ChCollisionSystem.Type_MULTICORE:
+    collsys = chrono.CastToChCollisionSystemMulticore(sys.GetCollisionSystem())
+    # Change the default number of broadphase bins
+    collsys.SetBroadphaseGridResolution(chrono.ChVector3i(10, 10, 2))
+    # Change default narrowphase algorithm
+    ##collsys.SetNarrowphaseAlgorithm(chrono.ChNarrowphase.Algorithm_MPR)
+    collsys.SetEnvelope(0.005)
+    # Enable active bounding box
+    collsys.EnableActiveBoundingBox(chrono.ChVector3d(-10, -10, -20), chrono.ChVector3d(+10, +10, +10))
+    # Set number of threads used by the collision detection system
+    collsys.SetNumThreads(4)
 
 mixer = AddContainer(sys)
 AddFallingItems(sys)

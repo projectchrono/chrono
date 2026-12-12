@@ -395,7 +395,7 @@ inline const char* ChUtils_GetFilename() {
 %include "../../../chrono/collision/ChCollisionSystem.h"
 %include "../../../chrono/collision/bullet/ChCollisionSystemBullet.h"
 #ifdef CHRONO_COLLISION
-%include "../../../chrono/collision/multicore/ChCollisionSystemMulticore.h"
+%include "ChCollisionSystemMulticore.i"
 #endif
 
 // utils classes

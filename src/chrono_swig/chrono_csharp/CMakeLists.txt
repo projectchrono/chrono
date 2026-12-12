@@ -72,6 +72,11 @@ endif()
 # Set SWIG flags for optional modules
 #-----------------------------------------------------------------------------
 
+# The Chrono multicore collision system is part of Chrono_core when Thrust is available
+if(CHRONO_THRUST_FOUND)
+  set(CMAKE_SWIG_FLAGS "${CMAKE_SWIG_FLAGS};-DCHRONO_COLLISION")
+endif()
+
 if(CH_ENABLE_MODULE_FEA)
   set(CMAKE_SWIG_FLAGS "${CMAKE_SWIG_FLAGS};-DCHRONO_FEA")
 endif()
