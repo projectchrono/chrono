@@ -74,7 +74,7 @@ void ChElementBar::ComputeKRMmatricesGlobal(ChMatrixRef H, double Kfactor, doubl
         double Kstiffness1 = ((this->area * this->E) / this->length);
         double internal_Kforce_local = Kstiffness1 * (L - L_ref);
 
-        ChMatrix33<> kgV = Kfactor * (internal_Kforce_local / L_ref) * (ChMatrix33<>(1) - V);
+        ChMatrix33<> kgV = Kfactor * (internal_Kforce_local / L) * (ChMatrix33<>(1) - V);
         H.block(0, 0, 3, 3) += kgV;
         H.block(3, 3, 3, 3) += kgV;
         H.block(0, 3, 3, 3) += -kgV;
