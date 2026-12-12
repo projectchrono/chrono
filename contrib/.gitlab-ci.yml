@@ -404,8 +404,8 @@ linux:ubuntu22.04-clang:arm64:test:
     - git submodule init
     - git submodule update
     - echo "Build PyChrono and deploy via Anaconda..."
-    # this command is needed to get the git describe data needed by the numbering
-    - git fetch --prune --unshallow
+    # version_info.py needs the full history (commit count) and the tags
+    - git fetch --prune --unshallow --tags
     - wget "http://repo.continuum.io/miniconda/Miniconda3-latest-Linux-x86_64.sh"
     - bash Miniconda3-latest-Linux-x86_64.sh -b
     - export PATH=$HOME/miniconda3/bin:$PATH
@@ -440,8 +440,8 @@ linux:ubuntu22.04-clang:arm64:test:
     - git submodule init
     - git submodule update
     - echo "Build PyChrono and deploy via Anaconda..."
-    # this command is needed to get the git describe data needed by the numbering
-    - git fetch --prune --unshallow
+    # version_info.py needs the full history (commit count) and the tags
+    - git fetch --prune --unshallow --tags
     - wget "https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-aarch64.sh"
     - bash Miniconda3-latest-Linux-aarch64.sh -b
     - export PATH=$HOME/miniconda3/bin:$PATH
@@ -459,8 +459,9 @@ linux:ubuntu22.04:amd64:deploy-python3.12:
   extends: .ubuntu-deploy-base:amd64
   script:
     - conda build purge-all
+    - export $(python contrib/packaging-python/conda/version_info.py)
     - conda build ./contrib/packaging-python/conda -c conda-forge --python=3.12
-    - anaconda -t $ANACONDA_TOKEN upload $HOME/miniconda3/conda-bld/linux-64/pychrono*.conda -l main --force
+    - anaconda -t $ANACONDA_TOKEN upload $HOME/miniconda3/conda-bld/linux-64/pychrono-$PYCHRONO_VERSION-*.conda -l $PYCHRONO_LABEL --force
   when: manual
 
 linux:ubuntu22.04:amd64:deploy-python3.13:
@@ -469,8 +470,9 @@ linux:ubuntu22.04:amd64:deploy-python3.13:
   extends: .ubuntu-deploy-base:amd64
   script:
     - conda build purge-all
+    - export $(python contrib/packaging-python/conda/version_info.py)
     - conda build ./contrib/packaging-python/conda -c conda-forge --python=3.13
-    - anaconda -t $ANACONDA_TOKEN upload $HOME/miniconda3/conda-bld/linux-64/pychrono*.conda -l main --force
+    - anaconda -t $ANACONDA_TOKEN upload $HOME/miniconda3/conda-bld/linux-64/pychrono-$PYCHRONO_VERSION-*.conda -l $PYCHRONO_LABEL --force
   when: manual
 
 linux:ubuntu22.04:arm64:deploy-python3.12:
@@ -479,8 +481,9 @@ linux:ubuntu22.04:arm64:deploy-python3.12:
   extends: .ubuntu-deploy-base:arm64
   script:
     - conda build purge-all
+    - export $(python contrib/packaging-python/conda/version_info.py)
     - conda build ./contrib/packaging-python/conda -c conda-forge --python=3.12
-    - anaconda -t $ANACONDA_TOKEN upload $HOME/miniconda3/conda-bld/linux-aarch64/pychrono*.conda -l main --force
+    - anaconda -t $ANACONDA_TOKEN upload $HOME/miniconda3/conda-bld/linux-aarch64/pychrono-$PYCHRONO_VERSION-*.conda -l $PYCHRONO_LABEL --force
   when: manual
 
 linux:ubuntu22.04:arm64:deploy-python3.13:
@@ -489,8 +492,9 @@ linux:ubuntu22.04:arm64:deploy-python3.13:
   extends: .ubuntu-deploy-base:arm64
   script:
     - conda build purge-all
+    - export $(python contrib/packaging-python/conda/version_info.py)
     - conda build ./contrib/packaging-python/conda -c conda-forge --python=3.13
-    - anaconda -t $ANACONDA_TOKEN upload $HOME/miniconda3/conda-bld/linux-aarch64/pychrono*.conda -l main --force
+    - anaconda -t $ANACONDA_TOKEN upload $HOME/miniconda3/conda-bld/linux-aarch64/pychrono-$PYCHRONO_VERSION-*.conda -l $PYCHRONO_LABEL --force
   when: manual
 
 #------------------#
@@ -580,13 +584,11 @@ windows:vs2022:test:
     # Logs directory to store all logs instead of outputting them to screen
     - mkdir ./logs
     - $Env:LOG_DIR=Join-Path -Path $pwd -ChildPath "\logs"
-    # this command is needed to get the git describe data needed by the numbering
-    - git fetch --prune --unshallow
+    # version_info.py needs the full history (commit count) and the tags
+    - git fetch --prune --unshallow --tags
     # Uncomment the following lines to get a fresh install of Miniconda
     #- Invoke-WebRequest -Uri https://repo.anaconda.com/miniconda/Miniconda3-latest-Windows-x86_64.exe  -OutFile ./Miniconda3-latest-Windows-x86_64.exe >temp.txt
     #- Start-Process -Wait  "Miniconda3-latest-Windows-x86_64.exe" -ArgumentList "/InstallationType=JustMe /RegisterPython=0 /S /D=$env:CONDA_INSTALL_LOCN"
-    # Initializing the PowerShell would require to restart it. Since it isn't possible, we use the cmd instead.
-    #- Start-Process "cmd.exe" "/c .\contrib\packaging-python\gitlab\build_pychrono.bat >outputfile.txt" -Wait
     #Run conda-hook
     - '& "C:\Users\builder\miniconda3\shell\condabin\conda-hook.ps1"'
     #Create conda environment and download dependencies
@@ -596,11 +598,6 @@ windows:vs2022:test:
     #Conda install dependencies
     - conda install conda-build "anaconda-client>=1.13.1" --yes
     - conda update conda --yes
-    #- cd C:\Users\builder\miniconda3\pkgs\anaconda-client-1.10.0-py37*\Lib\site-packages\binstar_client\commands\
-    #- $location=pwd
-    #- cd $CI_PROJECT_DIR
-    # The anaconda upload script has a bug which does not allow it to print logs. The modified file fixes that
-    #- mv -Force $CI_PROJECT_DIR\contrib\packaging-python\conda\upload.py $location\upload.py
     - set REQUESTS_CA_BUNDLE=C:\users\builder\miniconda3\Lib\site-packages\certifi\cacert.pem
     - conda build purge-all timeout /t 240
   environment:
@@ -613,9 +610,10 @@ windows:deploy-python3.12:
   extends: .windows-deploy-base
   script:
     # Building pyChrono for python v3.12
+    - python contrib\packaging-python\conda\version_info.py | ForEach-Object { $k, $v = $_ -split '=', 2; Set-Item "env:$k" $v }
     - conda build .\contrib\packaging-python\conda -c conda-forge --python=3.12
     - conda install --yes conda-build "anaconda-client>=1.13.1"
-    - anaconda --token "$Env:ANACONDA_TOKEN" upload "$Env:CONDA_INSTALL_LOCN\envs\build-env\conda-bld\win-64\pychrono*.conda" --force --label main
+    - anaconda --token "$Env:ANACONDA_TOKEN" upload "$Env:CONDA_INSTALL_LOCN\envs\build-env\conda-bld\win-64\pychrono-$Env:PYCHRONO_VERSION-*.conda" --force --label $Env:PYCHRONO_LABEL
   after_script:
     # Get rid of the build environment
     - Remove-Item $Env:CONDA_INSTALL_LOCN\envs\build-env -Recurse -Force
@@ -636,9 +634,10 @@ windows:deploy-python3.13:
   extends: .windows-deploy-base
   script:
     # Building pyChrono for python v3.13
+    - python contrib\packaging-python\conda\version_info.py | ForEach-Object { $k, $v = $_ -split '=', 2; Set-Item "env:$k" $v }
     - conda build .\contrib\packaging-python\conda -c conda-forge --python=3.13
     - conda install --yes conda-build "anaconda-client>=1.13.1"
-    - anaconda --token "$Env:ANACONDA_TOKEN" upload "$Env:CONDA_INSTALL_LOCN\envs\build-env\conda-bld\win-64\pychrono*.conda" --force --label main
+    - anaconda --token "$Env:ANACONDA_TOKEN" upload "$Env:CONDA_INSTALL_LOCN\envs\build-env\conda-bld\win-64\pychrono-$Env:PYCHRONO_VERSION-*.conda" --force --label $Env:PYCHRONO_LABEL
   after_script:
     # Get rid of the build environment
     - Remove-Item $Env:CONDA_INSTALL_LOCN\envs\build-env -Recurse -Force
@@ -764,8 +763,8 @@ macos-apple:tahoe:test:
     - conda config --add channels conda-forge
     - ls $HOME/miniconda/lib/
     - conda build purge-all
-    # this command is needed to get the git describe data needed by the numbering
-    - git fetch --prune --unshallow
+    # version_info.py needs the full history (commit count) and the tags
+    - git fetch --prune --unshallow --tags
     - clang --version
   environment:
     name: pychrono-macos
@@ -786,8 +785,9 @@ macos-apple:macos-deploy-python3.12:
   script:
     - echo "Build PyChrono 3.12 and deploy via Anaconda..."
     - conda build purge-all
+    - export $(python contrib/packaging-python/conda/version_info.py)
     - conda build ./contrib/packaging-python/conda -c conda-forge --python=3.12
-    - anaconda -t $ANACONDA_TOKEN upload $HOME/miniconda/conda-bld/osx-arm64/pychrono*.conda -l main --force
+    - anaconda -t $ANACONDA_TOKEN upload $HOME/miniconda/conda-bld/osx-arm64/pychrono-$PYCHRONO_VERSION-*.conda -l $PYCHRONO_LABEL --force
   when: manual
   tags:
     - macos
@@ -801,8 +801,9 @@ macos-apple:macos-deploy-python3.13:
   script:
     - echo "Build PyChrono 3.13 and deploy via Anaconda..."
     - conda build purge-all
+    - export $(python contrib/packaging-python/conda/version_info.py)
     - conda build ./contrib/packaging-python/conda -c conda-forge --python=3.13
-    - anaconda -t $ANACONDA_TOKEN upload $HOME/miniconda/conda-bld/osx-arm64/pychrono*.conda -l main --force
+    - anaconda -t $ANACONDA_TOKEN upload $HOME/miniconda/conda-bld/osx-arm64/pychrono-$PYCHRONO_VERSION-*.conda -l $PYCHRONO_LABEL --force
   when: manual
   tags:
     - macos

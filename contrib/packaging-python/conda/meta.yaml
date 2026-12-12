@@ -1,7 +1,10 @@
-# change the version number in case of a release build
+# The version and commit hash come from version_info.py (see the deploy jobs in contrib/.gitlab-ci.yml).
+{% set version = environ['PYCHRONO_VERSION'] %}
+{% set git_hash = environ.get('PYCHRONO_GIT_HASH', '') %}
+
 package:
   name: pychrono
-  version: 11.0.0
+  version: {{ version }}
 
 source:
   path: ../../..
@@ -10,7 +13,10 @@ build:
   rpaths:
     - lib/
 
-  number: {{ environ.get('GIT_DESCRIBE_NUMBER', 0) }}
+  number: 0
+  {% if git_hash %}
+  string: py{{ CONDA_PY }}h{{ PKG_HASH }}_g{{ git_hash }}
+  {% endif %}
   binary_relocation: true
   
 requirements:

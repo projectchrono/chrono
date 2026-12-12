@@ -5,6 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Changed\] Versions and labels of the PyChrono conda packages](#changed-versions-and-labels-of-the-pychrono-conda-packages)
   - [\[Added\] Python and C# wrappers for Chrono::Multicore](#added-python-and-c-wrappers-for-chronomulticore)
   - [\[Fixed\] Lifetime of Python callbacks in PyChrono](#fixed-lifetime-of-python-callbacks-in-pychrono)
   - [\[Changed\] Refactoring of Chrono::Modal](#changed-refactoring-of-chronomodal)
@@ -159,6 +160,15 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Changed] Versions and labels of the PyChrono conda packages
+
+The version of a PyChrono conda package on [anaconda.org](https://anaconda.org/projectchrono/pychrono/files) now tells which code it was built from:
+- Packages built from the development code (label `main`) have the upcoming Chrono version followed by `.dev` and the number of commits in the history of their commit, e.g. `11.0.0.dev20346`, and their build string ends with the commit hash, e.g. `py312h98ab86c_gabd95a69b4`. Before, these packages had the version of the last release and a build number that did not identify the commit.
+- Packages built from a release (label `release`) have the release version, e.g. `10.0.0`.
+- Packages built from a pre-release have a new label, `prerelease`, and the pre-release tag without its dash and dot as version (conda does not allow `-` in a version), e.g. `11.0.0beta2` for `11.0.0-beta.2`.
+
+`conda install projectchrono::pychrono -c conda-forge` still installs the latest development code, and `conda install projectchrono/label/release::pychrono -c conda-forge` installs the latest release. The [PyChrono installation instructions](https://api.projectchrono.org/pychrono_installation.html) show how to install a specific version.
 
 ## [Added] Python and C# wrappers for Chrono::Multicore
 
