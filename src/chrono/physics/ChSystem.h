@@ -298,13 +298,15 @@ class ChApi ChSystem : public ChIntegrableIIorder {
     /// Get the relative residual of the position-level constraints at the state left by the last assembly.
     /// For each constraint equation C_i = 0 imposed at position level, |C_i| is divided by the change of C_i under a
     /// displacement of the model by its own size: the translations of bodies and nodes by the size of the model (the
-    /// diagonal of the bounding box of the bodies that are not fixed, the mesh nodes and the frames of the links), and
-    /// rotations and other coordinates by 1. The largest ratio is returned: for a constraint on lengths, it is the
-    /// violation as a fraction of the size of the model (divided by a factor of order 1), and for one on angles, about the
-    /// violation in radians; it does not depend on the units of the model. DoAssembly() computes it at every call that
-    /// performs an assembly, without changing the state, so it also tells whether a state kept by an acceleration-level
-    /// assembly requested alone satisfies the constraints; it is 0 if the last call performed no assembly. A unilateral
-    /// constraint counts only when violated.
+    /// diagonal of the bounding box of the bodies that are not fixed, the mesh nodes, the frames of the links and the
+    /// boxes of the other physics items, see ChPhysicsItem::GetTotalAABB()), and rotations and other coordinates by 1.
+    /// The largest ratio is returned: for a constraint on lengths, it is the violation as a fraction of the size of the
+    /// model, and for one on angles, the violation in radians, each divided by a factor of order 1 (the change adds up
+    /// over all the coordinates of the constraint, so a joint between two bodies that both move reads about half the
+    /// value of the same joint to the ground); it does not depend on the units of the model. DoAssembly() computes it
+    /// at every call that performs an assembly, without changing the state, so it also tells whether a state kept by an
+    /// acceleration-level assembly requested alone satisfies the constraints; it is 0 if the last call performed no
+    /// assembly. A unilateral constraint counts only when violated.
     double GetAssemblyPositionResidual() const { return m_assembly_pos_residual; }
 
     /// Get the relative residual of the velocity-level constraints at the state left by the last assembly.

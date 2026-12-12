@@ -81,8 +81,10 @@ class ChApi ChPhysicsItem : public ChObj {
     virtual void SyncCollisionModels() {}
 
     /// Get the axis-aligned bounding box (AABB) of this object.
-    /// The AABB must enclose all collision models, if any.
-    /// By default, returns an infinite AABB.
+    /// The AABB must enclose all collision models, if any. For an item among the other physics items of an assembly
+    /// (see ChAssembly::GetOtherPhysicsItems()) that is not itself an assembly, the AABB also enters the size of the
+    /// model used by ChSystem::GetAssemblyPositionResidual(): such an item with positions of its own (for example, the
+    /// nodes of a mesh that it owns) should enclose them. By default, returns an inverted (empty) AABB.
     virtual ChAABB GetTotalAABB() const;
 
     /// Get a symbolic 'center' of the object.

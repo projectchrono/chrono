@@ -1855,7 +1855,8 @@ double ChSystem::ComputeAssemblyAccelerationError(bool direct, double dt) {
 }
 
 // Include in the box the positions of the bodies that are not fixed, of the mesh nodes and of the link frames of an
-// assembly and of the assemblies it contains.
+// assembly and of the assemblies it contains, and the boxes of their other physics items (an inverted box, the default
+// of ChPhysicsItem::GetTotalAABB(), adds nothing).
 static void AddPositionsToBox(const ChAssembly& assembly, ChAABB& box) {
     for (const auto& body : assembly.GetBodies()) {
         if (!body->IsFixed())
@@ -1878,6 +1879,8 @@ static void AddPositionsToBox(const ChAssembly& assembly, ChAABB& box) {
     for (const auto& item : assembly.GetOtherPhysicsItems()) {
         if (auto sub = std::dynamic_pointer_cast<ChAssembly>(item))
             AddPositionsToBox(*sub, box);
+        else
+            box += item->GetTotalAABB();
     }
 }
 

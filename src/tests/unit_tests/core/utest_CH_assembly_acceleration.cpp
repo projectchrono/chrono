@@ -49,7 +49,10 @@
 // DoAssembly also reports the relative residuals of the position- and velocity-level
 // constraints at the state it leaves. They must be at roundoff level for a consistent
 // state, report a state that the ACCELERATION level keeps although it violates the
-// constraints, and be the same in meters and in millimeters.
+// constraints, and be the same in meters and in millimeters. The size of the model that
+// scales the position residual includes the bounding boxes of the physics items other
+// than bodies, links and meshes, and the residual of a fix reads its offset over that
+// size, or its misalignment in radians, divided by the number of its bodies that move.
 //
 // =============================================================================
 
@@ -667,6 +670,36 @@ struct SpinningPendulum {
     }
 };
 
+// Physics item without coordinates whose bounding box is given, standing for an item with positions of its own that
+// are not those of bodies, links or meshes of the system (for example, the nodes of a mesh that it owns).
+class BoxItem : public ChPhysicsItem {
+  public:
+    explicit BoxItem(const ChAABB& box) : m_box(box) {}
+    virtual ChAABB GetTotalAABB() const override { return m_box; }
+
+  private:
+    ChAABB m_box;
+};
+
+// Two bodies at the origin joined by a fix with its frames at their centers of mass; the second body can be fixed.
+struct FixPair {
+    ChSystemNSC sys;
+    std::shared_ptr<ChBody> body1;
+    std::shared_ptr<ChBody> body2;
+
+    FixPair(bool body2_fixed) {
+        sys.SetSolverType(ChSolver::Type::SPARSE_QR);
+        body1 = chrono_types::make_shared<ChBody>();
+        sys.Add(body1);
+        body2 = chrono_types::make_shared<ChBody>();
+        body2->SetFixed(body2_fixed);
+        sys.Add(body2);
+        auto fix = chrono_types::make_shared<ChLinkMateFix>();
+        fix->Initialize(body1, body2);
+        sys.Add(fix);
+    }
+};
+
 }  // namespace
 
 TEST(AssemblyAnalysis, accuracy_check_is_unit_independent) {
@@ -806,4 +839,47 @@ TEST(AssemblyAnalysis, residual_report_is_unit_independent) {
     EXPECT_GT(vel_residual[0], 1e-3);
     EXPECT_NEAR(pos_residual[1], pos_residual[0], 1e-8 * pos_residual[0]);
     EXPECT_NEAR(vel_residual[1], vel_residual[0], 1e-8 * vel_residual[0]);
+}
+
+TEST(AssemblyAnalysis, residual_report_includes_the_boxes_of_other_items) {
+    // A fix with an offset delta along x between two parts whose extent the system does not see, as for items that keep
+    // their nodes in a mesh of their own. The bodies sit at the fix, so the size of the model collapses to the offset,
+    // and the residual reads 1 / n, with n the number of bodies of the fix that move (the change of its x row adds up
+    // over them). An item with the default, inverted, bounding box changes nothing. An item whose bounding box encloses
+    // the parts makes the size of the model the diagonal D of that box, and the residual reads delta / (n D).
+    const double delta = 1e-3;
+    const ChAABB extent(ChVector3d(-2, -1, -0.5), ChVector3d(2, 1, 0.5));
+    const double D = extent.Size().Length();
+    for (bool body2_fixed : {false, true}) {
+        double n = body2_fixed ? 1 : 2;
+        FixPair p(body2_fixed);
+        p.body1->SetPos(ChVector3d(delta, 0, 0));
+        p.sys.Add(chrono_types::make_shared<BoxItem>(ChAABB()));
+        p.sys.DoAssembly(AssemblyAnalysis::Level::ACCELERATION);
+        double collapsed = p.sys.GetAssemblyPositionResidual();
+        p.sys.Add(chrono_types::make_shared<BoxItem>(extent));
+        p.sys.DoAssembly(AssemblyAnalysis::Level::ACCELERATION);
+        double residual = p.sys.GetAssemblyPositionResidual();
+        std::cout << "fix offset, moving bodies = " << n << "  residual without the extent = " << collapsed << "  with it = " << residual << "  expected = " << delta / (n * D)
+                  << std::endl;
+        EXPECT_NEAR(collapsed, 1 / n, 1e-12);
+        EXPECT_NEAR(residual, delta / (n * D), 1e-12 * delta);
+    }
+}
+
+TEST(AssemblyAnalysis, residual_report_of_a_misaligned_fix) {
+    // The rotation rows of a fix hold the vector part of the relative quaternion, sin(theta/2) for a misalignment theta
+    // about one of its axes, and change by cos(theta/2)/2 under a unit rotation of each body that moves. The residual of
+    // a fix misaligned by theta is therefore 2 tan(theta/2), about theta in radians, when one of its bodies is fixed, and
+    // tan(theta/2), half of that, when both move.
+    const double angle = 1e-3;
+    for (bool body2_fixed : {false, true}) {
+        FixPair p(body2_fixed);
+        p.body1->SetRot(QuatFromAngleZ(angle));
+        p.sys.DoAssembly(AssemblyAnalysis::Level::ACCELERATION);
+        double residual = p.sys.GetAssemblyPositionResidual();
+        double expected = (body2_fixed ? 2 : 1) * std::tan(angle / 2);
+        std::cout << "fix misalignment, angle = " << angle << "  body 2 fixed = " << body2_fixed << "  residual = " << residual << "  expected = " << expected << std::endl;
+        EXPECT_NEAR(residual, expected, 1e-12 * expected);
+    }
 }
