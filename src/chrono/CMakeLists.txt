@@ -87,6 +87,7 @@ set(Chrono_serialization_HEADERS
     serialization/ChArchiveJSON.h
     serialization/ChArchiveXML.h
     serialization/ChArchiveASCII.h
+	serialization/ChArchiveUtils.h
     )
 source_group(serialization FILES ${Chrono_serialization_SOURCES} ${Chrono_serialization_HEADERS})
 
