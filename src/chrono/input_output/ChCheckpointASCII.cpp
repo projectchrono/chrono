@@ -69,8 +69,10 @@ static std::string UnsupportedItems(ChSystem& sys) {
         items.push_back(item.get());
     for (const auto& item : assembly.GetLinks())
         items.push_back(item.get());
+#ifdef CHRONO_FEA
     for (const auto& item : assembly.GetMeshes())
         items.push_back(item.get());
+#endif
     for (const auto& item : assembly.GetOtherPhysicsItems())
         items.push_back(item.get());
     if (sys.GetContactContainer())

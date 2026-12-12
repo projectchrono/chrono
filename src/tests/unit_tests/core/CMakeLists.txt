@@ -11,7 +11,6 @@ SET(TESTS
     utest_CH_linalg
     utest_CH_math
     utest_CH_sparsematrix
-    utest_CH_solver_analyze
     utest_CH_ISO2631
     utest_CH_default_vismat
     utest_CH_default_vismat_firstaccess
@@ -19,9 +18,9 @@ SET(TESTS
     utest_CH_openmp
 )
 
-# The eigensolver and timestepper predictor tests build their models with FEA beams
+# The eigensolver, solver analyze and timestepper predictor tests build their models with FEA beams and cables
 if(CH_ENABLE_MODULE_FEA)
-    list(APPEND TESTS utest_CH_eigensolver utest_CH_timestepper_predictor)
+    list(APPEND TESTS utest_CH_eigensolver utest_CH_solver_analyze utest_CH_timestepper_predictor)
 endif()
 
 SET(LIBS Chrono_core)

@@ -59,9 +59,6 @@
 #include "gtest/gtest.h"
 
 #include "chrono/core/ChRotation.h"
-#include "chrono/fea/ChBeamSectionEuler.h"
-#include "chrono/fea/ChBuilderBeam.h"
-#include "chrono/fea/ChMesh.h"
 #include "chrono/functions/ChFunctionRamp.h"
 #include "chrono/functions/ChFunctionSine.h"
 #include "chrono/physics/ChBody.h"
@@ -73,6 +70,12 @@
 #include "chrono/physics/ChLinkMotorRotationSpeed.h"
 #include "chrono/physics/ChSystemNSC.h"
 #include "chrono/timestepper/ChAssemblyAnalysis.h"
+
+#ifdef CHRONO_FEA
+    #include "chrono/fea/ChBeamSectionEuler.h"
+    #include "chrono/fea/ChBuilderBeam.h"
+    #include "chrono/fea/ChMesh.h"
+#endif
 
 using namespace chrono;
 
@@ -707,6 +710,7 @@ TEST(AssemblyAnalysis, accuracy_check_accepts_exact_solves) {
             EXPECT_LT(p.sys.GetAssemblyAccelerationError(), 1e-9);
         }
 
+#ifdef CHRONO_FEA
         ChSystemNSC sys;
         sys.SetGravitationalAcceleration(ChVector3d(0, -9.81, 0));
         sys.SetSolverType(ChSolver::Type::SPARSE_QR);
@@ -727,6 +731,7 @@ TEST(AssemblyAnalysis, accuracy_check_accepts_exact_solves) {
         EXPECT_NE(flag, AssemblyAnalysis::ExitFlag::NOT_CONVERGED);
         EXPECT_NE(flag, AssemblyAnalysis::ExitFlag::ACCELERATION_INACCURATE);
         EXPECT_LT(sys.GetAssemblyAccelerationError(), 1e-9);
+#endif
     }
 }
 

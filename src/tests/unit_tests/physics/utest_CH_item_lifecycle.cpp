@@ -13,10 +13,10 @@
 // Unit tests for the initialization lifecycle of physics items.
 // - each item runs SetupInitial and SetupInitialState once, and all items complete phase 1 before any starts phase 2
 // - items added after the simulation started are initialized alone
+// - external dynamics items do not need an explicit call to Initialize
 // - adding a mesh or a node, or computing mesh mass properties, during a simulation does not re-record the reference
 //   configuration of existing elements; ResetInitialization does
 // - an item can set initial conditions in SetupInitialState, after all reference configurations are recorded
-// - external dynamics items do not need an explicit call to Initialize
 // - the active coordinates of a fixed FEA node are counted correctly when it is released
 //
 // =============================================================================
@@ -29,14 +29,19 @@
 #include "chrono/physics/ChSystemSMC.h"
 #include "chrono/physics/ChExternalDynamicsODE.h"
 #include "chrono/solver/ChDirectSolverLS.h"
-#include "chrono/fea/ChMesh.h"
-#include "chrono/fea/ChBuilderBeam.h"
-#include "chrono/fea/ChElementCableANCF.h"
+
+#ifdef CHRONO_FEA
+    #include "chrono/fea/ChMesh.h"
+    #include "chrono/fea/ChBuilderBeam.h"
+    #include "chrono/fea/ChElementCableANCF.h"
+#endif
 
 #include "gtest/gtest.h"
 
 using namespace chrono;
+#ifdef CHRONO_FEA
 using namespace chrono::fea;
+#endif
 
 // -----------------------------------------------------------------------------
 
@@ -62,18 +67,6 @@ class RecorderItem : public ChPhysicsItem {
     std::vector<std::string>& m_log;
 };
 
-// Physics item that pretensions a cable by moving its free end node in phase 2.
-class Tensioner : public ChPhysicsItem {
-  public:
-    Tensioner(std::shared_ptr<ChNodeFEAxyzD> node, double dx) : m_node(node), m_dx(dx) {}
-
-  private:
-    virtual void SetupInitialState() override { m_node->SetPos(m_node->GetPos() + ChVector3d(m_dx, 0, 0)); }
-
-    std::shared_ptr<ChNodeFEAxyzD> m_node;
-    double m_dx;
-};
-
 // Van der Pol oscillator.
 class VanDerPol : public ChExternalDynamicsODE {
   public:
@@ -87,6 +80,20 @@ class VanDerPol : public ChExternalDynamicsODE {
         rhs(0) = y(1);
         rhs(1) = (1 - y(0) * y(0)) * y(1) - y(0);
     }
+};
+
+#ifdef CHRONO_FEA
+
+// Physics item that pretensions a cable by moving its free end node in phase 2.
+class Tensioner : public ChPhysicsItem {
+  public:
+    Tensioner(std::shared_ptr<ChNodeFEAxyzD> node, double dx) : m_node(node), m_dx(dx) {}
+
+  private:
+    virtual void SetupInitialState() override { m_node->SetPos(m_node->GetPos() + ChVector3d(m_dx, 0, 0)); }
+
+    std::shared_ptr<ChNodeFEAxyzD> m_node;
+    double m_dx;
 };
 
 // -----------------------------------------------------------------------------
@@ -130,6 +137,8 @@ static std::shared_ptr<ChNodeFEAxyz> FixedNode() {
     return node;
 }
 
+#endif
+
 // -----------------------------------------------------------------------------
 
 TEST(ChPhysicsItemLifecycle, phases) {
@@ -164,6 +173,28 @@ TEST(ChPhysicsItemLifecycle, phases) {
     EXPECT_EQ(b->num_phase1, 1);
     EXPECT_EQ(c->num_phase1, 1);
 }
+
+TEST(ChPhysicsItemLifecycle, external_dynamics) {
+    auto run = [](bool call_initialize) {
+        ChSystemSMC sys;
+        auto ode = chrono_types::make_shared<VanDerPol>();
+        if (call_initialize)
+            ode->Initialize();
+        sys.Add(ode);
+        for (int i = 0; i < 100; i++)
+            sys.DoStepDynamics(1e-2);
+        EXPECT_TRUE(ode->IsInitialized());
+        return ode->GetStates();
+    };
+
+    auto y_auto = run(false);
+    auto y_init = run(true);
+    ASSERT_EQ(y_auto.size(), 2);
+    EXPECT_GT(std::abs(y_auto(0) - 2.0), 1e-3);
+    EXPECT_NEAR((y_auto - y_init).norm(), 0, 1e-14);
+}
+
+#ifdef CHRONO_FEA
 
 TEST(ChPhysicsItemLifecycle, mesh_reference) {
     auto ref = Cantilever().Run();
@@ -210,26 +241,6 @@ TEST(ChPhysicsItemLifecycle, initial_state) {
     EXPECT_LT(c.nodes.back()->GetPosDt().x(), -1e-3);
 }
 
-TEST(ChPhysicsItemLifecycle, external_dynamics) {
-    auto run = [](bool call_initialize) {
-        ChSystemSMC sys;
-        auto ode = chrono_types::make_shared<VanDerPol>();
-        if (call_initialize)
-            ode->Initialize();
-        sys.Add(ode);
-        for (int i = 0; i < 100; i++)
-            sys.DoStepDynamics(1e-2);
-        EXPECT_TRUE(ode->IsInitialized());
-        return ode->GetStates();
-    };
-
-    auto y_auto = run(false);
-    auto y_init = run(true);
-    ASSERT_EQ(y_auto.size(), 2);
-    EXPECT_GT(std::abs(y_auto(0) - 2.0), 1e-3);
-    EXPECT_NEAR((y_auto - y_init).norm(), 0, 1e-14);
-}
-
 TEST(ChPhysicsItemLifecycle, released_node) {
     Cantilever c;
     auto node = c.nodes.back();
@@ -243,3 +254,5 @@ TEST(ChPhysicsItemLifecycle, released_node) {
     EXPECT_EQ(c.sys.GetNumCoordsPosLevel(), num_fixed + node->GetNumCoordsPosLevelActive());
     EXPECT_EQ(node->GetNumCoordsPosLevelActive(), 6u);
 }
+
+#endif

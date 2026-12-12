@@ -22,7 +22,9 @@
 #endif
 #include "chrono/assets/ChVisualSystem.h"
 #include "chrono/core/ChMatrix.h"
-#include "chrono/fea/ChMesh.h"
+#ifdef CHRONO_FEA
+    #include "chrono/fea/ChMesh.h"
+#endif
 #include "chrono/geometry/ChAABB.h"
 #include "chrono/physics/ChBodyFrame.h"
 #include "chrono/physics/ChNodeXYZ.h"
@@ -1863,6 +1865,7 @@ static void AddPositionsToBox(const ChAssembly& assembly, ChAABB& box) {
         box += link->GetFrame1Abs().GetPos();
         box += link->GetFrame2Abs().GetPos();
     }
+#ifdef CHRONO_FEA
     for (const auto& mesh : assembly.GetMeshes()) {
         for (const auto& node : mesh->GetNodes()) {
             if (auto point = std::dynamic_pointer_cast<ChNodeXYZ>(node))
@@ -1871,6 +1874,7 @@ static void AddPositionsToBox(const ChAssembly& assembly, ChAABB& box) {
                 box += frame->GetPos();
         }
     }
+#endif
     for (const auto& item : assembly.GetOtherPhysicsItems()) {
         if (auto sub = std::dynamic_pointer_cast<ChAssembly>(item))
             AddPositionsToBox(*sub, box);
