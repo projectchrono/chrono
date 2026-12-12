@@ -32,21 +32,30 @@ To install a PyChrono conda module, do the following:
    ```
    so that all subsequent conda commands occur within that environment.
 
-3. Decide which version of the Chrono code (latest release or latest code) you want and for which Python version.  Consult the list of available modules on the [PyChrono Anaconda Repository](https://anaconda.org/projectchrono/pychrono/files). 
+3. Decide which version of the Chrono code you want: the latest development code or a release. The [PyChrono Anaconda Repository](https://anaconda.org/projectchrono/pychrono/files) lists the available packages under three labels:
+   - `main`: packages built from the Chrono development code (the git *main* branch). Their version is the upcoming Chrono version followed by `.dev` and the number of commits in the history of the commit they were built from, e.g. `11.0.0.dev20346`, and their build string ends with the commit hash, e.g. `py312h98ab86c_gabd95a69b4`.
+   - `release`: packages built from a Chrono release, with the release version, e.g. `10.0.0`.
+   - `prerelease`: packages built from a Chrono pre-release, e.g. `11.0.0beta2` for the pre-release `11.0.0-beta.2`.
 
-   PyChrono packages built from a Chrono release version have label 'release'; PyChrono packages built from the latest Chrono development code have label 'main'.
+   The packages for each platform are in their own folder (`linux-64`, `linux-aarch64`, `win-64`, `osx-arm64`), and the build string starts with the Python version (`py312` for Python 3.12). conda picks the package that matches your platform and Python version.
 
-
-4. Install the PyChrono conda package. If you want to install the latest developmental branch, run
+4. Install the PyChrono conda package. We recommend the latest development code, which has the latest features and bug fixes:
 
    ```
    conda install projectchrono::pychrono -c conda-forge
    ```
 
-   Otherwise, run with the specific version code you want to install, for example:
+   To install the latest release instead, run
 
    ```
-   conda install projectchrono::pychrono=9.0.1=py312hf1de3a3_6463 -c conda-forge
+   conda install projectchrono/label/release::pychrono -c conda-forge
+   ```
+
+   and use `projectchrono/label/prerelease` in the same way for the latest pre-release. To install a specific version, add it to the package name, for example:
+
+   ```
+   conda install projectchrono/label/release::pychrono=10.0.0 -c conda-forge
+   conda install projectchrono::pychrono=11.0.0.dev20346 -c conda-forge
    ```
 
 <div class="ce-warning">
