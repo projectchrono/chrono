@@ -526,10 +526,6 @@ bool ChArchiveInJSON::in_ref(ChNameValue<ChFunctorArchiveIn> bVal, void** ptr, s
     }
 
     if (!is_reference) {
-        // 2) Dynamically create: call new(), or deserialize constructor params+call new()
-        // The constructor to be called will be the one specified by true_classname (i.e. the true type of the
-        // object), not by the type of bVal.value() which is just the type of the pointer
-        bVal.value().CallConstructor(*this, true_classname);
 
         size_t obj_ID = 0;
         if (level->HasMember("_object_ID")) {
@@ -537,29 +533,55 @@ bool ChArchiveInJSON::in_ref(ChNameValue<ChFunctorArchiveIn> bVal, void** ptr, s
                 throw std::runtime_error("Wrong _object_ID for entry: '" + std::string(bVal.name()) + "'");
             }
             obj_ID = (*level)["_object_ID"].GetUint64();
-        } else
+        }
+        else
             throw std::runtime_error("Missing _object_ID for entry: '" + std::string(bVal.name()) + "'");
 
-        // Calling bVal.value().GetRawPtr() will retrieve the true address of the object
-        void* true_ptr = bVal.value().GetRawPtr();
+        // 2) Dynamically create: call new(), or deserialize constructor params+call new()
+        // The constructor to be called will be the one specified by true_classname (i.e. the true type of the
+        // object), not by the type of bVal.value() which is just the type of the pointer
+        bVal.value().CallConstructor(*this, true_classname);
 
-        if (true_ptr) {
-            PutNewPointer(true_ptr, obj_ID);
+        new_ptr = bVal.value().GetRawPtr();
+
+        // Unlikely, but might happen: one serialized an object (full, not as reference), but was already in
+        // external_id_ptr, so we have to rebind the pointer to the already existing object, and delete
+        // the new one just created now when deserializing:
+        if (this->on_external_conflict_rebind && (this->external_id_ptr.find(obj_ID) != this->external_id_ptr.end())) {
+            // consume input serialized data anyway to keep the file scanning in sync
+            bVal.value().CallArchiveIn(*this, true_classname);
+            // delete the new object 
+            bVal.value().CallDestructor();
+            // return info that no obj is created
+            new_ptr = 0;
+            // force to point to the already existin obj contained in  external_id_ptr 
+            bVal.value().SetRawPtr(ChCastingMap::Convert(true_classname, bVal.value().GetObjectPtrTypeindex(), external_id_ptr[obj_ID]));
+            // for profiling
+            ++counter_external_conflict_rebind;
+        }
+            
+        if (new_ptr) {
+            PutNewPointer(new_ptr, obj_ID);
             // 3) Deserialize
             // It is required to specify the "true_classname" since the bValue.value() might be of a different type
             // compared to the true object, while we need to call the ArchiveIn of the proper derived class.
             bVal.value().CallArchiveIn(*this, true_classname);
-        } else {
+        } else if (!bVal.value().GetRawPtr()) {
             throw std::runtime_error("Archive cannot create object " + std::string(bVal.name()) + "\n");
         }
-
-        new_ptr = bVal.value().GetRawPtr();
+        
     } else {
         if (ref_ID) {
-            if (this->internal_id_ptr.find(ref_ID) == this->internal_id_ptr.end()) {
+            // First check internal_id_ptr (objects created during this deserialization)
+            if (this->internal_id_ptr.find(ref_ID) != this->internal_id_ptr.end()) {
+                bVal.value().SetRawPtr(ChCastingMap::Convert(true_classname, bVal.value().GetObjectPtrTypeindex(), internal_id_ptr[ref_ID]));
+            }
+            // Fallback to external_id_ptr (pre-existing objects registered before deserialization)
+            else if (this->external_id_ptr.find(ref_ID) != this->external_id_ptr.end()) {
+                bVal.value().SetRawPtr(ChCastingMap::Convert(true_classname, bVal.value().GetObjectPtrTypeindex(), external_id_ptr[ref_ID]));
+            } else {
                 throw std::runtime_error("In object '" + std::string(bVal.name()) + "' the _reference_ID " + std::to_string((int)ref_ID) + " is not a valid number.");
             }
-            bVal.value().SetRawPtr(ChCastingMap::Convert(true_classname, bVal.value().GetObjectPtrTypeindex(), internal_id_ptr[ref_ID]));
 
         } else if (ext_ID) {
             if (this->external_id_ptr.find(ext_ID) == this->external_id_ptr.end()) {

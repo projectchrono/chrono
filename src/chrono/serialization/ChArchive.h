@@ -88,6 +88,8 @@ class ChFunctorArchiveIn {
     /// classes. If classname not registered, creates simply via new(T).
     virtual void CallConstructorDefault(const std::string& classname) = 0;
 
+    virtual void CallDestructor() = 0;
+
     /// Set the pointer (use static_cast)
     virtual void SetRawPtr(void* mptr) = 0;
 
@@ -118,6 +120,10 @@ class ChFunctorArchiveInSpecific : public ChFunctorArchiveIn {
 
     virtual void CallConstructor(ChArchiveIn& archive_in, const std::string& classname) override {
         throw std::runtime_error("Cannot call CallConstructor() for a constructed object.");
+    }
+
+    virtual void CallDestructor() override {
+        throw std::runtime_error("Cannot call CallDestructor() for a constructed object.");
     }
 
     virtual void CallConstructorDefault(const std::string& classname) override {
@@ -183,6 +189,10 @@ class ChFunctorArchiveInSpecificPtr : public ChFunctorArchiveIn {
 
     virtual void CallConstructorDefault(const std::string& classname) override {
         this->_constructor_default(classname);
+    }
+
+    virtual void CallDestructor() override {
+        this->_destructor();
     }
 
     virtual void SetRawPtr(void* mptr) override { *pt2Object = static_cast<TClass*>(mptr); };
@@ -262,6 +272,11 @@ class ChFunctorArchiveInSpecificPtr : public ChFunctorArchiveIn {
     }
 
     template <class Tc = TClass>
+        void _destructor() {
+            delete (*pt2Object);
+    }
+
+    template <class Tc = TClass>
     typename enable_if<ChDetect_ArchiveIn<Tc>::value, void>::type _archive_in(ChArchiveIn& archive_in) {
         (*pt2Object)->ArchiveIn(archive_in);
     }
@@ -338,6 +353,16 @@ class ChNameValue {
 // Flag to mark a ChNameValue for a C++ object serialized by value but that
 // that can be later referenced by pointer too.
 static const char NVP_TRACK_OBJECT = (1 << 0);
+
+// Flag to mark a ChNameValue for a C++ class member serialized by pointer or shared pointer,
+// whose serialization could be skipped (and deserialized as nullptr) if the optional SetCutShallowPointers(true) is used.
+static const char NVP_SHALLOW = (1 << 1);
+
+// Flag to mark a ChNameValue for a C++ class member container (std::vector, std::unordered_map, std::list etc.),
+// whose serialization could be set to zero elements if the optional SetEmptyShallowContainers(true) is used. This because
+// you may want to serialize/deserialize contained items later, in incremental stages.
+static const char NVP_SHALLOWCONTAINER = (1 << 2);
+
 
 template <class T>
 ChNameValue<T> make_ChNameValue(const std::string& auto_name,
@@ -422,7 +447,7 @@ class ChValue {
     /// Tell if the underlying original type is a pointer.
     virtual bool IsPointer() = 0;
 
-    /// Access the data by a raw pointer, given as static_cast
+    /// Access the data by a raw pointer, given as static_cast<void*>, or dynamic_cast<void*> for polymorphic
     virtual void* GetRawPtr() = 0;
 
     /// Get name of property
@@ -471,8 +496,20 @@ class ChValue {
     /// Tell if the object has the ArchiveContainerName() function; if so you might call CallArchiveContainerName
     virtual bool HasArchiveContainerName() = 0;
 
+    /// Tell if the object has the GetTag() function; if so you might call CallGetTag
+    virtual bool HasGetTag() = 0;
+
+    /// Tell if the object has the SetTag(int) function; if so you might call CallSetTag
+    virtual bool HasSetTag() = 0;
+
     /// Use this to call ArchiveContainerName member function, if present
     virtual std::string& CallArchiveContainerName() = 0;
+
+    /// Use this to call GetTag() member function, if present
+    virtual int  CallGetTag() = 0;
+
+    /// Use this to call GetTag(int) member function, if present
+    virtual void  CallSetTag(int ID) = 0;
 
     virtual void CallOut(ChArchiveOut& archive_out) = 0;
 
@@ -546,11 +583,19 @@ class ChValueSpecific : public ChValue {
 
     virtual bool HasArchiveContainerName() { return this->_has_get_name_string(); };
 
+    virtual bool HasGetTag() { return this->_has_get_tag(); };
+
+    virtual bool HasSetTag() { return this->_has_set_tag(); };
+
     virtual std::string& CallArchiveContainerName() { return this->_get_name_string(); }
 
     virtual void CallArchiveOut(ChArchiveOut& archive_out) { this->_archive_out(archive_out); }
 
     virtual void CallArchiveOutConstructor(ChArchiveOut& archive_out) { this->_archive_out_constructor(archive_out); }
+
+    virtual int  CallGetTag() { return this->_get_tag(); }
+
+    virtual void CallSetTag(int ID) { this->_set_tag(ID); }
 
     virtual void CallOut(ChArchiveOut& archive_out);
 
@@ -604,12 +649,52 @@ class ChValueSpecific : public ChValue {
     }
 
     template <class Tc = TClass>
+    typename enable_if<ChDetect_GetTag<Tc>::value, int>::type _get_tag() {
+        return this->_ptr_to_val->GetTag();
+    }
+
+    template <class Tc = TClass>
+    typename enable_if<!ChDetect_GetTag<Tc>::value, int>::type _get_tag() {
+        throw(std::exception()); // should not be called.
+    }
+
+    template <class Tc = TClass>
+    typename enable_if<ChDetect_SetTag<Tc>::value, void>::type _set_tag(int ID) {
+        this->_ptr_to_val->SetTag(ID);
+    }
+
+    template <class Tc = TClass>
+    typename enable_if<!ChDetect_SetTag<Tc>::value, void>::type _set_tag(int ID) {
+        throw(std::exception()); // should not be called.
+    }
+
+    template <class Tc = TClass>
     typename enable_if<ChDetect_ArchiveContainerName<Tc>::value, bool>::type _has_get_name_string() {
         return true;
     }
 
     template <class Tc = TClass>
     typename enable_if<!ChDetect_ArchiveContainerName<Tc>::value, bool>::type _has_get_name_string() {
+        return false;  // nothing to do if not provided
+    }
+
+    template <class Tc = TClass>
+    typename enable_if<ChDetect_GetTag<Tc>::value, bool>::type _has_get_tag() {
+        return true;
+    }
+
+    template <class Tc = TClass>
+    typename enable_if<!ChDetect_GetTag<Tc>::value, bool>::type _has_get_tag() {
+        return false;  // nothing to do if not provided
+    }
+
+    template <class Tc = TClass>
+    typename enable_if<ChDetect_SetTag<Tc>::value, bool>::type _has_set_tag() {
+        return true;
+    }
+
+    template <class Tc = TClass>
+    typename enable_if<!ChDetect_SetTag<Tc>::value, bool>::type _has_set_tag() {
         return false;  // nothing to do if not provided
     }
 
@@ -830,17 +915,25 @@ class ChApi ChArchiveOut : public ChArchive {
 
     std::unordered_map<void*, size_t> external_ptr_id;
 
+    std::unordered_set<size_t> external_tags;
+
     std::unordered_set<void*> cut_pointers;
 
     bool cut_all_pointers;
+    bool cut_shallow_pointers;
+    bool empty_shallow_containers;
+    bool use_gettag_as_id;
 
   public:
     ChArchiveOut() {
         cut_all_pointers = false;
+        cut_shallow_pointers = false;
+        empty_shallow_containers = false;
+        use_gettag_as_id = false;
 
         internal_ptr_id.clear();
         internal_ptr_id[nullptr] = (0);  // ID=0 -> null pointer.
-        currentID = 0;
+        currentID = 1e9; // start with 1e9 offset to avoid overlapping with user defined if GetTag() is used
     };
 
     virtual ~ChArchiveOut(){};
@@ -848,8 +941,21 @@ class ChApi ChArchiveOut : public ChArchive {
     /// If you enable  SetCutAllPointers(true), no serialization happens for
     /// objects referenced via pointers. This can be useful to save a single object,
     /// regardless of the fact that it contains pointers to other 'children' objects.
+    /// For a more fine grained control on cutting the propagation of serialization 
+    /// through pointers, one could also consider SetCutShallowPointers() or CutPointers().
     /// Cut pointers are turned into null pointers.
     void SetCutAllPointers(bool mcut) { this->cut_all_pointers = mcut; }
+
+    /// If you enable  SetCutShallowPointers(true), no serialization happens for
+    /// objects referenced via pointers that were marked with the NVP_SHALLOW flag
+    /// in the CHNVP macro, ex: 
+    ///    archive_out << CHNVP(m_body,"my_body",NPV_SHALLOW);
+    /// This can be useful to save a single object, regardless of the fact that it 
+    /// contains pointers to other 'children' objects. 
+    /// Default behaviour is SetCutShallowPointers(false), so serialization is
+    /// propagated also to the pointers, even if marked as NPV_SHALLOW.
+    /// Cut pointers are turned into null pointers.
+    void SetCutShallowPointers(bool mcut) { this->cut_shallow_pointers = mcut; }
 
     /// Access the container of pointers that must not be serialized.
     /// This is in case SetCutAllPointers(true) is too extreme. So you can
@@ -861,24 +967,58 @@ class ChApi ChArchiveOut : public ChArchive {
     /// The cut pointers are serialized as null pointers.
     std::unordered_set<void*>& CutPointers() { return cut_pointers; }
 
-    /// Use the following to declare pointer(s) that must not be de-serialized
+    /// Use the following to declare pointer(s) that must not be serialized
     /// but rather be 'unbind' and be saved just as unique IDs.
     /// Note, the IDs can be whatever integer > 0. Use unique IDs per each pointer.
     /// Note, the same IDs must be used when de-serializing pointers in ArchiveIn.
-    void UnbindExternalPointer(void* mptr, size_t ID) { external_ptr_id[mptr] = ID; }
+    template <typename Ty>
+    void UnbindExternalPointer(Ty* mptr, size_t ID) { external_ptr_id[getVoidPointer<Ty>(mptr)] = ID; }
 
-    /// Use the following to declare pointer(s) that must not be de-serialized
+
+    /// Use the following to declare pointer(s) that must not be serialized
     /// but rather be 'unbind' and be saved just as unique IDs.
     /// Note, the IDs can be whatever integer > 0. Use unique IDs per each pointer.
     /// Note, the same IDs must be used when de-serializing pointers in ArchiveIn.
-    void UnbindExternalPointer(std::shared_ptr<void> mptr, size_t ID) { external_ptr_id[mptr.get()] = ID; }
+    template <typename Ty>
+    void UnbindExternalPointer(std::shared_ptr<Ty> mptr, size_t ID) { external_ptr_id[getVoidPointer<Ty>(mptr.get())] = ID; }
+
+
+    /// Access the map of pointer(s) that must not be serialized
+    /// but rather be 'unbind' and be saved just as unique IDs.
+    std::unordered_map<void*, size_t>& ExternalPointersMap() { return external_ptr_id;  }
+
+    /// Access the map of tags for whom pointer must not be serialized
+    /// but rather be 'unbind' and be saved just as unique IDs (their tags). Objects 
+    /// need to implement the GetTag() function to leverage this feature.
+    std::unordered_set<size_t>& ExternalTags() { return external_tags; }
+
+    /// If you enable  SetEmptyShallowContainers(true), no serialization happens for
+    /// objects inside containers (std::list, std::vector, std::unordered_map etc) that
+    /// are marked as NVP_SHALLOWCONTAINER flag in the CHNVP macro, ex: 
+    ///    archive_out << CHNVP(m_vector,"my_vector",NVP_SHALLOWCONTAINER);
+    /// This can be useful to save a single object, regardless of the fact that it 
+    /// contains pointers to other 'children' objects in containers. 
+    /// Default behaviour is SetEmptyShallowContainers(false), so serialization is
+    /// propagated also to objects in containers, even if marked as NVP_SHALLOWCONTAINER.
+    /// Shallow containers, when this function is turned on, are not filled when deserialized.
+    void SetEmptyShallowContainers(bool mcut) { this->empty_shallow_containers = mcut; }
+
+    /// When deserializing N pointers to the same object, an ID is used in the archive to 
+    /// mark the object, and the N pointers just serialize such ID. By default the ID is an
+    /// incremental number managed by this archive. Optionally, turning SetGetTagAsID(true), 
+    /// if some object implement a int GetTag() function, such tag ID is used instead (saved
+    /// with negative sign to avoid overlapping with the default behavior for objects not 
+    /// implementing the GetTag function). 
+    /// This makes things easier when using UnbindExternalPointer and RebindExternalPointer. 
+    /// Warning! If so, check your objects do not have a same tag, and never use 0 as tag.
+    void SetUseGetTagAsID(bool mt) { this->use_gettag_as_id = mt; }
 
   protected:
     /// Find a pointer in pointer map: eventually add it to map if it
     /// was not previously inserted. Returns already_stored=false if was
     /// already inserted. Return 'obj_ID' offset in vector in any case.
     /// For null pointers, always return 'already_stored'=true, and 'obj_ID'=0.
-    void PutPointer(void* object, bool& already_stored, size_t& obj_ID);
+    void PutPointer(ChValue& val, bool& already_stored, size_t& obj_ID);
 
   public:
     //---------------------------------------------------
@@ -917,6 +1057,12 @@ class ChApi ChArchiveOut : public ChArchive {
     // for pointed objects
     virtual void out_ref(ChValue& bVal, bool already_inserted, size_t obj_ID, size_t ext_ID) = 0;
 
+    // for objects pointed by a std::shared_ptr (defaults to out_ref, enough for most 
+    // serializer heads - see template void out(ChNameValue<std::shared_ptr<T>> bVal) below)
+    virtual void out_ref_sharedptr(ChValue& bVal_wrapped, std::shared_ptr<void> bVal_shptr_wrapper, bool already_inserted, size_t obj_ID, size_t ext_ID) {
+        return out_ref(bVal_wrapped, already_inserted, obj_ID, ext_ID);
+    }
+
     // for wrapping arrays and lists
     virtual void out_array_pre(ChValue& bVal, size_t msize) = 0;
     virtual void out_array_between(ChValue& bVal, size_t msize) = 0;
@@ -938,6 +1084,9 @@ class ChApi ChArchiveOut : public ChArchive {
         size_t arraysize = sizeof(bVal.value()) / sizeof(T);
         ChValueSpecific<T[N]> specVal(bVal.value(), bVal.name(), bVal.flags(), bVal.GetCausality(),
                                       bVal.GetVariability());
+        if (this->empty_shallow_containers && (bVal.flags() & NVP_SHALLOWCONTAINER)) {
+            this->out_array_pre(specVal, 0);this->out_array_end(specVal, 0); return;
+        }
         this->out_array_pre(specVal, arraysize);
         for (size_t i = 0; i < arraysize; ++i) {
             ChNameValue<T> array_val(std::to_string(i), bVal.value()[i]);
@@ -952,6 +1101,9 @@ class ChApi ChArchiveOut : public ChArchive {
     void out(ChNameValue<std::vector<T>> bVal) {
         ChValueSpecific<std::vector<T>> specVal(bVal.value(), bVal.name(), bVal.flags(), bVal.GetCausality(),
                                                 bVal.GetVariability());
+        if (this->empty_shallow_containers && (bVal.flags() & NVP_SHALLOWCONTAINER)) {
+            this->out_array_pre(specVal, 0);this->out_array_end(specVal, 0); return;
+        }
         this->out_array_pre(specVal, bVal.value().size());
         for (size_t i = 0; i < bVal.value().size(); ++i) {
             ChNameValue<T> array_val(std::to_string(i), bVal.value()[i]);
@@ -966,6 +1118,9 @@ class ChApi ChArchiveOut : public ChArchive {
     void out(ChNameValue<std::list<T>> bVal) {
         ChValueSpecific<std::list<T>> specVal(bVal.value(), bVal.name(), bVal.flags(), bVal.GetCausality(),
                                               bVal.GetVariability());
+        if (this->empty_shallow_containers && (bVal.flags() & NVP_SHALLOWCONTAINER)) {
+            this->out_array_pre(specVal, 0);this->out_array_end(specVal, 0); return;
+        }
         this->out_array_pre(specVal, bVal.value().size());
         typename std::list<T>::iterator iter;
         size_t i = 0;
@@ -998,6 +1153,9 @@ class ChApi ChArchiveOut : public ChArchive {
     void out(ChNameValue<std::unordered_map<T, Tv>> bVal) {
         ChValueSpecific<std::unordered_map<T, Tv>> specVal(bVal.value(), bVal.name(), bVal.flags(), bVal.GetCausality(),
                                                            bVal.GetVariability());
+        if (this->empty_shallow_containers && (bVal.flags() & NVP_SHALLOWCONTAINER)) {
+            this->out_array_pre(specVal, 0);this->out_array_end(specVal, 0); return;
+        }
         this->out_array_pre(specVal, bVal.value().size());
         int i = 0;
         for (auto it = bVal.value().begin(); it != bVal.value().end(); ++it) {
@@ -1014,11 +1172,33 @@ class ChApi ChArchiveOut : public ChArchive {
         this->out_array_end(specVal, bVal.value().size());
     }
 
+    // trick to wrap std::unordered_set container
+    template <class T>
+    void out(ChNameValue<std::unordered_set<T>> bVal) {
+        ChValueSpecific<std::unordered_set<T>> specVal(bVal.value(), bVal.name(), bVal.flags(), bVal.GetCausality(),
+            bVal.GetVariability());
+        if (this->empty_shallow_containers && (bVal.flags() & NVP_SHALLOWCONTAINER)) {
+            this->out_array_pre(specVal, 0);this->out_array_end(specVal, 0); return;
+        }
+        this->out_array_pre(specVal, bVal.value().size());
+        int i = 0;
+        for (auto it = bVal.value().begin(); it != bVal.value().end(); ++it) {
+            ChNameValue<T> array_key(std::to_string(i), (*it));
+            this->out(array_key);
+            this->out_array_between(specVal, bVal.value().size());
+            ++i;
+        }
+        this->out_array_end(specVal, bVal.value().size());
+    }
+
     // trick to wrap std::map container
     template <class T, class Tv>
     void out(ChNameValue<std::map<T, Tv>> bVal) {
         ChValueSpecific<std::map<T, Tv>> specVal(bVal.value(), bVal.name(), bVal.flags(), bVal.GetCausality(),
                                                  bVal.GetVariability());
+        if (this->empty_shallow_containers && (bVal.flags() & NVP_SHALLOWCONTAINER)) {
+            this->out_array_pre(specVal, 0);this->out_array_end(specVal, 0); return;
+        }
         this->out_array_pre(specVal, bVal.value().size());
         int i = 0;
         for (auto it = bVal.value().begin(); it != bVal.value().end(); ++it) {
@@ -1038,23 +1218,35 @@ class ChApi ChArchiveOut : public ChArchive {
         T* mptr = bVal.value().get();
         void* idptr = getVoidPointer<T>(mptr);
 
-        if (this->cut_all_pointers || this->cut_pointers.find(idptr) != this->cut_pointers.end())
+        if (this->cut_all_pointers || 
+            this->cut_pointers.find(idptr) != this->cut_pointers.end()  || 
+            (this->cut_shallow_pointers && (bVal.flags() & NVP_SHALLOW)) 
+            )
             return;
 
         bool already_stored = false;
         size_t obj_ID = 0;
         size_t ext_ID = 0;
+        ChValueSpecific<T> val(*mptr, "", 0);
         if (this->external_ptr_id.find(idptr) != this->external_ptr_id.end()) {
             already_stored = true;
             ext_ID = external_ptr_id[idptr];
-        } else {
-            PutPointer(idptr, already_stored, obj_ID);
+        }
+        if (this->external_tags.size()) {
+            if (val.HasGetTag())
+                if (this->external_tags.find(val.CallGetTag()) != this->external_tags.end()) {
+                    already_stored = true;
+                    ext_ID = val.CallGetTag();
+                }
+        }
+        if (!already_stored) {    
+            PutPointer(val, already_stored, obj_ID);
         }
         ChValueSpecific<T> specVal(
             *mptr, bVal.name(), bVal.flags(), bVal.GetCausality(),
-            bVal.GetVariability());  // TODO: mptr might be null if cut_all_pointers; double check if it is ok
-        this->out_ref(specVal, already_stored, obj_ID,
-                      ext_ID);  // note, this class name is not platform independent
+            bVal.GetVariability()); 
+        //this->out_ref(specVal, already_stored, obj_ID, ext_ID); 
+        this->out_ref_sharedptr(specVal, std::shared_ptr<void>(bVal.value(),idptr), already_stored, obj_ID, ext_ID); 
     }
 
     // trick to call out_ref on raw pointers:
@@ -1063,18 +1255,29 @@ class ChApi ChArchiveOut : public ChArchive {
         T* mptr = bVal.value();
         void* idptr = getVoidPointer<T>(mptr);
 
-        if (this->cut_all_pointers || this->cut_pointers.find(idptr) != this->cut_pointers.end())
+        if (this->cut_all_pointers || 
+            this->cut_pointers.find(idptr) != this->cut_pointers.end() ||
+            (this->cut_shallow_pointers && (bVal.flags() & NVP_SHALLOW))
+            )
             return;
 
         bool already_stored = false;
         size_t obj_ID = 0;
         size_t ext_ID = 0;
-
+        ChValueSpecific<T> val(*mptr, "", 0);
         if (this->external_ptr_id.find(idptr) != this->external_ptr_id.end()) {
             already_stored = true;
             ext_ID = external_ptr_id[idptr];
-        } else {
-            PutPointer(idptr, already_stored, obj_ID);
+        }
+        if (this->external_tags.size()) {
+            if (val.HasGetTag())
+                if (this->external_tags.find(val.CallGetTag()) != this->external_tags.end()) {
+                    already_stored = true;
+                    ext_ID = val.CallGetTag();
+                }
+        }
+        if (!already_stored) {
+            PutPointer(val, already_stored, obj_ID);
         }
         ChValueSpecific<T> specVal(*mptr, bVal.name(), bVal.flags(), bVal.GetCausality(), bVal.GetVariability());
         this->out_ref(specVal, already_stored, obj_ID,
@@ -1089,8 +1292,8 @@ class ChApi ChArchiveOut : public ChArchive {
         if (bVal.flags() & NVP_TRACK_OBJECT) {
             bool already_stored;
             T* mptr = &bVal.value();
-            void* idptr = getVoidPointer<T>(mptr);
-            PutPointer(idptr, already_stored, obj_ID);
+            ChValueSpecific<T> val(*mptr, "", 0);
+            PutPointer(val, already_stored, obj_ID);
             if (already_stored) {
                 throw std::runtime_error("Cannot serialize tracked object '" + std::string(bVal.name()) +
                                          "' by value, AFTER already serialized by pointer.");
@@ -1136,7 +1339,6 @@ class ChApi ChArchiveOut : public ChArchive {
 /// Base class for deserializing from archives.
 class ChApi ChArchiveIn : public ChArchive {
   protected:
-    std::unordered_map<void*, size_t> internal_ptr_id;
     std::unordered_map<size_t, void*> internal_id_ptr;
     using shared_pair_type = std::pair<std::shared_ptr<void>, std::string>;
     std::unordered_map<void*, shared_pair_type> shared_ptr_map;
@@ -1146,6 +1348,9 @@ class ChApi ChArchiveIn : public ChArchive {
 
     bool can_tolerate_missing_tokens;
     bool try_tolerate_missing_tokens;
+
+    bool on_external_conflict_rebind;
+    int  counter_external_conflict_rebind;
 
   public:
     ChArchiveIn();
@@ -1157,18 +1362,41 @@ class ChApi ChArchiveIn : public ChArchive {
     /// Note, the IDs can be whatever integer > 0. Use unique IDs per each pointer.
     /// Note, the same IDs must be used when serializing pointers in ArchiveOut.
     /// Note, there is no check on pointer types when rebinding!
-    void RebindExternalPointer(void* mptr, size_t ID) { external_id_ptr[ID] = mptr; }
+    template<typename Ty>
+    void RebindExternalPointer(Ty*   mptr, size_t ID) { external_id_ptr[ID] = getVoidPointer<Ty>(mptr); }
 
     /// Use the following to declare object IDs that must not be de-serialized
     /// but rather be 'rebind' to already-existing external shared pointers, given unique IDs.
     /// Note, the IDs can be whatever integer > 0. Use unique IDs per each pointer.
     /// Note, the same IDs must be used when serializing pointers in ArchiveOut.
-    /// Note, there is no check on pointer types when rebinding!
-    void RebindExternalPointer(std::shared_ptr<void> mptr, size_t ID) {
-        external_id_ptr[ID] = mptr.get();
-        // shared_ptr_map[mptr.get()] = shared_pair_type(mptr, std::type_index(typeid(void)));
-        shared_ptr_map.emplace(std::make_pair(mptr.get(), shared_pair_type(mptr, "")));
+    /// Note, there is no casting nor check on types when rebinding, unless true_classname is provided (for registered classes)
+    template<typename Ty>
+    void RebindExternalPointer(std::shared_ptr<Ty> mptr, size_t ID, std::string true_classname ="") {
+        external_id_ptr[ID] = getVoidPointer<Ty>(mptr.get());
+        if (true_classname == "")
+            shared_ptr_map.emplace(std::make_pair(getVoidPointer<Ty>(mptr.get()), shared_pair_type(mptr, "")));
+        else {
+            void* ptr_instance = getVoidPointer<Ty>(mptr.get());
+            shared_ptr_map.emplace(std::make_pair(ptr_instance, shared_pair_type(std::shared_ptr<void>(mptr,ptr_instance), true_classname)));
+        }
     }
+
+    /// Access the map of pointer(s) that must not be de-serialized
+    /// but rather re-bind from unique IDs. Suggested: manipulate via RebindExternalPointer.
+    std::unordered_map<size_t, void*>& ExternalPointersMap() { return external_id_ptr; }
+
+    /// Access the map of shared_pointer(s) used when re-binding pointers.
+    /// Automatically managed, no need to manipulate except for debug or optimizations.
+    std::unordered_map<void*, shared_pair_type>& SharedPointersMap() { return shared_ptr_map; }
+
+    /// Assume one deserialize a ptr to an object whose object ID is corresponding to an ID that is 
+    /// in already the external_id_ptr. If this SetOnExternalConflictRebind(true), as default, then the 
+    /// deserialized object is deleted and ptr will point to the already existing object in external_id_ptr.
+    /// Otherwise if SetOnExternalConflictRebind(false), the object will be created as usual (at the risk of having n objects with same tag).
+    void SetOnExternalConflictRebind(bool mset) { this->on_external_conflict_rebind = mset; }
+    
+    /// Returns n. of times that an event of on_external_conflict_rebind type has happened, for profiling/debugging
+    int GetCounterExternalConflictRebind() {  return this->counter_external_conflict_rebind; }
 
     /// Returns true if the class can tolerate missing tokes;
     /// on the contrary the archive must contain a complete set of info about the object that is going to be loaded
@@ -1183,16 +1411,14 @@ class ChApi ChArchiveIn : public ChArchive {
     bool GetTolerateMissingTokens() const { return try_tolerate_missing_tokens; }
 
   protected:
-    /// Find a pointer in pointer map: eventually add it to map i f it
+    /// Find a pointer in pointer map: eventually add it to map if it
     /// was not previously inserted. Returns already_stored=false if was
     /// already inserted. Return 'obj_ID' offset in vector in any case.
     /// For null pointers, always return 'already_stored'=true, and 'obj_ID'=0.
     void PutNewPointer(void* object, size_t obj_ID) {
-        if (internal_ptr_id.find(object) != internal_ptr_id.end() ||
-            internal_id_ptr.find(obj_ID) != internal_id_ptr.end())
+        if (internal_id_ptr.find(obj_ID) != internal_id_ptr.end())
             throw std::runtime_error("Expected to create a new object from pointer, but was already created.");
 
-        internal_ptr_id[object] = obj_ID;
         internal_id_ptr[obj_ID] = object;
     }
 
@@ -1327,6 +1553,25 @@ class ChApi ChArchiveIn : public ChArchive {
         return true;
     }
 
+    // trick to wrap std::unordered_set container
+    template <class T>
+    bool in(ChNameValue<std::unordered_set<T>> bVal) {
+        bVal.value().clear();
+        size_t arraysize;
+        if (!this->in_array_pre(bVal.name(), arraysize))
+            return false;
+        for (size_t i = 0; i < arraysize; ++i) {
+            T melement;
+            ChNameValue<T> array_val(std::to_string(i), melement);
+            this->in(array_val);
+            // store in map; constant time:
+            bVal.value().insert(melement);
+            this->in_array_between(bVal.name());
+        }
+        this->in_array_end(bVal.name());
+        return true;
+    }
+
     // trick to wrap std::map container
     template <class T, class Tv>
     bool in(ChNameValue<std::map<T, Tv>> bVal) {
@@ -1375,18 +1620,18 @@ class ChApi ChArchiveIn : public ChArchive {
         // bVal must now be updated (in_ref just modified mtmp!)
         // Some additional complication respect to raw pointers:
         // it must properly increment shared count of shared pointers.
-        void* true_ptr = getVoidPointer<T>(mptr);
-        std::unordered_map<void*, shared_pair_type>::iterator existing_sh_ptr = shared_ptr_map.find(true_ptr);
+        void* idptr = getVoidPointer<T>(mptr);
+        std::unordered_map<void*, shared_pair_type>::iterator existing_sh_ptr = shared_ptr_map.find(idptr);
         if (newptr || existing_sh_ptr == shared_ptr_map.end()) {
             // CASE A: newly created object or object created through raw pointers.
             //   mptr (== *mtmp._value.pt2Object) has already been properly converted to type T
             // no matter if case I) or case II)
             bVal.value() = std::shared_ptr<T>(mptr);
             // shared_ptr_map, on the contrary, needs to know the *true* address of the referred object
-            // i.e. the address of the most derived type
-            // and it holds a copy of a shared_prt so to be able to add to it if anyone else is going to refer to it
+            // i.e. the address of the most derived type, so use an 'aliasing constructor' of shared_ptr using the most derived idptr,
+            // then holds a copy of a shared_prt so to be able to add to it if anyone else is going to refer to it
             shared_ptr_map.emplace(
-                std::make_pair(true_ptr, std::make_pair(std::static_pointer_cast<void>(bVal.value()), true_classname)));
+                std::make_pair(idptr, std::make_pair(std::shared_ptr<void>(bVal.value(),idptr), true_classname)));
         } else {
             // case B: existing object already referenced by a shared_ptr, so increment ref count
             std::shared_ptr<void> converted_shptr =
