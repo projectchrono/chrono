@@ -9,6 +9,7 @@ Change Log
   - [\[Changed\] Refactoring of Chrono::Modal](#changed-refactoring-of-chronomodal)
   - [\[Changed\] Assembly analysis](#changed-assembly-analysis)
   - [\[Changed\] Renamed ChForce methods](#changed-renamed-chforce-methods)
+  - [\[Added\] Floating frame of reference bodies in the FEA module](#added-floating-frame-of-reference-bodies-in-the-fea-module)
   - [\[Added\] Prescribed frame acceleration for FSI and preCICE simulations](#added-prescribed-frame-acceleration-for-fsi-and-precice-simulations)
   - [\[Changed\] Newton convergence test of implicit integrators](#changed-newton-convergence-test-of-implicit-integrators)
   - [\[Changed\] Frame convention and reference point for hydrodynamic added mass](#changed-frame-convention-and-reference-point-for-hydrodynamic-added-mass)
@@ -309,6 +310,12 @@ The methods of `ChForce` were renamed to say which quantity they set or return a
 | `GetForceMod`                                | removed; use `GetTotalForceAbs().Length()`                                            |
 
 The Python and C# wrappers use the new names.
+
+## [Added] Floating frame of reference bodies in the FEA module
+
+`chrono::fea::ChFfrfReduction` builds a Craig-Bampton model from an initialized, unstressed FEA mesh with displacement nodes or Euler beams. It also accepts assembled mass and stiffness matrices. `chrono::fea::ChFfrfBody` simulates the reduced component with a mean-axis floating frame and absolute-coordinate boundary nodes, which the body creates and owns, for joints, loads, and SMC contact. The reduced body uses inertia invariants computed from the consistent FE mass, so its simulation cost is independent of the source mesh size.
+
+The classes are part of the core library when FEA is enabled. They include Nastran model import, versioned JSON component files, offline field recovery, CSV time histories, and Python bindings in `pychrono.fea`. A mass-independent SMC force law, `ChContactForcePhysicalSMC`, joins the core physics classes. See the floating frame of reference page of the FEA manual and the `demo_FEA_ffrf_*` examples.
 
 ## [Added] Prescribed frame acceleration for FSI and preCICE simulations
 
