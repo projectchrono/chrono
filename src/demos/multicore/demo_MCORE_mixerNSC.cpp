@@ -12,10 +12,10 @@
 // Authors: Radu Serban, Hammad Mazhar
 // =============================================================================
 //
-// Chrono::Multicore test program using penalty method for frictional contact.
+// Chrono::Multicore test program using NSC method for frictional contact.
 //
 // The model simulated here consists of a number of spherical objects falling
-// onto a mixer blade attached through a revolute joint to the ground.
+// into a fixed bin, onto a mixer blade that a motor turns at constant speed.
 //
 // The global reference frame has Z up.
 // =============================================================================
@@ -44,9 +44,9 @@
 using namespace chrono;
 
 // -----------------------------------------------------------------------------
-// Create a bin consisting of five boxes attached to the ground and a mixer
-// blade attached through a revolute joint to ground. The mixer is constrained
-// to rotate at constant angular velocity.
+// Create a fixed bin consisting of five boxes and a mixer blade connected to
+// the bin through a rotational motor, which turns the mixer at constant
+// angular velocity.
 // -----------------------------------------------------------------------------
 std::shared_ptr<ChBody> AddContainer(ChSystemMulticoreNSC* sys) {
     // Create a common material
@@ -70,7 +70,7 @@ std::shared_ptr<ChBody> AddContainer(ChSystemMulticoreNSC* sys) {
 
     sys->AddBody(bin);
 
-    // The rotating mixer body (1.6 x 0.2 x 0.4)
+    // The rotating mixer body (0.8 x 0.1 x 0.2)
     auto mixer = chrono_types::make_shared<ChBody>();
     mixer->SetMass(10.0);
     mixer->SetInertiaXX(ChVector3d(50, 50, 50));
@@ -78,9 +78,9 @@ std::shared_ptr<ChBody> AddContainer(ChSystemMulticoreNSC* sys) {
     mixer->SetFixed(false);
     mixer->EnableCollision(true);
 
-    ChVector3d hsize(0.8, 0.1, 0.2);
+    ChVector3d size(0.8, 0.1, 0.2);
 
-    utils::AddBoxGeometry(mixer.get(), mat, hsize);
+    utils::AddBoxGeometry(mixer.get(), mat, size);
     mixer->GetCollisionModel()->SetFamily(2);
 
     sys->AddBody(mixer);

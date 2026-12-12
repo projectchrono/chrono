@@ -26,6 +26,10 @@ try:
 except:
     pass
 try:
+    from . import multicore
+except:
+    pass
+try:
     from . import cascade
 except:
     pass
