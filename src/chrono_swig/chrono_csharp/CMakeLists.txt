@@ -382,6 +382,10 @@ if(CH_ENABLE_MODULE_VSG)
   target_compile_definitions(Chrono_csharp_vsg PRIVATE "CH_IGNORE_DEPRECATED")
   target_compile_definitions(Chrono_csharp_vsg PRIVATE "IGNORE_DEPRECATED_WARNING")
 
+  if(MSVC)
+    target_compile_options(Chrono_csharp_vsg PRIVATE "/wd4702")  # unreachable code (directors of pure virtual functions)
+  endif()
+
   add_dependencies(Chrono_csharp_vsg Chrono_core)
   add_dependencies(Chrono_csharp_vsg Chrono_vsg)
   add_dependencies(Chrono_csharp_vsg Chrono_csharp_core)
@@ -429,6 +433,9 @@ if(CH_ENABLE_MODULE_MULTICORE)
   # Create the SWIG module (the Chrono::Multicore settings include omp.h)
   swig_add_library(Chrono_csharp_multicore LANGUAGE csharp SOURCES ${INTERFACE_FILE_MULTICORE})
   target_link_libraries(Chrono_csharp_multicore PRIVATE Chrono_core Chrono_multicore OpenMP::OpenMP_CXX)
+  if(CH_ENABLE_MODULE_VSG)
+    target_link_libraries(Chrono_csharp_multicore PRIVATE Chrono_vsg Chrono_multicore_vsg)
+  endif()
 
   # Ensure that the library file is generated in the bin/ directory
   set_target_properties(Chrono_csharp_multicore PROPERTIES
@@ -448,6 +455,10 @@ if(CH_ENABLE_MODULE_MULTICORE)
   add_dependencies(Chrono_csharp_multicore Chrono_core)
   add_dependencies(Chrono_csharp_multicore Chrono_multicore)
   add_dependencies(Chrono_csharp_multicore Chrono_csharp_core)
+  if(CH_ENABLE_MODULE_VSG)
+    add_dependencies(Chrono_csharp_multicore Chrono_multicore_vsg)
+    add_dependencies(Chrono_csharp_multicore Chrono_csharp_vsg)
+  endif()
 
   if(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
     install(TARGETS Chrono_csharp_multicore

@@ -52,3 +52,5 @@ class vec3 {
     vec3(const chrono::ChVector3i& v) { return new chrono::vec3(v.x(), v.y(), v.z()); }
     chrono::ChVector3i ToChVector() const { return chrono::ChVector3i($self->x, $self->y, $self->z); }
 }
+
+%template(vector_real3) std::vector<chrono::real3>;

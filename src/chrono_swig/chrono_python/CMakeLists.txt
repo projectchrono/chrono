@@ -658,6 +658,10 @@ if(CH_ENABLE_MODULE_MULTICORE)
   # The Chrono::Multicore settings include omp.h
   target_link_libraries(${CHPY_MULTICORE} PRIVATE Python3::Python Chrono_core Chrono_multicore OpenMP::OpenMP_CXX)
 
+  if(CH_ENABLE_MODULE_VSG)
+    target_link_libraries(${CHPY_MULTICORE} PRIVATE Chrono_vsg Chrono_multicore_vsg)
+  endif()
+
   # Disable additional warnings for generated C++ code
   if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     target_compile_options(${CHPY_MULTICORE} PRIVATE "-fno-strict-aliasing")
@@ -687,6 +691,9 @@ if(CH_ENABLE_MODULE_MULTICORE)
 
   add_dependencies(${CHPY_MULTICORE} Chrono_core)
   add_dependencies(${CHPY_MULTICORE} Chrono_multicore)
+  if(CH_ENABLE_MODULE_VSG)
+    add_dependencies(${CHPY_MULTICORE} Chrono_multicore_vsg)
+  endif()
 
   # Copy PY file in a package dir
   set(CHPY_MULTICORE_PY_FILE "${CMAKE_SWIG_OUTDIR}/${CHPY_MULTICORE}.py")

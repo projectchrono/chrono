@@ -44,9 +44,7 @@ double time_step = 1e-3;
 real diameter = 0.016;
 
 // -----------------------------------------------------------------------------
-// Create a bin consisting of five boxes attached to the ground and a mixer
-// blade attached through a revolute joint to ground. The mixer is constrained
-// to rotate at constant angular velocity.
+// Create a closed box, fixed to the ground.
 // -----------------------------------------------------------------------------
 void AddContainer(ChSystemMulticoreNSC* sys) {
     // Create a common material

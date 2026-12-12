@@ -15,7 +15,7 @@ Python wrappers are generated for the following Chrono modules (if they are enab
 - *pychrono*, which wraps most Chrono classes, equivalent to the chrono namespace
 - *pychrono.fea*, which wraps FEA classes, equivalent to the chrono::fea namespace.
 - *pychrono.fsi*, which wraps FSI classes, equivalent to the chrono::fsi namespace (not available on the Mac Apple Silicon).
-- *pychrono.multicore*, which wraps the Chrono::Multicore systems and their settings.
+- *pychrono.multicore*, which wraps the Chrono::Multicore systems, their settings, the containers of 3-DOF particles and the Chrono::VSG plugin for Multicore systems.
 - *pychrono.vehicle*, which wraps the Chrono::Vehicle classes and ground vehicle models in the chrono::vehicle namespace.
 - *pychrono.robot*, which wraps the various models in the Chrono robotics models library.
 - *pychrono.ros*, which wraps the Chrono::ROS classes.

@@ -23,6 +23,10 @@ using namespace chrono;
 %ignore chrono::ChSystemMulticoreNSC::AssembleSystem;
 %ignore chrono::ChSystemMulticoreNSC::SolveSystem;
 
+// Would return a raw pointer to a new system that nothing owns
+%ignore chrono::ChSystemMulticoreNSC::Clone;
+%ignore chrono::ChSystemMulticoreSMC::Clone;
+
 // Overrides reached through the ChSystem wrappers, which call them virtually. Wrapping them again would
 // pull the shaft, link and load classes (and their headers) into this module.
 %ignore chrono::ChSystemMulticore::AddBody;
@@ -31,9 +35,6 @@ using namespace chrono;
 %ignore chrono::ChSystemMulticore::AddOtherPhysicsItem;
 %ignore chrono::ChSystemMulticoreNSC::SetContactContainer;
 %ignore chrono::ChSystemMulticoreSMC::SetContactContainer;
-
-// The containers of 3-DOF particles are not wrapped
-%ignore chrono::ChSystemMulticoreNSC::Add3DOFContainer;
 
 #ifdef SWIGCSHARP
 // SWIG generates these as new virtual methods that hide ChSystem.GetContactMethod (warning CS0114)

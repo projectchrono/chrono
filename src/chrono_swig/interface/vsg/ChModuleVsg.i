@@ -85,6 +85,9 @@ using namespace chrono::vsg3d;
 %import(module="pychrono.core") "chrono_swig/interface/core/ChColor.i"
 %import(module="pychrono.core") "chrono_swig/interface/core/ChColormap.i"
 %import(module="pychrono.core") "chrono_swig/interface/core/ChSystem.i"
+%import(module="pychrono.core") "chrono_swig/interface/core/ChBody.i"
 %import(module="pychrono.core") "chrono_swig/interface/core/ChBodyGeometry.i"
 
 %include "ChVisualSystemVSG.i"
+%include "ChInstancedShapesVSG.i"
+%include "ChForceNetworkVSG.i"
