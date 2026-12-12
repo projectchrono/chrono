@@ -47,8 +47,8 @@ bool ChShaftsGearboxAngled::Initialize(
     shaft1 = shaft_1.get();
     shaft2 = shaft_2.get();
     body = truss.get();
-    shaft_dir1 = dir_1;
-    shaft_dir2 = dir_2;
+    shaft_dir1 = Vnorm(dir_1);
+    shaft_dir2 = Vnorm(dir_2);
 
     assert(shaft1 && shaft2 && body);
     assert(shaft1 != shaft2);
@@ -153,8 +153,8 @@ void ChShaftsGearboxAngled::LoadConstraintJacobians() {
     constraint.Get_Cq_a()(0) = t0;
     constraint.Get_Cq_b()(0) = -1.0;
 
-    // ChVector3d jacw = body->TransformDirectionParentToLocal(t0*shaft_dir1 - shaft_dir2);
-    ChVector3d jacw = (t0 * shaft_dir1 - shaft_dir2);
+    // ChVector3d jacw = body->TransformDirectionParentToLocal(shaft_dir2 - t0 * shaft_dir1);
+    ChVector3d jacw = shaft_dir2 - t0 * shaft_dir1;
 
     constraint.Get_Cq_c()(0) = 0;
     constraint.Get_Cq_c()(1) = 0;
