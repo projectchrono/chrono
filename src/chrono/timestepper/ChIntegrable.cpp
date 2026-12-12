@@ -58,14 +58,14 @@ bool ChIntegrableIIorder::StateSolveA(ChStateDelta& Dvdt,        // result: comp
                                       const double dt,           // timestep (if needed)
                                       bool force_state_scatter,  // if true, scatter x and v to the system
                                       UpdateFlags update_flags,  ///< if UpdateFlags::UPDATE_ALL, do a full update during scatter, otherwise switch off visual asset update, etc.
-                                      ChLumpingParms* lumping    // use lumped masses to avoid inverting a mass matrix
+                                      ChConstrParms* c_penalty   // use penalty-based compliant constraints, e.g. to allow for diagonal lumped mass solvers  
 ) {
     if (force_state_scatter)
         StateScatter(x, v, T, update_flags);
 
     ChVectorDynamic<> R(GetNumCoordsVelLevel());
 
-    if (!lumping) {
+    if (!c_penalty) {
         ChVectorDynamic<> Qc(GetNumConstraints());
 
         R.setZero();
@@ -78,29 +78,26 @@ bool ChIntegrableIIorder::StateSolveA(ChStateDelta& Dvdt,        // result: comp
 
         return success;
     } else {
-        ChVectorDynamic<> Md(GetNumCoordsVelLevel());  // diagonal mass
-        Md.setZero(GetNumCoordsVelLevel());
-
-        // penalty terms from constraints
+        ChVectorDynamic<> Qc(GetNumConstraints());
+        Qc.setZero();
         R.setZero(GetNumCoordsVelLevel());
         L.setZero(GetNumConstraints());
+        ChVectorDynamic<> L_discarded(GetNumConstraints());
 
-        LoadResidual_F(R, 1.0);  // rhs, applied forces
+        // rhs, applied forces
+        LoadResidual_F(R, 1.0);  
 
-        double err = 0;
-        LoadLumpedMass_Md(Md, err, 1.0);
-
+        // penalty terms from constraints
         if (GetNumConstraints()) {
-            LoadConstraint_C(L, -lumping->Ck_penalty, -lumping->Ck_penalty);  // L  = -k*C     // to do: modulate  k  as constraint-dependent,
-                                                        // k=lumping->Ck_penalty*Ck_i
+            LoadConstraint_C(L, -c_penalty->Ck_penalty, -c_penalty->Ck_penalty);  // L  = -k*C     // to do: modulate  k  as constraint-dependent,
+                                                        // k=c_penalty->Ck_penalty*Ck_i
             LoadResidual_CqL(R, L, 1.0);                // Fc =  Cq' * (-k*C)    = Cq' * L
             // to do: add c_penalty for speed proportional damping, as   Fc = - Cq' * (k*C + c*(dC/dt))
         }
 
-        // compute acceleration using lumped diagonal mass. No need to invoke a linear solver.
-        Dvdt.array() = R.array() / Md.array();  //  a = Md^-1 * F
-
-        return (err == 0);
+        // Call the solver to solve the system of equations for Dvdt (here, the acceleration
+        bool success = StateSolveCorrection(Dvdt, L_discarded, R, Qc, 1.0, 0, 0, x, v, T, false, UpdateFlags::UPDATE_ALL_NO_VISUAL, true, true);
+		return success;
     }
 }
 
@@ -222,8 +219,7 @@ bool ChIntegrableIIorder::StateSolve(ChStateDelta& dydt,        // result: compu
                                      const double dt,           // timestep (if needed, e.g. in NSC)
                                      bool force_state_scatter,  // if false, y and T are not scattered to the system
                                      UpdateFlags update_flags,   // if UpdateFlags::UPDATE_ALL, do a full update during scatter, otherwise switch off visual asset update, etc.
-                                     ChLumpingParms* lumping    // if not null, uses lumped masses to avoid inverting a
-                                                                // mass matrix, and uses penalty for constraints.
+                                     ChConstrParms* c_penalty   // if not null, uses penalty-based compliant constraints, e.g. to allow for diagonal lumped mass solvers
 ) {
     ChState mx(GetNumCoordsPosLevel(), y.GetIntegrable());
     ChStateDelta mv(GetNumCoordsVelLevel(), y.GetIntegrable());
@@ -232,7 +228,7 @@ bool ChIntegrableIIorder::StateSolve(ChStateDelta& dydt,        // result: compu
 
     // Solve with custom II order solver
     ChStateDelta ma(GetNumCoordsVelLevel(), y.GetIntegrable());
-    if (!StateSolveA(ma, L, mx, mv, T, dt, force_state_scatter, update_flags, lumping)) {
+    if (!StateSolveA(ma, L, mx, mv, T, dt, force_state_scatter, update_flags, c_penalty)) {
         return false;
     }
 
