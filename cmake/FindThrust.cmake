@@ -27,7 +27,9 @@
 
 find_path( THRUST_INCLUDE_DIR
   HINTS
-    ${Thrust_ROOT}  
+    ${Thrust_ROOT}
+    # Include directories of the CUDA toolkit, also in the targets/<arch>/include layout of conda packages
+    ${CUDAToolkit_INCLUDE_DIRS}
     ${CUDAToolkit_LIBRARY_ROOT}/include
     ${CUDAToolkit_LIBRARY_ROOT}/include/cccl
     ${CTK_ROOT}/include/cccl
