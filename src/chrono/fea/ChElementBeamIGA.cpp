@@ -22,7 +22,7 @@ namespace fea {
 
 // for testing and debugging
 ChElementBeamIGA::QuadratureType ChElementBeamIGA::quadrature_type = ChElementBeamIGA::QuadratureType::FULL_EXACT;
-double ChElementBeamIGA::Delta = 1e-10;
+double ChElementBeamIGA::Delta = 1e-7;
 bool ChElementBeamIGA::lumped_mass = true;
 bool ChElementBeamIGA::add_gyroscopic_terms = true;
 
@@ -237,6 +237,7 @@ void ChElementBeamIGA::ComputeKRMmatricesGlobal(ChMatrixRef H, double Kfactor, d
     this->ComputeInternalForces_impl(Q0, state_x, state_w, true);  // Q0 = Q(x, v)
 
     ChVectorDynamic<> Q1(mrows_w);
+    ChVectorDynamic<> Q2(mrows_w);
     ChVectorDynamic<> Jcolumn(mrows_w);
 
     if (Kfactor) {
@@ -245,19 +246,26 @@ void ChElementBeamIGA::ComputeKRMmatricesGlobal(ChMatrixRef H, double Kfactor, d
         ChState state_x_inc(mrows_x, nullptr);
         ChStateDelta state_delta(mrows_w, nullptr);
 
-        // Compute K=-dQ(x,v)/dx by backward differentiation
+        // Compute K=-dQ(x,v)/dx by central differentiation
         state_delta.setZero(mrows_w, nullptr);
 
         for (int i = 0; i < mrows_w; ++i) {
-            state_delta(i) += Delta;
+            state_delta(i) = Delta;
             this->LoadableStateIncrement(0, state_x_inc, state_x, 0,
                                          state_delta);  // exponential, usually state_x_inc(i) = state_x(i) + Delta;
 
             Q1.setZero(mrows_w);
             this->ComputeInternalForces_impl(Q1, state_x_inc, state_w, true);  // Q1 = Q(x+Dx, v)
-            state_delta(i) -= Delta;
 
-            Jcolumn = (Q1 - Q0) * (-1.0 / Delta);  // - sign because K=-dQ/dx
+            state_delta(i) = -Delta;
+            this->LoadableStateIncrement(0, state_x_inc, state_x, 0, state_delta);
+
+            Q2.setZero(mrows_w);
+            this->ComputeInternalForces_impl(Q2, state_x_inc, state_w, true);  // Q2 = Q(x-Dx, v)
+
+            state_delta(i) = 0;
+
+            Jcolumn = (Q1 - Q2) * (-0.5 / Delta);  // - sign because K=-dQ/dx
             K.col(i) = Jcolumn;
         }
 
@@ -500,16 +508,17 @@ void ChElementBeamIGA::ComputeInternalForces_impl(ChVectorDynamic<>& Fi,
         ChVector3d da = VNULL;
         ChVector3d delta_rot_dir;
         double delta_rot_angle;
+        ChQuaternion<> q0(state_x.segment(3, 4));
         for (int i = 0; i < nodes.size(); ++i) {
             ChQuaternion<> q_i(state_x.segment(i * 7 + 3, 4));
-            q_delta = nodes[0]->GetRot().GetConjugate() * q_i;
+            q_delta = q0.GetConjugate() * q_i;
             q_delta.GetAngleAxis(delta_rot_angle,
                                  delta_rot_dir);  // a_i = dir_i*angle_i (in spline local reference, -PI..+PI)
             da += delta_rot_dir * delta_rot_angle * N(0, i);  // a = N_i*a_i
         }
         ChQuaternion<> qda;
         qda.SetFromRotVec(da);
-        ChQuaternion<> qR = nodes[0]->GetRot() * qda;
+        ChQuaternion<> qR = q0 * qda;
 
         // compute the 3x3 rotation matrix R equivalent to quaternion above
         ChMatrix33<> R(qR);
@@ -665,16 +674,17 @@ void ChElementBeamIGA::ComputeInternalForces_impl(ChVectorDynamic<>& Fi,
                 ChVector3d da = VNULL;
                 ChVector3d delta_rot_dir;
                 double delta_rot_angle;
+                ChQuaternion<> q0(state_x.segment(3, 4));
                 for (int i = 0; i < nodes.size(); ++i) {
                     ChQuaternion<> q_i(state_x.segment(i * 7 + 3, 4));
-                    q_delta = nodes[0]->GetRot().GetConjugate() * q_i;
+                    q_delta = q0.GetConjugate() * q_i;
                     q_delta.GetAngleAxis(delta_rot_angle,
                                          delta_rot_dir);  // a_i = dir_i*angle_i (in spline local reference, -PI..+PI)
                     da += delta_rot_dir * delta_rot_angle * N(0, i);  // a = N_i*a_i
                 }
                 ChQuaternion<> qda;
                 qda.SetFromRotVec(da);
-                ChQuaternion<> qR = nodes[0]->GetRot() * qda;
+                ChQuaternion<> qR = q0 * qda;
 
                 ChVector3d w_sect;
                 for (int i = 0; i < nodes.size(); ++i) {
