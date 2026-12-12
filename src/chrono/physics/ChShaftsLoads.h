@@ -141,7 +141,8 @@ class ChApi ChShaftsElasticGear : public ChLoadCustomMultiple {
     void SetTransmissionRatioAndRadiusA(double ratio, double Ra);
 
     /// Set the transmission ratio t, as in w2=t*w1, using the two primitive radii Ra and Rb.
-    /// It will be computed as t=Ra/Rb by default, otherwise t=-Ra/Rb if the bigger wheel has inner teeth.
+    /// It will be computed as t=-Ra/Rb by default (external gears, counter-rotating), otherwise t=Ra/Rb if the bigger
+    /// wheel has inner teeth (co-rotating).
     void SetTransmissionRatioFromRadii(double Ra, double Rb, bool internal = false);
 
     /// Get the transmission ratio t, as in w2=t*w1, or t=w2/w1.
