@@ -574,10 +574,12 @@ windows:vs2022:test:
 .windows-deploy-base:
   tags:
     - windows11
+  variables:
+    # A job variable, so that after_script (which runs in a new shell) sees it too
+    CONDA_INSTALL_LOCN: 'C:\Users\builder\miniconda3'
   before_script:
     # See .windows: oversized CI_COMMIT_MESSAGE (>32767 chars) crashes MSBuild workers.
     - $env:CI_COMMIT_MESSAGE = ""; $env:CI_COMMIT_DESCRIPTION = ""
-    - $env:CONDA_INSTALL_LOCN="C:\Users\builder\miniconda3"
     - echo $CI_PROJECT_DIR
     - git submodule init
     - git submodule update
