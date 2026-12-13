@@ -18,17 +18,21 @@ void ChArchive::SetClusterClassVersions(bool mcl) {
 
 void ChArchiveOut::PutPointer(ChValue& val, bool& already_stored, size_t& obj_ID) {
     void* object = val.GetRawPtr();
+    if (!object) {
+        already_stored = true;
+        obj_ID = 0;
+        return;
+    }
     if (this->internal_ptr_id.find(static_cast<void*>(object)) != this->internal_ptr_id.end()) {
         already_stored = true;
         obj_ID = internal_ptr_id[static_cast<void*>(object)];
         return;
     }
     // wasn't in list.. add to it
-    if (val.HasGetTag() && this->use_gettag_as_id && (val.CallGetTag()!=-1)) {
-        obj_ID = val.CallGetTag(); 
+    if (val.HasGetTag() && this->use_gettag_as_id && (val.CallGetTag() != -1)) {
+        obj_ID = val.CallGetTag();
         // to do: should check that tag is unique
-    }
-    else {
+    } else {
         ++currentID;
         obj_ID = currentID;
     }
@@ -47,7 +51,7 @@ void ChArchiveOut::out_version(int mver, const std::type_index mtypeid) {
         std::replace(class_name.begin(), class_name.end(), ' ', '_');
         // avoid issues with FMU variable naming format
         std::replace(class_name.begin(), class_name.end(), ':', '_');
-        this->out(ChNameValue<int>(("_version_" + class_name).c_str(), mver));
+        this->out(ChValueSpecific<int>(("_version_" + class_name).c_str(), mver));
     }
 }
 
@@ -68,7 +72,7 @@ int ChArchiveIn::in_version(const std::type_index mtypeid) {
     std::replace(class_name.begin(), class_name.end(), ' ', '_');
     // avoid issues with FMU variable naming format
     std::replace(class_name.begin(), class_name.end(), ':', '_');
-    if (!this->in(ChNameValue<int>(("_version_" + class_name).c_str(), mver)))
+    if (!this->in(ChValueSpecific<int>(("_version_" + class_name).c_str(), mver)))
         return 99999;
     return mver;
 }

@@ -32,7 +32,7 @@ void ChArchiveOutJSON::comma_cr() {
     m_ostream << "\n";
 }
 
-void ChArchiveOutJSON::out(ChNameValue<unsigned int> bVal) {
+void ChArchiveOutJSON::out(ChValueSpecific<unsigned int> bVal) {
     comma_cr();
     indent();
     if (is_array.top() == false)
@@ -41,7 +41,7 @@ void ChArchiveOutJSON::out(ChNameValue<unsigned int> bVal) {
     ++nitems.top();
 }
 
-void ChArchiveOutJSON::out(ChNameValue<char> bVal) {
+void ChArchiveOutJSON::out(ChValueSpecific<char> bVal) {
     comma_cr();
     indent();
     if (is_array.top() == false)
@@ -50,7 +50,7 @@ void ChArchiveOutJSON::out(ChNameValue<char> bVal) {
     ++nitems.top();
 }
 
-void ChArchiveOutJSON::out(ChNameValue<float> bVal) {
+void ChArchiveOutJSON::out(ChValueSpecific<float> bVal) {
     comma_cr();
     indent();
     if (is_array.top() == false)
@@ -65,7 +65,7 @@ void ChArchiveOutJSON::out(ChNameValue<float> bVal) {
     ++nitems.top();
 }
 
-void ChArchiveOutJSON::out(ChNameValue<double> bVal) {
+void ChArchiveOutJSON::out(ChValueSpecific<double> bVal) {
     comma_cr();
     indent();
     if (is_array.top() == false)
@@ -80,7 +80,7 @@ void ChArchiveOutJSON::out(ChNameValue<double> bVal) {
     ++nitems.top();
 }
 
-void ChArchiveOutJSON::out(ChNameValue<int> bVal) {
+void ChArchiveOutJSON::out(ChValueSpecific<int> bVal) {
     comma_cr();
     indent();
     if (is_array.top() == false)
@@ -89,7 +89,7 @@ void ChArchiveOutJSON::out(ChNameValue<int> bVal) {
     ++nitems.top();
 }
 
-void ChArchiveOutJSON::out(ChNameValue<bool> bVal) {
+void ChArchiveOutJSON::out(ChValueSpecific<bool> bVal) {
     comma_cr();
     indent();
     if (is_array.top() == false)
@@ -98,7 +98,7 @@ void ChArchiveOutJSON::out(ChNameValue<bool> bVal) {
     ++nitems.top();
 }
 
-void ChArchiveOutJSON::out(ChNameValue<const char*> bVal) {
+void ChArchiveOutJSON::out(ChValueSpecific<const char*> bVal) {
     comma_cr();
     indent();
     if (is_array.top() == false)
@@ -107,7 +107,7 @@ void ChArchiveOutJSON::out(ChNameValue<const char*> bVal) {
     ++nitems.top();
 }
 
-void ChArchiveOutJSON::out(ChNameValue<std::string> bVal) {
+void ChArchiveOutJSON::out(ChValueSpecific<std::string> bVal) {
     comma_cr();
     indent();
     if (is_array.top() == false)
@@ -116,7 +116,7 @@ void ChArchiveOutJSON::out(ChNameValue<std::string> bVal) {
     ++nitems.top();
 }
 
-void ChArchiveOutJSON::out(ChNameValue<unsigned long> bVal) {
+void ChArchiveOutJSON::out(ChValueSpecific<unsigned long> bVal) {
     comma_cr();
     indent();
     if (is_array.top() == false)
@@ -125,7 +125,7 @@ void ChArchiveOutJSON::out(ChNameValue<unsigned long> bVal) {
     ++nitems.top();
 }
 
-void ChArchiveOutJSON::out(ChNameValue<unsigned long long> bVal) {
+void ChArchiveOutJSON::out(ChValueSpecific<unsigned long long> bVal) {
     comma_cr();
     indent();
     if (is_array.top() == false)
@@ -134,7 +134,7 @@ void ChArchiveOutJSON::out(ChNameValue<unsigned long long> bVal) {
     ++nitems.top();
 }
 
-void ChArchiveOutJSON::out(ChNameValue<ChEnumMapperBase> bVal) {
+void ChArchiveOutJSON::out(ChValueSpecific<ChEnumMapperBase> bVal) {
     comma_cr();
     indent();
     if (is_array.top() == false)
@@ -308,7 +308,7 @@ rapidjson::Value* ChArchiveInJSON::GetValueFromNameOrArray(const std::string& mn
     return mval;
 }
 
-bool ChArchiveInJSON::in(ChNameValue<unsigned int> bVal) {
+bool ChArchiveInJSON::in(ChValueSpecific<unsigned int> bVal) {
     rapidjson::Value* mval = GetValueFromNameOrArray(bVal.name());
     if (!mval)
         return false;  // if not try_tolerate_missing_tokens, an exception would have been already thrown
@@ -319,7 +319,7 @@ bool ChArchiveInJSON::in(ChNameValue<unsigned int> bVal) {
     return true;
 }
 
-bool ChArchiveInJSON::in(ChNameValue<char> bVal) {
+bool ChArchiveInJSON::in(ChValueSpecific<char> bVal) {
     rapidjson::Value* mval = GetValueFromNameOrArray(bVal.name());
     if (!mval)
         return false;  // if not try_tolerate_missing_tokens, an exception would have been already thrown
@@ -330,7 +330,7 @@ bool ChArchiveInJSON::in(ChNameValue<char> bVal) {
     return true;
 }
 
-bool ChArchiveInJSON::in(ChNameValue<float> bVal) {
+bool ChArchiveInJSON::in(ChValueSpecific<float> bVal) {
     rapidjson::Value* mval = GetValueFromNameOrArray(bVal.name());
     if (!mval)
         return false;  // if not try_tolerate_missing_tokens, an exception would have been already thrown
@@ -341,7 +341,7 @@ bool ChArchiveInJSON::in(ChNameValue<float> bVal) {
     return true;
 }
 
-bool ChArchiveInJSON::in(ChNameValue<double> bVal) {
+bool ChArchiveInJSON::in(ChValueSpecific<double> bVal) {
     rapidjson::Value* mval = GetValueFromNameOrArray(bVal.name());
     if (!mval)
         return false;  // if not try_tolerate_missing_tokens, an exception would have been already thrown
@@ -353,7 +353,7 @@ bool ChArchiveInJSON::in(ChNameValue<double> bVal) {
     return true;
 }
 
-bool ChArchiveInJSON::in(ChNameValue<int> bVal) {
+bool ChArchiveInJSON::in(ChValueSpecific<int> bVal) {
     rapidjson::Value* mval = GetValueFromNameOrArray(bVal.name());
     if (!mval)
         return false;  // if not try_tolerate_missing_tokens, an exception would have been already thrown
@@ -364,7 +364,7 @@ bool ChArchiveInJSON::in(ChNameValue<int> bVal) {
     return true;
 }
 
-bool ChArchiveInJSON::in(ChNameValue<bool> bVal) {
+bool ChArchiveInJSON::in(ChValueSpecific<bool> bVal) {
     rapidjson::Value* mval = GetValueFromNameOrArray(bVal.name());
     if (!mval)
         return false;  // if not try_tolerate_missing_tokens, an exception would have been already thrown
@@ -375,7 +375,7 @@ bool ChArchiveInJSON::in(ChNameValue<bool> bVal) {
     return true;
 }
 
-bool ChArchiveInJSON::in(ChNameValue<std::string> bVal) {
+bool ChArchiveInJSON::in(ChValueSpecific<std::string> bVal) {
     rapidjson::Value* mval = GetValueFromNameOrArray(bVal.name());
     if (!mval)
         return false;  // if not try_tolerate_missing_tokens, an exception would have been already thrown
@@ -386,7 +386,7 @@ bool ChArchiveInJSON::in(ChNameValue<std::string> bVal) {
     return true;
 }
 
-bool ChArchiveInJSON::in(ChNameValue<unsigned long> bVal) {
+bool ChArchiveInJSON::in(ChValueSpecific<unsigned long> bVal) {
     rapidjson::Value* mval = GetValueFromNameOrArray(bVal.name());
     if (!mval)
         return false;  // if not try_tolerate_missing_tokens, an exception would have been already thrown
@@ -397,7 +397,7 @@ bool ChArchiveInJSON::in(ChNameValue<unsigned long> bVal) {
     return true;
 }
 
-bool ChArchiveInJSON::in(ChNameValue<unsigned long long> bVal) {
+bool ChArchiveInJSON::in(ChValueSpecific<unsigned long long> bVal) {
     rapidjson::Value* mval = GetValueFromNameOrArray(bVal.name());
     if (!mval)
         return false;  // if not try_tolerate_missing_tokens, an exception would have been already thrown
@@ -408,7 +408,7 @@ bool ChArchiveInJSON::in(ChNameValue<unsigned long long> bVal) {
     return true;
 }
 
-bool ChArchiveInJSON::in(ChNameValue<ChEnumMapperBase> bVal) {
+bool ChArchiveInJSON::in(ChValueSpecific<ChEnumMapperBase> bVal) {
     rapidjson::Value* mval = GetValueFromNameOrArray(bVal.name());
     if (!mval)
         return false;  // if not try_tolerate_missing_tokens, an exception would have been already thrown
@@ -451,7 +451,7 @@ void ChArchiveInJSON::in_array_end(const std::string& name) {
     this->array_index.pop();
 }
 
-bool ChArchiveInJSON::in(ChNameValue<ChFunctorArchiveIn> bVal) {
+bool ChArchiveInJSON::in(ChValueSpecific<ChFunctorArchiveIn> bVal) {
     rapidjson::Value* mval = GetValueFromNameOrArray(bVal.name());
     if (!mval)
         return false;  // if not try_tolerate_missing_tokens, an exception would have been already thrown
@@ -484,7 +484,7 @@ bool ChArchiveInJSON::in(ChNameValue<ChFunctorArchiveIn> bVal) {
     return true;
 }
 
-bool ChArchiveInJSON::in_ref(ChNameValue<ChFunctorArchiveIn> bVal, void** ptr, std::string& true_classname) {
+bool ChArchiveInJSON::in_ref(ChValueSpecific<ChFunctorArchiveIn> bVal, void** ptr, std::string& true_classname) {
     void* new_ptr = nullptr;
 
     rapidjson::Value* mval = GetValueFromNameOrArray(bVal.name());

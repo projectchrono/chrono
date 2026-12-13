@@ -25,7 +25,7 @@ void ChArchiveOutXML::indent() {
     for (int i = 0; i < tablevel; ++i)
         m_ostream << "\t";
 }
-void ChArchiveOutXML::out(ChNameValue<unsigned int> bVal) {
+void ChArchiveOutXML::out(ChValueSpecific<unsigned int> bVal) {
     indent();
     // if (is_array.top() == false)
     m_ostream << "<" << bVal.name() << ">";
@@ -34,7 +34,7 @@ void ChArchiveOutXML::out(ChNameValue<unsigned int> bVal) {
     m_ostream << "</" << bVal.name() << ">\n";
     ++nitems.top();
 }
-void ChArchiveOutXML::out(ChNameValue<char> bVal) {
+void ChArchiveOutXML::out(ChValueSpecific<char> bVal) {
     indent();
     // if (is_array.top() == false)
     m_ostream << "<" << bVal.name() << ">";
@@ -43,7 +43,7 @@ void ChArchiveOutXML::out(ChNameValue<char> bVal) {
     m_ostream << "</" << bVal.name() << ">\n";
     ++nitems.top();
 }
-void ChArchiveOutXML::out(ChNameValue<float> bVal) {
+void ChArchiveOutXML::out(ChValueSpecific<float> bVal) {
     indent();
     // if (is_array.top() == false)
     m_ostream << "<" << bVal.name() << ">";
@@ -58,7 +58,7 @@ void ChArchiveOutXML::out(ChNameValue<float> bVal) {
     m_ostream << "</" << bVal.name() << ">\n";
     ++nitems.top();
 }
-void ChArchiveOutXML::out(ChNameValue<double> bVal) {
+void ChArchiveOutXML::out(ChValueSpecific<double> bVal) {
     indent();
     // if (is_array.top() == false)
     m_ostream << "<" << bVal.name() << ">";
@@ -73,7 +73,7 @@ void ChArchiveOutXML::out(ChNameValue<double> bVal) {
     m_ostream << "</" << bVal.name() << ">\n";
     ++nitems.top();
 }
-void ChArchiveOutXML::out(ChNameValue<int> bVal) {
+void ChArchiveOutXML::out(ChValueSpecific<int> bVal) {
     indent();
     // if (is_array.top()==false)
     m_ostream << "<" << bVal.name() << ">";
@@ -82,7 +82,7 @@ void ChArchiveOutXML::out(ChNameValue<int> bVal) {
     m_ostream << "</" << bVal.name() << ">\n";
     ++nitems.top();
 }
-void ChArchiveOutXML::out(ChNameValue<bool> bVal) {
+void ChArchiveOutXML::out(ChValueSpecific<bool> bVal) {
     indent();
     // if (is_array.top()==false)
     m_ostream << "<" << bVal.name() << ">";
@@ -94,7 +94,7 @@ void ChArchiveOutXML::out(ChNameValue<bool> bVal) {
     m_ostream << "</" << bVal.name() << ">\n";
     ++nitems.top();
 }
-void ChArchiveOutXML::out(ChNameValue<const char*> bVal) {
+void ChArchiveOutXML::out(ChValueSpecific<const char*> bVal) {
     indent();
     // if (is_array.top() == false)
     m_ostream << "<" << bVal.name() << ">";
@@ -103,7 +103,7 @@ void ChArchiveOutXML::out(ChNameValue<const char*> bVal) {
     m_ostream << "</" << bVal.name() << ">\n";
     ++nitems.top();
 }
-void ChArchiveOutXML::out(ChNameValue<std::string> bVal) {
+void ChArchiveOutXML::out(ChValueSpecific<std::string> bVal) {
     indent();
     // if (is_array.top() == false)
     m_ostream << "<" << bVal.name() << ">";
@@ -112,7 +112,7 @@ void ChArchiveOutXML::out(ChNameValue<std::string> bVal) {
     m_ostream << "</" << bVal.name() << ">\n";
     ++nitems.top();
 }
-void ChArchiveOutXML::out(ChNameValue<unsigned long> bVal) {
+void ChArchiveOutXML::out(ChValueSpecific<unsigned long> bVal) {
     indent();
     // if (is_array.top() == false)
     m_ostream << "<" << bVal.name() << ">";
@@ -121,7 +121,7 @@ void ChArchiveOutXML::out(ChNameValue<unsigned long> bVal) {
     m_ostream << "</" << bVal.name() << ">\n";
     ++nitems.top();
 }
-void ChArchiveOutXML::out(ChNameValue<unsigned long long> bVal) {
+void ChArchiveOutXML::out(ChValueSpecific<unsigned long long> bVal) {
     indent();
     // if (is_array.top() == false)
     m_ostream << "<" << bVal.name() << ">";
@@ -130,7 +130,7 @@ void ChArchiveOutXML::out(ChNameValue<unsigned long long> bVal) {
     m_ostream << "</" << bVal.name() << ">\n";
     ++nitems.top();
 }
-void ChArchiveOutXML::out(ChNameValue<ChEnumMapperBase> bVal) {
+void ChArchiveOutXML::out(ChValueSpecific<ChEnumMapperBase> bVal) {
     indent();
     // if (is_array.top() == false)
     m_ostream << "<" << bVal.name() << ">";
@@ -281,7 +281,7 @@ rapidxml::xml_node<>* ChArchiveInXML::GetValueFromNameOrArray(const std::string&
         token_notfound(mname);
     return mnode;
 }
-bool ChArchiveInXML::in(ChNameValue<unsigned int> bVal) {
+bool ChArchiveInXML::in(ChValueSpecific<unsigned int> bVal) {
     rapidxml::xml_node<>* mval = GetValueFromNameOrArray(bVal.name());
     if (!mval)
         return false;
@@ -292,7 +292,7 @@ bool ChArchiveInXML::in(ChNameValue<unsigned int> bVal) {
     }
     return true;
 }
-bool ChArchiveInXML::in(ChNameValue<char> bVal) {
+bool ChArchiveInXML::in(ChValueSpecific<char> bVal) {
     rapidxml::xml_node<>* mval = GetValueFromNameOrArray(bVal.name());
     if (!mval)
         return false;
@@ -303,7 +303,7 @@ bool ChArchiveInXML::in(ChNameValue<char> bVal) {
     }
     return true;
 }
-bool ChArchiveInXML::in(ChNameValue<float> bVal) {
+bool ChArchiveInXML::in(ChValueSpecific<float> bVal) {
     rapidxml::xml_node<>* mval = GetValueFromNameOrArray(bVal.name());
     if (!mval)
         return false;
@@ -315,7 +315,7 @@ bool ChArchiveInXML::in(ChNameValue<float> bVal) {
 
     return true;
 }
-bool ChArchiveInXML::in(ChNameValue<double> bVal) {
+bool ChArchiveInXML::in(ChValueSpecific<double> bVal) {
     rapidxml::xml_node<>* mval = GetValueFromNameOrArray(bVal.name());
     if (!mval)
         return false;
@@ -327,7 +327,7 @@ bool ChArchiveInXML::in(ChNameValue<double> bVal) {
 
     return true;
 }
-bool ChArchiveInXML::in(ChNameValue<int> bVal) {
+bool ChArchiveInXML::in(ChValueSpecific<int> bVal) {
     rapidxml::xml_node<>* mval = GetValueFromNameOrArray(bVal.name());
     if (!mval)
         return false;
@@ -338,7 +338,7 @@ bool ChArchiveInXML::in(ChNameValue<int> bVal) {
     }
     return true;
 }
-bool ChArchiveInXML::in(ChNameValue<bool> bVal) {
+bool ChArchiveInXML::in(ChValueSpecific<bool> bVal) {
     rapidxml::xml_node<>* mval = GetValueFromNameOrArray(bVal.name());
     if (!mval)
         return false;
@@ -352,14 +352,14 @@ bool ChArchiveInXML::in(ChNameValue<bool> bVal) {
     }
     throw std::runtime_error("Invalid true/false flag after '" + std::string(bVal.name()) + "'");
 }
-bool ChArchiveInXML::in(ChNameValue<std::string> bVal) {
+bool ChArchiveInXML::in(ChValueSpecific<std::string> bVal) {
     rapidxml::xml_node<>* mval = GetValueFromNameOrArray(bVal.name());
     if (!mval)
         return false;
     bVal.value() = mval->value();
     return true;
 }
-bool ChArchiveInXML::in(ChNameValue<unsigned long> bVal) {
+bool ChArchiveInXML::in(ChValueSpecific<unsigned long> bVal) {
     rapidxml::xml_node<>* mval = GetValueFromNameOrArray(bVal.name());
     if (!mval)
         return false;
@@ -370,7 +370,7 @@ bool ChArchiveInXML::in(ChNameValue<unsigned long> bVal) {
     }
     return true;
 }
-bool ChArchiveInXML::in(ChNameValue<unsigned long long> bVal) {
+bool ChArchiveInXML::in(ChValueSpecific<unsigned long long> bVal) {
     rapidxml::xml_node<>* mval = GetValueFromNameOrArray(bVal.name());
     if (!mval)
         return false;
@@ -381,7 +381,7 @@ bool ChArchiveInXML::in(ChNameValue<unsigned long long> bVal) {
     }
     return true;
 }
-bool ChArchiveInXML::in(ChNameValue<ChEnumMapperBase> bVal) {
+bool ChArchiveInXML::in(ChValueSpecific<ChEnumMapperBase> bVal) {
     rapidxml::xml_node<>* mval = GetValueFromNameOrArray(bVal.name());
     if (!mval)
         return false;
@@ -421,7 +421,7 @@ void ChArchiveInXML::in_array_end(const std::string& name) {
 
 //  for custom c++ objects:
 
-bool ChArchiveInXML::in(ChNameValue<ChFunctorArchiveIn> bVal) {
+bool ChArchiveInXML::in(ChValueSpecific<ChFunctorArchiveIn> bVal) {
     rapidxml::xml_node<>* mval = GetValueFromNameOrArray(bVal.name());
     if (!mval)
         return false;
@@ -453,7 +453,7 @@ bool ChArchiveInXML::in(ChNameValue<ChFunctorArchiveIn> bVal) {
 
 // for objects to construct, return non-null ptr if new object, return null ptr if just reused obj
 
-bool ChArchiveInXML::in_ref(ChNameValue<ChFunctorArchiveIn> bVal, void** ptr, std::string& true_classname) {
+bool ChArchiveInXML::in_ref(ChValueSpecific<ChFunctorArchiveIn> bVal, void** ptr, std::string& true_classname) {
     void* new_ptr = nullptr;
 
     rapidxml::xml_node<>* mval = GetValueFromNameOrArray(bVal.name());

@@ -81,6 +81,72 @@ CH_CLASS_VERSION(VersionedArchiveSample, 2)
 
 namespace {
 
+struct CastBaseA {
+    int a = 1;
+    virtual ~CastBaseA() = default;
+};
+
+struct CastBaseB {
+    int b = 2;
+    virtual ~CastBaseB() = default;
+};
+
+struct CastDerived : CastBaseA, CastBaseB {};
+struct CastFurther : CastDerived {};
+
+struct CastUnrelated {
+    virtual ~CastUnrelated() = default;
+};
+
+struct UnregisteredLeft {
+    virtual ~UnregisteredLeft() = default;
+};
+struct UnregisteredRight {
+    virtual ~UnregisteredRight() = default;
+};
+struct UnregisteredDerived : UnregisteredLeft, UnregisteredRight {};
+struct UnregisteredFurther : UnregisteredDerived {};
+
+struct DiamondTop {
+    virtual ~DiamondTop() = default;
+};
+struct DiamondLeft : DiamondTop {};
+struct DiamondRight : DiamondTop {};
+struct DiamondDerived : DiamondLeft, DiamondRight {};
+struct DiamondFurther : DiamondDerived {};
+
+struct VirtualTop {
+    virtual ~VirtualTop() = default;
+};
+struct VirtualLeft : virtual VirtualTop {};
+struct VirtualRight : virtual VirtualTop {};
+struct VirtualDerived : VirtualLeft, VirtualRight {};
+struct VirtualFurther : VirtualDerived {};
+
+struct NonPolyBase {
+    int base = 3;
+};
+struct NonPolyDerived : NonPolyBase {
+    int derived = 4;
+};
+
+struct CustomArchiveNameSample {};
+
+CH_UPCASTING(CastDerived, CastBaseA)
+CH_UPCASTING(CastDerived, CastBaseB)
+CH_UPCASTING(DiamondLeft, DiamondTop)
+CH_UPCASTING(DiamondRight, DiamondTop)
+CH_UPCASTING(DiamondDerived, DiamondLeft)
+CH_UPCASTING(DiamondDerived, DiamondRight)
+CH_UPCASTING(VirtualLeft, VirtualTop)
+CH_UPCASTING(VirtualRight, VirtualTop)
+CH_UPCASTING(VirtualDerived, VirtualLeft)
+CH_UPCASTING(VirtualDerived, VirtualRight)
+CH_UPCASTING(NonPolyDerived, NonPolyBase)
+CH_FACTORY_REGISTER_CUSTOMNAME(CustomArchiveNameSample, custom_archive_name_sample)
+
+static_assert(std::is_same<ChNameValue<int>, ChValueSpecific<int>>::value, "ChNameValue must be an alias of ChValueSpecific");
+
 template <typename OutArchive, typename InArchive>
 void TestClusteredVersionRead() {
     std::stringstream buffer;
@@ -105,6 +171,189 @@ void TestClusteredVersionRead() {
 }
 
 }  // namespace
+
+TEST(ChValueCast, SameTypeAndUnregisteredDynamicType) {
+    CastDerived derived;
+    ChValueSpecific<CastDerived> derived_value(derived, "derived", 0);
+    ChValue& erased_derived = derived_value;
+    EXPECT_EQ(erased_derived.PointerCast<CastDerived>(), &derived);
+    EXPECT_EQ(erased_derived.PointerCast<CastUnrelated>(), nullptr);
+
+    UnregisteredDerived unregistered;
+    UnregisteredLeft& left = unregistered;
+    UnregisteredRight& right = unregistered;
+    ChValueSpecific<UnregisteredLeft> left_value(left, "left", 0);
+    ChValueSpecific<UnregisteredRight> right_value(right, "right", 0);
+    ChValue& erased_left = left_value;
+    ChValue& erased_right = right_value;
+    EXPECT_EQ(erased_left.PointerCast<UnregisteredDerived>(), &unregistered);
+    EXPECT_EQ(erased_right.PointerCast<UnregisteredDerived>(), &unregistered);
+    EXPECT_EQ(erased_right.PointerCast<UnregisteredRight>(), &right);
+
+    UnregisteredFurther further;
+    UnregisteredLeft& further_left = further;
+    ChValueSpecific<UnregisteredLeft> further_value(further_left, "further", 0);
+    ChValue& erased_further = further_value;
+    EXPECT_EQ(erased_further.PointerCast<UnregisteredDerived>(), nullptr);
+}
+
+TEST(ChValueCast, MultipleInheritanceDowncastAndCrosscast) {
+    CastDerived derived;
+    ChValueSpecific<CastDerived> derived_value(derived, "derived", 0);
+    ChValue& erased_derived = derived_value;
+    EXPECT_EQ(erased_derived.PointerCast<CastBaseA>(), static_cast<CastBaseA*>(&derived));
+    EXPECT_EQ(erased_derived.PointerCast<CastBaseB>(), static_cast<CastBaseB*>(&derived));
+    EXPECT_EQ(erased_derived.PointerCast<const CastBaseB>(), static_cast<const CastBaseB*>(&derived));
+
+    CastBaseA& base_a = derived;
+    CastBaseB& base_b = derived;
+    ChValueSpecific<CastBaseA> a_value(base_a, "a", 0);
+    ChValueSpecific<CastBaseB> b_value(base_b, "b", 0);
+    ChValue& erased_a = a_value;
+    ChValue& erased_b = b_value;
+    EXPECT_EQ(erased_a.PointerCast<CastDerived>(), &derived);
+    EXPECT_EQ(erased_b.PointerCast<CastDerived>(), &derived);
+    EXPECT_EQ(erased_a.PointerCast<CastBaseB>(), &base_b);
+    EXPECT_EQ(erased_b.PointerCast<CastBaseA>(), &base_a);
+
+    CastBaseA unrelated;
+    ChValueSpecific<CastBaseA> unrelated_value(unrelated, "unrelated", 0);
+    ChValue& erased_unrelated = unrelated_value;
+    EXPECT_EQ(erased_unrelated.PointerCast<CastDerived>(), nullptr);
+    EXPECT_EQ(erased_unrelated.PointerCast<CastBaseB>(), nullptr);
+}
+
+TEST(ChValueCast, NonVirtualDiamond) {
+    DiamondFurther further;
+    DiamondDerived& derived = further;
+    DiamondLeft& left = further;
+    DiamondRight& right = further;
+    DiamondTop& top = left;
+
+    ChValueSpecific<DiamondDerived> derived_value(derived, "derived", 0);
+    ChValueSpecific<DiamondLeft> left_value(left, "left", 0);
+    ChValueSpecific<DiamondTop> top_value(top, "top", 0);
+    ChValue& erased_derived = derived_value;
+    ChValue& erased_left = left_value;
+    ChValue& erased_top = top_value;
+
+    EXPECT_EQ(erased_derived.PointerCast<DiamondTop>(), nullptr);
+    EXPECT_EQ(erased_left.PointerCast<DiamondTop>(), static_cast<DiamondTop*>(&left));
+    EXPECT_EQ(erased_left.PointerCast<DiamondRight>(), &right);
+    EXPECT_EQ(erased_top.PointerCast<DiamondDerived>(), &derived);
+}
+
+TEST(ChValueCast, VirtualDiamond) {
+    VirtualFurther further;
+    VirtualDerived& derived = further;
+    VirtualLeft& left = further;
+    VirtualRight& right = further;
+    VirtualTop& top = further;
+
+    ChValueSpecific<VirtualDerived> derived_value(derived, "derived", 0);
+    ChValueSpecific<VirtualLeft> left_value(left, "left", 0);
+    ChValueSpecific<VirtualTop> top_value(top, "top", 0);
+    ChValue& erased_derived = derived_value;
+    ChValue& erased_left = left_value;
+    ChValue& erased_top = top_value;
+
+    EXPECT_EQ(erased_derived.PointerCast<VirtualTop>(), &top);
+    EXPECT_EQ(erased_left.PointerCast<VirtualRight>(), &right);
+    EXPECT_EQ(erased_top.PointerCast<VirtualDerived>(), &derived);
+}
+
+TEST(ChValueCast, NonPolymorphicDowncastFails) {
+    NonPolyDerived derived;
+    ChValueSpecific<NonPolyDerived> derived_value(derived, "derived", 0);
+    ChValue& erased_derived = derived_value;
+    EXPECT_EQ(erased_derived.PointerCast<NonPolyBase>(), static_cast<NonPolyBase*>(&derived));
+
+    NonPolyBase& base = derived;
+    ChValueSpecific<NonPolyBase> base_value(base, "base", 0);
+    ChValue& erased_base = base_value;
+    EXPECT_EQ(erased_base.PointerCast<NonPolyDerived>(), nullptr);
+}
+
+TEST(ChValueCast, NullAndClonedValues) {
+    ChValueSpecific<CastBaseA> null_value(nullptr, "null");
+    ChValue& erased_null = null_value;
+    EXPECT_EQ(erased_null.PointerCast<CastBaseA>(), nullptr);
+    EXPECT_EQ(erased_null.PointerCast<CastDerived>(), nullptr);
+    EXPECT_EQ(erased_null.PointerCast<CastBaseB>(), nullptr);
+
+    std::unique_ptr<ChValue> clone(erased_null.new_clone());
+    ASSERT_NE(clone, nullptr);
+    EXPECT_TRUE(clone->IsNull());
+    EXPECT_EQ(clone->PointerCast<CastDerived>(), nullptr);
+}
+
+TEST(ChValueCast, MergedNameValuePreservesValueAndMetadata) {
+    int answer = 42;
+    ChNameValue<int> value("answer", answer, NVP_SHALLOW, ChCausalityType::parameter, ChVariabilityType::fixed);
+    EXPECT_EQ(value.name(), "answer");
+    EXPECT_EQ(value.flags(), NVP_SHALLOW);
+    EXPECT_EQ(value.GetCausality(), ChCausalityType::parameter);
+    EXPECT_EQ(value.GetVariability(), ChVariabilityType::fixed);
+    EXPECT_EQ(&value.value(), &answer);
+    EXPECT_EQ(&value.const_value(), &answer);
+
+    ChNameValue<int> copy(value);
+    copy.value() = 43;
+    EXPECT_EQ(answer, 43);
+    EXPECT_EQ(copy.name(), "answer");
+    EXPECT_EQ(copy.GetCausality(), ChCausalityType::parameter);
+
+    ChValue& erased = copy;
+    EXPECT_STREQ(erased.name(), "answer");
+    EXPECT_EQ(erased.PointerCast<int>(), &answer);
+    std::unique_ptr<ChValue> clone(erased.new_clone());
+    ASSERT_NE(clone, nullptr);
+    EXPECT_EQ(clone->PointerCast<int>(), &answer);
+    EXPECT_EQ(clone->GetCausality(), ChCausalityType::parameter);
+}
+
+TEST(ChCastingMap, LegacyRawOverloadsAndFailureBehavior) {
+    CastDerived derived;
+    void* derived_ptr = static_cast<void*>(&derived);
+    CastBaseB* base = static_cast<CastBaseB*>(&derived);
+    auto base_ptr = static_cast<void*>(base);
+
+    EXPECT_EQ(ChCastingMap::Convert("CastDerived", "CastBaseB", derived_ptr), base_ptr);
+    EXPECT_EQ(ChCastingMap::Convert(std::type_index(typeid(CastDerived*)), std::type_index(typeid(CastBaseB*)), derived_ptr), base_ptr);
+    EXPECT_EQ(ChCastingMap::Convert("CastDerived", std::type_index(typeid(CastBaseB*)), derived_ptr), base_ptr);
+    EXPECT_EQ(ChCastingMap::Convert(std::type_index(typeid(CastDerived*)), "CastBaseB", derived_ptr), base_ptr);
+
+    EXPECT_EQ(ChCastingMap::Convert(std::type_index(typeid(CastBaseB*)), std::type_index(typeid(CastDerived*)), base_ptr), base_ptr);
+    EXPECT_EQ(ChCastingMap::Convert("unknown", "CastBaseB", derived_ptr), derived_ptr);
+    EXPECT_EQ(ChCastingMap::Convert("CastDerived", "unknown", derived_ptr), derived_ptr);
+    EXPECT_EQ(ChCastingMap::Convert("CastDerived", std::type_index(typeid(CastUnrelated*)), derived_ptr), derived_ptr);
+}
+
+TEST(ChCastingMap, LegacySharedOverloadsPreserveAdjustmentAndOwnership) {
+    auto derived = std::make_shared<CastDerived>();
+    CastBaseB* base = static_cast<CastBaseB*>(derived.get());
+    std::shared_ptr<void> derived_ptr = derived;
+
+    auto converted = ChCastingMap::Convert("CastDerived", "CastBaseB", derived_ptr);
+    EXPECT_EQ(converted.get(), base);
+    converted = ChCastingMap::Convert(std::type_index(typeid(CastDerived*)), std::type_index(typeid(CastBaseB*)), derived_ptr);
+    EXPECT_EQ(converted.get(), base);
+    converted = ChCastingMap::Convert("CastDerived", std::type_index(typeid(CastBaseB*)), derived_ptr);
+    EXPECT_EQ(converted.get(), base);
+    converted = ChCastingMap::Convert(std::type_index(typeid(CastDerived*)), "CastBaseB", derived_ptr);
+    EXPECT_EQ(converted.get(), base);
+
+    std::shared_ptr<void> base_ptr(derived, base);
+    converted = ChCastingMap::Convert(std::type_index(typeid(CastBaseB*)), std::type_index(typeid(CastDerived*)), base_ptr);
+    EXPECT_EQ(converted.get(), base);
+    converted.reset();
+    EXPECT_EQ(derived.use_count(), 3);  // derived_ptr and base_ptr
+}
+
+TEST(ChClassFactory, CustomNameUsesRequestedTag) {
+    EXPECT_TRUE(ChClassFactory::IsClassRegistered("custom_archive_name_sample"));
+    EXPECT_EQ(ChClassFactory::GetClassTagName(std::type_index(typeid(CustomArchiveNameSample))), "custom_archive_name_sample");
+}
 
 TEST(ChArchiveBinary, ClusteredVersionIsCached) {
     TestClusteredVersionRead<ChArchiveOutBinary, ChArchiveInBinary>();
@@ -655,6 +904,7 @@ TEST(ChArchiveJSON, nullpointers) {
     {
         std::ofstream mfileo(outputfile + ".json");
         ChArchiveOutJSON archive_out(mfileo);
+        archive_out.SetUseGetTagAsID(true);
 
         ChVector3d* chvector_nullptr = nullptr;
         archive_out << CHNVP(chvector_nullptr);

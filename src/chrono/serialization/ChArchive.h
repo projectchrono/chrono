@@ -311,80 +311,47 @@ enum class ChCausalityType { parameter, calculatedParameter, input, output, loca
 
 enum class ChVariabilityType { constant, fixed, tunable, discrete, continuous };
 
-/// Class to manage name-value pairs for serialization/deserialization.
 template <class T>
-class ChNameValue {
-  public:
-    ChNameValue(const std::string& mname,
-                const T& mvalue,
-                char mflags = 0,
-                ChCausalityType causality = ChCausalityType::local,
-                ChVariabilityType variability = ChVariabilityType::continuous)
-        : _name(mname), _value((T*)(&mvalue)), _flags((char)mflags), _causality(causality), _variability(variability) {}
+class ChValueSpecific;
 
-    ChNameValue(const ChNameValue<T>& other) {
-        _name = other._name;
-        _value = other._value;
-        _flags = other._flags;
-        _causality = other._causality;
-        _variability = other._variability;
-    }
+/// Name-value pairs use the same typed wrapper for static archive dispatch and type-erased reflection.
+template <class T>
+using ChNameValue = ChValueSpecific<T>;
 
-    ~ChNameValue(){};
-
-    const std::string& name() const { return this->_name; }
-
-    char& flags() { return this->_flags; }
-    const ChCausalityType& GetCausality() const { return this->_causality; }
-    const ChVariabilityType& GetVariability() const { return this->_variability; }
-
-    T& value() const { return *(this->_value); }
-
-    const T& const_value() const { return *(this->_value); }
-
-  protected:
-    std::string _name;
-    T* _value;
-    char _flags;
-    ChCausalityType _causality;
-    ChVariabilityType _variability;
-};
-
-// Flag to mark a ChNameValue for a C++ object serialized by value but that
+// Flag to mark a ChValueSpecific for a C++ object serialized by value but that
 // that can be later referenced by pointer too.
 static const char NVP_TRACK_OBJECT = (1 << 0);
 
-// Flag to mark a ChNameValue for a C++ class member serialized by pointer or shared pointer,
+// Flag to mark a ChValueSpecific for a C++ class member serialized by pointer or shared pointer,
 // whose serialization could be skipped (and deserialized as nullptr) if the optional SetCutShallowPointers(true) is used.
 static const char NVP_SHALLOW = (1 << 1);
 
-// Flag to mark a ChNameValue for a C++ class member container (std::vector, std::unordered_map, std::list etc.),
+// Flag to mark a ChValueSpecific for a C++ class member container (std::vector, std::unordered_map, std::list etc.),
 // whose serialization could be set to zero elements if the optional SetEmptyShallowContainers(true) is used. This because
 // you may want to serialize/deserialize contained items later, in incremental stages.
 static const char NVP_SHALLOWCONTAINER = (1 << 2);
 
-
 template <class T>
-ChNameValue<T> make_ChNameValue(const std::string& auto_name,
+ChValueSpecific<T> make_ChNameValue(const std::string& auto_name,
                                 const T& t,
                                 const std::string& custom_name,
                                 char flags = 0,
                                 ChCausalityType causality = ChCausalityType::local,
                                 ChVariabilityType variability = ChVariabilityType::continuous) {
     auto name = custom_name.empty() ? auto_name : custom_name;
-    return ChNameValue<T>(name, t, flags, causality, variability);
+    return ChValueSpecific<T>(name, t, flags, causality, variability);
 }
 
 template <class T>
-ChNameValue<T> make_ChNameValue(const std::string& auto_name,
+ChValueSpecific<T> make_ChNameValue(const std::string& auto_name,
                                 const T& t,
                                 char flags = 0,
                                 ChCausalityType causality = ChCausalityType::local,
                                 ChVariabilityType variability = ChVariabilityType::continuous) {
-    return ChNameValue<T>(auto_name, t, flags, causality, variability);
+    return ChValueSpecific<T>(auto_name, t, flags, causality, variability);
 }
 
-// Macros to create ChNameValue objects easier
+// Macros to create ChValueSpecific objects easier
 
 // utilities to avoid the ##__VA_ARGS__ that is not yet portable:
 #define FIRST(...) FIRST_HELPER(__VA_ARGS__, throwaway)
@@ -394,9 +361,7 @@ ChNameValue<T> make_ChNameValue(const std::string& auto_name,
 #define REST_HELPER2(qty, ...) REST_HELPER_##qty(__VA_ARGS__)
 #define REST_HELPER_ONE(first)
 #define REST_HELPER_TWOORMORE(first, ...) , __VA_ARGS__
-#define NUM(...)                                                                                                     \
-    SELECT_10TH(__VA_ARGS__, TWOORMORE, TWOORMORE, TWOORMORE, TWOORMORE, TWOORMORE, TWOORMORE, TWOORMORE, TWOORMORE, \
-                ONE, throwaway)
+#define NUM(...) SELECT_10TH(__VA_ARGS__, TWOORMORE, TWOORMORE, TWOORMORE, TWOORMORE, TWOORMORE, TWOORMORE, TWOORMORE, TWOORMORE, ONE, throwaway)
 #define SELECT_10TH(a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, ...) a10
 
 #define STRINGIFY0(v) #v
@@ -465,6 +430,16 @@ class ChValue {
     // Casting:
     //
 
+    /// Cast the type-erased value without using exceptions.
+    /// Same-type casts and downcasts to the exact most-derived type need no registration. Other upcasts, downcasts, and
+    /// crosscasts require the corresponding CH_UPCASTING registrations. Return nullptr for unsupported, failed, or
+    /// ambiguous conversions.
+    template <typename U>
+    U* PointerCast() {
+        using ValueType = std::remove_cv_t<U>;
+        return static_cast<U*>(this->pointer_cast(std::type_index(typeid(ValueType*)), std::type_index(typeid(ValueType))));
+    }
+
     /// Use this to do safe dynamic cast.
     /// This uses the cast/throw trick for dynamic cast after type-erasure; note that this
     /// has performance penalty respect to usual dynamic_cast<>, which is not possible here.
@@ -506,15 +481,16 @@ class ChValue {
     virtual std::string& CallArchiveContainerName() = 0;
 
     /// Use this to call GetTag() member function, if present
-    virtual int  CallGetTag() = 0;
+    virtual int CallGetTag() = 0;
 
     /// Use this to call GetTag(int) member function, if present
-    virtual void  CallSetTag(int ID) = 0;
+    virtual void CallSetTag(int ID) = 0;
 
     virtual void CallOut(ChArchiveOut& archive_out) = 0;
 
   protected:
     virtual void thrower() const = 0;
+    virtual void* pointer_cast(const std::type_index& to_ptr_type, const std::type_index& to_object_type) = 0;
 
     std::string _name;
     char _flags;
@@ -527,40 +503,48 @@ class ChValueSpecific : public ChValue {
   private:
     TClass* _ptr_to_val;  // pointer to value
   public:
-    // constructor
+    ChValueSpecific(const std::string& mname,
+                    const TClass& mvalue,
+                    char mflags = 0,
+                    ChCausalityType causality = ChCausalityType::local,
+                    ChVariabilityType variability = ChVariabilityType::continuous)
+        : ChValueSpecific(const_cast<TClass*>(&mvalue), mname, mflags, causality, variability) {}
+
     ChValueSpecific(TClass& mvalp,
                     const std::string& mname,
                     char flags,
                     ChCausalityType causality = ChCausalityType::local,
-                    ChVariabilityType variability = ChVariabilityType::continuous) {
-        _ptr_to_val = (TClass*)(&mvalp);
+                    ChVariabilityType variability = ChVariabilityType::continuous)
+        : ChValueSpecific(&mvalp, mname, flags, causality, variability) {}
+
+    ChValueSpecific(TClass* mvalp,
+                    const std::string& mname,
+                    char flags = 0,
+                    ChCausalityType causality = ChCausalityType::local,
+                    ChVariabilityType variability = ChVariabilityType::continuous)
+        : _ptr_to_val(mvalp) {
         _name = mname;
         _flags = flags;
         _causality = causality;
         _variability = variability;
-    };
-
-    // copy constructor
-    ChValueSpecific(ChNameValue<TClass> mval) {
-        _ptr_to_val = mval.value();
-        _name = mval.name();
-        _flags = mval.flags();
-        _causality = mval.GetCausality();
-        _variability = mval.GetVariability();
-    };
-
-    virtual ChValue* new_clone() {
-        return new ChValueSpecific<TClass>(*_ptr_to_val, _name, _flags, _causality, _variability);
     }
+
+    ChValueSpecific(const ChValueSpecific& other) = default;
+
+    const std::string& name() const { return this->_name; }
+
+    TClass& value() const { return *(this->_ptr_to_val); }
+
+    const TClass& const_value() const { return *(this->_ptr_to_val); }
+
+    virtual ChValue* new_clone() { return new ChValueSpecific<TClass>(_ptr_to_val, _name, _flags, _causality, _variability); }
 
     virtual std::string& GetClassRegisteredName() {
         static std::string nostring("");
         if (!_ptr_to_val) {
             return nostring;
         }
-        return ChClassFactory::IsClassRegistered(std::type_index(typeid(*_ptr_to_val)))
-                   ? ChClassFactory::GetClassTagName(std::type_index(typeid(*_ptr_to_val)))
-                   : nostring;
+        return ChClassFactory::IsClassRegistered(std::type_index(typeid(*_ptr_to_val))) ? ChClassFactory::GetClassTagName(std::type_index(typeid(*_ptr_to_val))) : nostring;
     }
 
     virtual int GetClassRegisteredVersion() { return chrono::class_factory::ChClassVersion<TClass>::version; }
@@ -593,7 +577,7 @@ class ChValueSpecific : public ChValue {
 
     virtual void CallArchiveOutConstructor(ChArchiveOut& archive_out) { this->_archive_out_constructor(archive_out); }
 
-    virtual int  CallGetTag() { return this->_get_tag(); }
+    virtual int CallGetTag() { return this->_get_tag(); }
 
     virtual void CallSetTag(int ID) { this->_set_tag(ID); }
 
@@ -602,9 +586,18 @@ class ChValueSpecific : public ChValue {
   private:
     virtual void thrower() const { throw static_cast<TClass*>(_ptr_to_val); }
 
+    void* pointer_cast(const std::type_index& to_ptr_type, const std::type_index& to_object_type) override {
+        if (!_ptr_to_val)
+            return nullptr;
+        if constexpr (std::is_polymorphic<TClass>::value) {
+            if (std::type_index(typeid(*_ptr_to_val)) == to_object_type)
+                return const_cast<void*>(dynamic_cast<const void*>(_ptr_to_val));
+        }
+        return ChCastingMap::TryConvert(std::type_index(typeid(TClass*)), to_ptr_type, const_cast<void*>(static_cast<const void*>(_ptr_to_val)));
+    }
+
     template <class Tc = TClass>
-    typename enable_if<ChDetect_ArchiveOutConstructor<Tc>::value, void>::type _archive_out_constructor(
-        ChArchiveOut& archive_out) {
+    typename enable_if<ChDetect_ArchiveOutConstructor<Tc>::value, void>::type _archive_out_constructor(ChArchiveOut& archive_out) {
         // while TClass refers to the type of the pointer
         // the underlying object might be of a more derived type
         // GetClassRegisteredName() will retrieve the most derived type
@@ -710,7 +703,7 @@ class ChValueSpecific : public ChValue {
     }
 };
 
-/// Class for mapping enums to ChNameValue pairs that contain a 'readable' ascii string of the selected enum.
+/// Class for mapping enums to ChValueSpecific pairs that contain a 'readable' ascii string of the selected enum.
 /// This could be used when streaming from/to human readable formats such as JSON or XML or ascii dumps.
 class ChEnumMapperBase {
   public:
@@ -1026,30 +1019,30 @@ class ChApi ChArchiveOut : public ChArchive {
     //
 
     // for integral types:
-    virtual void out(ChNameValue<bool> bVal) = 0;
-    virtual void out(ChNameValue<int> bVal) = 0;
-    virtual void out(ChNameValue<double> bVal) = 0;
-    virtual void out(ChNameValue<float> bVal) = 0;
-    virtual void out(ChNameValue<char> bVal) = 0;
-    virtual void out(ChNameValue<unsigned int> bVal) = 0;
-    virtual void out(ChNameValue<std::string> bVal) = 0;
-    virtual void out(ChNameValue<unsigned long> bVal) = 0;
-    virtual void out(ChNameValue<unsigned long long> bVal) = 0;
-    virtual void out(ChNameValue<ChEnumMapperBase> bVal) = 0;
+    virtual void out(ChValueSpecific<bool> bVal) = 0;
+    virtual void out(ChValueSpecific<int> bVal) = 0;
+    virtual void out(ChValueSpecific<double> bVal) = 0;
+    virtual void out(ChValueSpecific<float> bVal) = 0;
+    virtual void out(ChValueSpecific<char> bVal) = 0;
+    virtual void out(ChValueSpecific<unsigned int> bVal) = 0;
+    virtual void out(ChValueSpecific<std::string> bVal) = 0;
+    virtual void out(ChValueSpecific<unsigned long> bVal) = 0;
+    virtual void out(ChValueSpecific<unsigned long long> bVal) = 0;
+    virtual void out(ChValueSpecific<ChEnumMapperBase> bVal) = 0;
 
     // handling methods (only for in-memory dump)
     template <class T>
     using FunGetSet = std::pair<std::function<T(void)>, std::function<void(T)>>;
 
-    virtual void out(ChNameValue<FunGetSet<bool>> bVal) const {}
-    virtual void out(ChNameValue<FunGetSet<int>> bVal) const {}
-    virtual void out(ChNameValue<FunGetSet<double>> bVal) const {}
-    virtual void out(ChNameValue<FunGetSet<float>> bVal) const {}
-    virtual void out(ChNameValue<FunGetSet<char>> bVal) const {}
-    virtual void out(ChNameValue<FunGetSet<unsigned int>> bVal) const {}
-    virtual void out(ChNameValue<FunGetSet<const char*>> bVal) const {}
-    virtual void out(ChNameValue<FunGetSet<unsigned long>> bVal) const {}
-    virtual void out(ChNameValue<FunGetSet<unsigned long long>> bVal) const {}
+    virtual void out(ChValueSpecific<FunGetSet<bool>> bVal) const {}
+    virtual void out(ChValueSpecific<FunGetSet<int>> bVal) const {}
+    virtual void out(ChValueSpecific<FunGetSet<double>> bVal) const {}
+    virtual void out(ChValueSpecific<FunGetSet<float>> bVal) const {}
+    virtual void out(ChValueSpecific<FunGetSet<char>> bVal) const {}
+    virtual void out(ChValueSpecific<FunGetSet<unsigned int>> bVal) const {}
+    virtual void out(ChValueSpecific<FunGetSet<const char*>> bVal) const {}
+    virtual void out(ChValueSpecific<FunGetSet<unsigned long>> bVal) const {}
+    virtual void out(ChValueSpecific<FunGetSet<unsigned long long>> bVal) const {}
 
     // for custom C++ objects - see 'wrapping' trick below
     virtual void out(ChValue& bVal, bool tracked, size_t obj_ID) = 0;
@@ -1058,7 +1051,7 @@ class ChApi ChArchiveOut : public ChArchive {
     virtual void out_ref(ChValue& bVal, bool already_inserted, size_t obj_ID, size_t ext_ID) = 0;
 
     // for objects pointed by a std::shared_ptr (defaults to out_ref, enough for most 
-    // serializer heads - see template void out(ChNameValue<std::shared_ptr<T>> bVal) below)
+    // serializer heads - see template void out(ChValueSpecific<std::shared_ptr<T>> bVal) below)
     virtual void out_ref_sharedptr(ChValue& bVal_wrapped, std::shared_ptr<void> bVal_shptr_wrapper, bool already_inserted, size_t obj_ID, size_t ext_ID) {
         return out_ref(bVal_wrapped, already_inserted, obj_ID, ext_ID);
     }
@@ -1072,241 +1065,225 @@ class ChApi ChArchiveOut : public ChArchive {
 
     // trick to wrap enum mappers:
     template <class T>
-    void out(ChNameValue<ChEnumMapper<T>> bVal) {
-        ChNameValue<ChEnumMapperBase> tmpnv(bVal.name(), bVal.value(), bVal.flags(), bVal.GetCausality(),
-                                            bVal.GetVariability());
+    void out(ChValueSpecific<ChEnumMapper<T>> bVal) {
+        ChValueSpecific<ChEnumMapperBase> tmpnv(bVal.name(), bVal.value(), bVal.flags(), bVal.GetCausality(), bVal.GetVariability());
         this->out(tmpnv);
     }
 
     // trick to wrap C++ fixed-size arrays:
     template <class T, size_t N>
-    void out(ChNameValue<T[N]> bVal) {
+    void out(ChValueSpecific<T[N]> bVal) {
         size_t arraysize = sizeof(bVal.value()) / sizeof(T);
-        ChValueSpecific<T[N]> specVal(bVal.value(), bVal.name(), bVal.flags(), bVal.GetCausality(),
-                                      bVal.GetVariability());
         if (this->empty_shallow_containers && (bVal.flags() & NVP_SHALLOWCONTAINER)) {
-            this->out_array_pre(specVal, 0);this->out_array_end(specVal, 0); return;
+            this->out_array_pre(bVal, 0);
+            this->out_array_end(bVal, 0);
+            return;
         }
-        this->out_array_pre(specVal, arraysize);
+        this->out_array_pre(bVal, arraysize);
         for (size_t i = 0; i < arraysize; ++i) {
-            ChNameValue<T> array_val(std::to_string(i), bVal.value()[i]);
+            ChValueSpecific<T> array_val(std::to_string(i), bVal.value()[i]);
             this->out(array_val);
-            this->out_array_between(specVal, arraysize);
+            this->out_array_between(bVal, arraysize);
         }
-        this->out_array_end(specVal, arraysize);
+        this->out_array_end(bVal, arraysize);
     }
 
     // trick to wrap std::vector container
     template <class T>
-    void out(ChNameValue<std::vector<T>> bVal) {
-        ChValueSpecific<std::vector<T>> specVal(bVal.value(), bVal.name(), bVal.flags(), bVal.GetCausality(),
-                                                bVal.GetVariability());
+    void out(ChValueSpecific<std::vector<T>> bVal) {
         if (this->empty_shallow_containers && (bVal.flags() & NVP_SHALLOWCONTAINER)) {
-            this->out_array_pre(specVal, 0);this->out_array_end(specVal, 0); return;
+            this->out_array_pre(bVal, 0);
+            this->out_array_end(bVal, 0);
+            return;
         }
-        this->out_array_pre(specVal, bVal.value().size());
+        this->out_array_pre(bVal, bVal.value().size());
         for (size_t i = 0; i < bVal.value().size(); ++i) {
-            ChNameValue<T> array_val(std::to_string(i), bVal.value()[i]);
+            ChValueSpecific<T> array_val(std::to_string(i), bVal.value()[i]);
             this->out(array_val);
-            this->out_array_between(specVal, bVal.value().size());
+            this->out_array_between(bVal, bVal.value().size());
         }
-        this->out_array_end(specVal, bVal.value().size());
+        this->out_array_end(bVal, bVal.value().size());
     }
 
     // trick to wrap std::list container
     template <class T>
-    void out(ChNameValue<std::list<T>> bVal) {
-        ChValueSpecific<std::list<T>> specVal(bVal.value(), bVal.name(), bVal.flags(), bVal.GetCausality(),
-                                              bVal.GetVariability());
+    void out(ChValueSpecific<std::list<T>> bVal) {
         if (this->empty_shallow_containers && (bVal.flags() & NVP_SHALLOWCONTAINER)) {
-            this->out_array_pre(specVal, 0);this->out_array_end(specVal, 0); return;
+            this->out_array_pre(bVal, 0);
+            this->out_array_end(bVal, 0);
+            return;
         }
-        this->out_array_pre(specVal, bVal.value().size());
+        this->out_array_pre(bVal, bVal.value().size());
         typename std::list<T>::iterator iter;
         size_t i = 0;
         for (iter = bVal.value().begin(); iter != bVal.value().end(); ++iter, ++i) {
-            ChNameValue<T> array_val(std::to_string(i), (*iter));
+            ChValueSpecific<T> array_val(std::to_string(i), (*iter));
             this->out(array_val);
-            this->out_array_between(specVal, bVal.value().size());
+            this->out_array_between(bVal, bVal.value().size());
         }
-        this->out_array_end(specVal, bVal.value().size());
+        this->out_array_end(bVal, bVal.value().size());
     }
 
     // trick to wrap std::pair container
     template <class T, class Tv>
-    void out(ChNameValue<std::pair<T, Tv>> bVal) {
+    void out(ChValueSpecific<std::pair<T, Tv>> bVal) {
         _wrap_pair<T, Tv> mpair(bVal.value());
-        ChNameValue<_wrap_pair<T, Tv>> pair_val(bVal.name(), mpair);
+        ChValueSpecific<_wrap_pair<T, Tv>> pair_val(bVal.name(), mpair);
         this->out(pair_val);
     }
 
     // trick to wrap std::complex container
     template <class T>
-    void out(ChNameValue<std::complex<T>> bVal) {
+    void out(ChValueSpecific<std::complex<T>> bVal) {
         _wrap_complex<T> cplx(bVal.value());
-        ChNameValue<_wrap_complex<T>> cplx_val(bVal.name(), cplx);
+        ChValueSpecific<_wrap_complex<T>> cplx_val(bVal.name(), cplx);
         this->out(cplx_val);
     }
 
     // trick to wrap std::unordered_map container
     template <class T, class Tv>
-    void out(ChNameValue<std::unordered_map<T, Tv>> bVal) {
-        ChValueSpecific<std::unordered_map<T, Tv>> specVal(bVal.value(), bVal.name(), bVal.flags(), bVal.GetCausality(),
-                                                           bVal.GetVariability());
+    void out(ChValueSpecific<std::unordered_map<T, Tv>> bVal) {
         if (this->empty_shallow_containers && (bVal.flags() & NVP_SHALLOWCONTAINER)) {
-            this->out_array_pre(specVal, 0);this->out_array_end(specVal, 0); return;
+            this->out_array_pre(bVal, 0);
+            this->out_array_end(bVal, 0);
+            return;
         }
-        this->out_array_pre(specVal, bVal.value().size());
+        this->out_array_pre(bVal, bVal.value().size());
         int i = 0;
         for (auto it = bVal.value().begin(); it != bVal.value().end(); ++it) {
             // The key type must be const. Dereferencing the iterator yields std::pair<const T, Tv>&;
-            // declaring the ChNameValue with a non-const key instead converts, which materializes a
-            // temporary pair that is destroyed at the end of this statement. ChNameValue keeps only a
+            // declaring the ChValueSpecific with a non-const key instead converts, which materializes a
+            // temporary pair that is destroyed at the end of this statement. ChValueSpecific keeps only a
             // raw pointer to its value, so the next line would then read freed memory. Do not
             // "simplify" the const away.
-            ChNameValue<std::pair<const T, Tv>> array_key(std::to_string(i), (*it));
+            ChValueSpecific<std::pair<const T, Tv>> array_key(std::to_string(i), (*it));
             this->out(array_key);
-            this->out_array_between(specVal, bVal.value().size());
+            this->out_array_between(bVal, bVal.value().size());
             ++i;
         }
-        this->out_array_end(specVal, bVal.value().size());
+        this->out_array_end(bVal, bVal.value().size());
     }
 
     // trick to wrap std::unordered_set container
     template <class T>
-    void out(ChNameValue<std::unordered_set<T>> bVal) {
-        ChValueSpecific<std::unordered_set<T>> specVal(bVal.value(), bVal.name(), bVal.flags(), bVal.GetCausality(),
-            bVal.GetVariability());
+    void out(ChValueSpecific<std::unordered_set<T>> bVal) {
         if (this->empty_shallow_containers && (bVal.flags() & NVP_SHALLOWCONTAINER)) {
-            this->out_array_pre(specVal, 0);this->out_array_end(specVal, 0); return;
+            this->out_array_pre(bVal, 0);
+            this->out_array_end(bVal, 0);
+            return;
         }
-        this->out_array_pre(specVal, bVal.value().size());
+        this->out_array_pre(bVal, bVal.value().size());
         int i = 0;
         for (auto it = bVal.value().begin(); it != bVal.value().end(); ++it) {
-            ChNameValue<T> array_key(std::to_string(i), (*it));
+            ChValueSpecific<T> array_key(std::to_string(i), (*it));
             this->out(array_key);
-            this->out_array_between(specVal, bVal.value().size());
+            this->out_array_between(bVal, bVal.value().size());
             ++i;
         }
-        this->out_array_end(specVal, bVal.value().size());
+        this->out_array_end(bVal, bVal.value().size());
     }
 
     // trick to wrap std::map container
     template <class T, class Tv>
-    void out(ChNameValue<std::map<T, Tv>> bVal) {
-        ChValueSpecific<std::map<T, Tv>> specVal(bVal.value(), bVal.name(), bVal.flags(), bVal.GetCausality(),
-                                                 bVal.GetVariability());
+    void out(ChValueSpecific<std::map<T, Tv>> bVal) {
         if (this->empty_shallow_containers && (bVal.flags() & NVP_SHALLOWCONTAINER)) {
-            this->out_array_pre(specVal, 0);this->out_array_end(specVal, 0); return;
+            this->out_array_pre(bVal, 0);
+            this->out_array_end(bVal, 0);
+            return;
         }
-        this->out_array_pre(specVal, bVal.value().size());
+        this->out_array_pre(bVal, bVal.value().size());
         int i = 0;
         for (auto it = bVal.value().begin(); it != bVal.value().end(); ++it) {
             // See the note in the std::unordered_map overload above: the const on the key is what
             // keeps this binding to the real map element instead of to a temporary copy.
-            ChNameValue<std::pair<const T, Tv>> array_key(std::to_string(i), (*it));
+            ChValueSpecific<std::pair<const T, Tv>> array_key(std::to_string(i), (*it));
             this->out(array_key);
-            this->out_array_between(specVal, bVal.value().size());
+            this->out_array_between(bVal, bVal.value().size());
             ++i;
         }
-        this->out_array_end(specVal, bVal.value().size());
+        this->out_array_end(bVal, bVal.value().size());
     }
 
     // trick to call out_ref on std::shared_ptr
     template <class T>
-    void out(ChNameValue<std::shared_ptr<T>> bVal) {
+    void out(ChValueSpecific<std::shared_ptr<T>> bVal) {
         T* mptr = bVal.value().get();
         void* idptr = getVoidPointer<T>(mptr);
 
-        if (this->cut_all_pointers || 
-            this->cut_pointers.find(idptr) != this->cut_pointers.end()  || 
-            (this->cut_shallow_pointers && (bVal.flags() & NVP_SHALLOW)) 
-            )
+        if (this->cut_all_pointers || this->cut_pointers.find(idptr) != this->cut_pointers.end() || (this->cut_shallow_pointers && (bVal.flags() & NVP_SHALLOW)))
             return;
 
         bool already_stored = false;
         size_t obj_ID = 0;
         size_t ext_ID = 0;
-        ChValueSpecific<T> val(*mptr, "", 0);
+        ChValueSpecific<T> specVal(mptr, bVal.name(), bVal.flags(), bVal.GetCausality(), bVal.GetVariability());
         if (this->external_ptr_id.find(idptr) != this->external_ptr_id.end()) {
             already_stored = true;
             ext_ID = external_ptr_id[idptr];
         }
-        if (this->external_tags.size()) {
-            if (val.HasGetTag())
-                if (this->external_tags.find(val.CallGetTag()) != this->external_tags.end()) {
+        if (mptr && this->external_tags.size()) {
+            if (specVal.HasGetTag())
+                if (this->external_tags.find(specVal.CallGetTag()) != this->external_tags.end()) {
                     already_stored = true;
-                    ext_ID = val.CallGetTag();
+                    ext_ID = specVal.CallGetTag();
                 }
         }
-        if (!already_stored) {    
-            PutPointer(val, already_stored, obj_ID);
+        if (!already_stored) {
+            PutPointer(specVal, already_stored, obj_ID);
         }
-        ChValueSpecific<T> specVal(
-            *mptr, bVal.name(), bVal.flags(), bVal.GetCausality(),
-            bVal.GetVariability()); 
-        //this->out_ref(specVal, already_stored, obj_ID, ext_ID); 
-        this->out_ref_sharedptr(specVal, std::shared_ptr<void>(bVal.value(),idptr), already_stored, obj_ID, ext_ID); 
+        this->out_ref_sharedptr(specVal, std::shared_ptr<void>(bVal.value(), idptr), already_stored, obj_ID, ext_ID);
     }
 
     // trick to call out_ref on raw pointers:
     template <class T>
-    void out(ChNameValue<T*> bVal) {
+    void out(ChValueSpecific<T*> bVal) {
         T* mptr = bVal.value();
         void* idptr = getVoidPointer<T>(mptr);
 
-        if (this->cut_all_pointers || 
-            this->cut_pointers.find(idptr) != this->cut_pointers.end() ||
-            (this->cut_shallow_pointers && (bVal.flags() & NVP_SHALLOW))
-            )
+        if (this->cut_all_pointers || this->cut_pointers.find(idptr) != this->cut_pointers.end() || (this->cut_shallow_pointers && (bVal.flags() & NVP_SHALLOW)))
             return;
 
         bool already_stored = false;
         size_t obj_ID = 0;
         size_t ext_ID = 0;
-        ChValueSpecific<T> val(*mptr, "", 0);
+        ChValueSpecific<T> specVal(mptr, bVal.name(), bVal.flags(), bVal.GetCausality(), bVal.GetVariability());
         if (this->external_ptr_id.find(idptr) != this->external_ptr_id.end()) {
             already_stored = true;
             ext_ID = external_ptr_id[idptr];
         }
-        if (this->external_tags.size()) {
-            if (val.HasGetTag())
-                if (this->external_tags.find(val.CallGetTag()) != this->external_tags.end()) {
+        if (mptr && this->external_tags.size()) {
+            if (specVal.HasGetTag())
+                if (this->external_tags.find(specVal.CallGetTag()) != this->external_tags.end()) {
                     already_stored = true;
-                    ext_ID = val.CallGetTag();
+                    ext_ID = specVal.CallGetTag();
                 }
         }
         if (!already_stored) {
-            PutPointer(val, already_stored, obj_ID);
+            PutPointer(specVal, already_stored, obj_ID);
         }
-        ChValueSpecific<T> specVal(*mptr, bVal.name(), bVal.flags(), bVal.GetCausality(), bVal.GetVariability());
         this->out_ref(specVal, already_stored, obj_ID,
                       ext_ID);  // note, this class name is not platform independent
     }
 
     // trick to apply 'virtual out..' on remaining C++ object, that has a function "ArchiveOut"
     template <class T>
-    void out(ChNameValue<T> bVal) {
+    void out(ChValueSpecific<T> bVal) {
         bool tracked = false;
         size_t obj_ID = 0;
         if (bVal.flags() & NVP_TRACK_OBJECT) {
             bool already_stored;
-            T* mptr = &bVal.value();
-            ChValueSpecific<T> val(*mptr, "", 0);
-            PutPointer(val, already_stored, obj_ID);
+            PutPointer(bVal, already_stored, obj_ID);
             if (already_stored) {
-                throw std::runtime_error("Cannot serialize tracked object '" + std::string(bVal.name()) +
-                                         "' by value, AFTER already serialized by pointer.");
+                throw std::runtime_error("Cannot serialize tracked object '" + std::string(bVal.name()) + "' by value, AFTER already serialized by pointer.");
             }
             tracked = true;
         }
-        ChValueSpecific<T> specVal(bVal.value(), bVal.name(), bVal.flags(), bVal.GetCausality(), bVal.GetVariability());
-        this->out(specVal, tracked, obj_ID);
+        this->out(bVal, tracked, obj_ID);
     }
 
     /// Operator to allow easy serialization as myarchive << mydata;
     template <class T>
-    ChArchiveOut& operator<<(ChNameValue<T> bVal) {
+    ChArchiveOut& operator<<(ChValueSpecific<T> bVal) {
         this->out(bVal);
         return (*this);
     }
@@ -1314,7 +1291,7 @@ class ChApi ChArchiveOut : public ChArchive {
     // for backward compatibility
     void VersionWrite(int iv) {
         if (use_versions) {
-            this->out(ChNameValue<int>("_version", iv));
+            this->out(ChValueSpecific<int>("_version", iv));
         }
     }
 
@@ -1428,22 +1405,22 @@ class ChApi ChArchiveIn : public ChArchive {
     //
 
     // for integral types:
-    virtual bool in(ChNameValue<bool> bVal) = 0;
-    virtual bool in(ChNameValue<int> bVal) = 0;
-    virtual bool in(ChNameValue<double> bVal) = 0;
-    virtual bool in(ChNameValue<float> bVal) = 0;
-    virtual bool in(ChNameValue<char> bVal) = 0;
-    virtual bool in(ChNameValue<unsigned int> bVal) = 0;
-    virtual bool in(ChNameValue<std::string> bVal) = 0;
-    virtual bool in(ChNameValue<unsigned long> bVal) = 0;
-    virtual bool in(ChNameValue<unsigned long long> bVal) = 0;
-    virtual bool in(ChNameValue<ChEnumMapperBase> bVal) = 0;
+    virtual bool in(ChValueSpecific<bool> bVal) = 0;
+    virtual bool in(ChValueSpecific<int> bVal) = 0;
+    virtual bool in(ChValueSpecific<double> bVal) = 0;
+    virtual bool in(ChValueSpecific<float> bVal) = 0;
+    virtual bool in(ChValueSpecific<char> bVal) = 0;
+    virtual bool in(ChValueSpecific<unsigned int> bVal) = 0;
+    virtual bool in(ChValueSpecific<std::string> bVal) = 0;
+    virtual bool in(ChValueSpecific<unsigned long> bVal) = 0;
+    virtual bool in(ChValueSpecific<unsigned long long> bVal) = 0;
+    virtual bool in(ChValueSpecific<ChEnumMapperBase> bVal) = 0;
 
     // for custom C++ objects - see 'wrapping' trick below
-    virtual bool in(ChNameValue<ChFunctorArchiveIn> bVal) = 0;
+    virtual bool in(ChValueSpecific<ChFunctorArchiveIn> bVal) = 0;
 
     // for pointed objects (return pointer of created object if new allocation, if reused just return null)
-    virtual bool in_ref(ChNameValue<ChFunctorArchiveIn> bVal, void** ptr, std::string& true_classname) = 0;
+    virtual bool in_ref(ChValueSpecific<ChFunctorArchiveIn> bVal, void** ptr, std::string& true_classname) = 0;
 
     // for wrapping arrays and lists
     virtual bool in_array_pre(const std::string& name, size_t& msize) = 0;
@@ -1454,15 +1431,15 @@ class ChApi ChArchiveIn : public ChArchive {
 
     // trick to wrap enum mappers:
     template <class T>
-    bool in(ChNameValue<ChEnumMapper<T>> bVal) {
-        ChNameValue<ChEnumMapperBase> tmpnv(bVal.name(), bVal.value(), bVal.flags(), bVal.GetCausality(),
+    bool in(ChValueSpecific<ChEnumMapper<T>> bVal) {
+        ChValueSpecific<ChEnumMapperBase> tmpnv(bVal.name(), bVal.value(), bVal.flags(), bVal.GetCausality(),
                                             bVal.GetVariability());
         return this->in(tmpnv);
     }
 
     // trick to wrap C++ fixed-size arrays:
     template <class T, size_t N>
-    bool in(ChNameValue<T[N]> bVal) {
+    bool in(ChValueSpecific<T[N]> bVal) {
         size_t arraysize;
         if (!this->in_array_pre(bVal.name(), arraysize))
             return false;
@@ -1472,7 +1449,7 @@ class ChApi ChArchiveIn : public ChArchive {
         }
         for (size_t i = 0; i < arraysize; ++i) {
             T element;
-            ChNameValue<T> array_val(std::to_string(i), element);
+            ChValueSpecific<T> array_val(std::to_string(i), element);
             this->in(array_val);
             bVal.value()[i] = element;
             this->in_array_between(bVal.name());
@@ -1483,7 +1460,7 @@ class ChApi ChArchiveIn : public ChArchive {
 
     // trick to wrap std::vector container
     template <class T>
-    bool in(ChNameValue<std::vector<T>> bVal) {
+    bool in(ChValueSpecific<std::vector<T>> bVal) {
         bVal.value().clear();
         size_t arraysize;
         if (!this->in_array_pre(bVal.name(), arraysize))  // TODO: DARIOM check why it was commented out
@@ -1491,7 +1468,7 @@ class ChApi ChArchiveIn : public ChArchive {
         bVal.value().resize(arraysize);
         for (size_t i = 0; i < arraysize; ++i) {
             T element;
-            ChNameValue<T> array_val(std::to_string(i), element);
+            ChValueSpecific<T> array_val(std::to_string(i), element);
             this->in(array_val);
             bVal.value()[i] = element;
             this->in_array_between(bVal.name());
@@ -1502,14 +1479,14 @@ class ChApi ChArchiveIn : public ChArchive {
 
     // trick to wrap std::list container
     template <class T>
-    bool in(ChNameValue<std::list<T>> bVal) {
+    bool in(ChValueSpecific<std::list<T>> bVal) {
         bVal.value().clear();
         size_t arraysize;
         if (!this->in_array_pre(bVal.name(), arraysize))
             return false;
         for (size_t i = 0; i < arraysize; ++i) {
             T element;
-            ChNameValue<T> array_val(std::to_string(i), element);
+            ChValueSpecific<T> array_val(std::to_string(i), element);
             this->in(array_val);
             bVal.value().push_back(element);
             this->in_array_between(bVal.name());
@@ -1520,30 +1497,30 @@ class ChApi ChArchiveIn : public ChArchive {
 
     // trick to wrap std::pair container
     template <class T, class Tv>
-    bool in(ChNameValue<std::pair<T, Tv>> bVal) {
+    bool in(ChValueSpecific<std::pair<T, Tv>> bVal) {
         _wrap_pair<T, Tv> mpair(bVal.value());
-        ChNameValue<_wrap_pair<T, Tv>> pair_val(bVal.name(), mpair);
+        ChValueSpecific<_wrap_pair<T, Tv>> pair_val(bVal.name(), mpair);
         return this->in(pair_val);
     }
 
     // trick to wrap std::complex container
     template <class T>
-    bool in(ChNameValue<std::complex<T>> bVal) {
+    bool in(ChValueSpecific<std::complex<T>> bVal) {
         _wrap_complex<T> cplx(bVal.value());
-        ChNameValue<_wrap_complex<T>> cplx_val(bVal.name(), cplx);
+        ChValueSpecific<_wrap_complex<T>> cplx_val(bVal.name(), cplx);
         return this->in(cplx_val);
     }
 
     // trick to wrap std::unordered_map container
     template <class T, class Tv>
-    bool in(ChNameValue<std::unordered_map<T, Tv>> bVal) {
+    bool in(ChValueSpecific<std::unordered_map<T, Tv>> bVal) {
         bVal.value().clear();
         size_t arraysize;
         if (!this->in_array_pre(bVal.name(), arraysize))
             return false;
         for (size_t i = 0; i < arraysize; ++i) {
             std::pair<T, Tv> mpair;
-            ChNameValue<std::pair<T, Tv>> array_val(std::to_string(i), mpair);
+            ChValueSpecific<std::pair<T, Tv>> array_val(std::to_string(i), mpair);
             this->in(array_val);
             // store in map; constant time:
             bVal.value()[mpair.first] = mpair.second;
@@ -1555,14 +1532,14 @@ class ChApi ChArchiveIn : public ChArchive {
 
     // trick to wrap std::unordered_set container
     template <class T>
-    bool in(ChNameValue<std::unordered_set<T>> bVal) {
+    bool in(ChValueSpecific<std::unordered_set<T>> bVal) {
         bVal.value().clear();
         size_t arraysize;
         if (!this->in_array_pre(bVal.name(), arraysize))
             return false;
         for (size_t i = 0; i < arraysize; ++i) {
             T melement;
-            ChNameValue<T> array_val(std::to_string(i), melement);
+            ChValueSpecific<T> array_val(std::to_string(i), melement);
             this->in(array_val);
             // store in map; constant time:
             bVal.value().insert(melement);
@@ -1574,14 +1551,14 @@ class ChApi ChArchiveIn : public ChArchive {
 
     // trick to wrap std::map container
     template <class T, class Tv>
-    bool in(ChNameValue<std::map<T, Tv>> bVal) {
+    bool in(ChValueSpecific<std::map<T, Tv>> bVal) {
         bVal.value().clear();
         size_t arraysize;
         if (!this->in_array_pre(bVal.name(), arraysize))
             return false;
         for (size_t i = 0; i < arraysize; ++i) {
             std::pair<T, Tv> mpair;
-            ChNameValue<std::pair<T, Tv>> array_val(std::to_string(i), mpair);
+            ChValueSpecific<std::pair<T, Tv>> array_val(std::to_string(i), mpair);
             this->in(array_val);
             // store in map; constant time:
             bVal.value()[mpair.first] = mpair.second;
@@ -1593,10 +1570,10 @@ class ChApi ChArchiveIn : public ChArchive {
 
     // trick to call in_ref on ChSharedPointer:
     template <class T>
-    bool in(ChNameValue<std::shared_ptr<T>> bVal) {
+    bool in(ChValueSpecific<std::shared_ptr<T>> bVal) {
         T* mptr;
         ChFunctorArchiveInSpecificPtr<T> specFuncA(&mptr);
-        ChNameValue<ChFunctorArchiveIn> mtmp(bVal.name(), specFuncA, bVal.flags(), bVal.GetCausality(),
+        ChValueSpecific<ChFunctorArchiveIn> mtmp(bVal.name(), specFuncA, bVal.flags(), bVal.GetCausality(),
                                              bVal.GetVariability());
         void* newptr;
         std::string true_classname;
@@ -1645,27 +1622,27 @@ class ChApi ChArchiveIn : public ChArchive {
 
     // trick to call in_ref on raw pointers:
     template <class T>
-    bool in(ChNameValue<T*> bVal) {
+    bool in(ChValueSpecific<T*> bVal) {
         ChFunctorArchiveInSpecificPtr<T> specFuncA(&bVal.value());
         void* newptr;
         std::string true_classname;
-        return this->in_ref(ChNameValue<ChFunctorArchiveIn>(bVal.name(), specFuncA, bVal.flags(), bVal.GetCausality(),
+        return this->in_ref(ChValueSpecific<ChFunctorArchiveIn>(bVal.name(), specFuncA, bVal.flags(), bVal.GetCausality(),
                                                             bVal.GetVariability()),
                             &newptr, true_classname);
     }
 
     // trick to apply 'virtual in..' on C++ objects that has a function "ArchiveIn":
     template <class T>
-    bool in(ChNameValue<T> bVal) {
+    bool in(ChValueSpecific<T> bVal) {
         ChFunctorArchiveInSpecific<T> specFuncA(&bVal.value());
-        return this->in(ChNameValue<ChFunctorArchiveIn>(bVal.name(), specFuncA, bVal.flags(), bVal.GetCausality(),
+        return this->in(ChValueSpecific<ChFunctorArchiveIn>(bVal.name(), specFuncA, bVal.flags(), bVal.GetCausality(),
                                                         bVal.GetVariability()));
     }
 
     /// Operator to allow easy serialization as   myarchive << mydata;
 
     template <class T>
-    ChArchiveIn& operator>>(ChNameValue<T> bVal) {
+    ChArchiveIn& operator>>(ChValueSpecific<T> bVal) {
         this->in(bVal);
         return (*this);
     }
@@ -1674,7 +1651,7 @@ class ChApi ChArchiveIn : public ChArchive {
     int VersionRead() {
         if (use_versions) {
             int mver = 99999;
-            if (!this->in(ChNameValue<int>("_version", mver)))
+            if (!this->in(ChValueSpecific<int>("_version", mver)))
                 return 99999;
             return mver;
         }
@@ -1702,7 +1679,7 @@ class ChApi ChArchiveIn : public ChArchive {
 
 template <class TClass>
 void ChValueSpecific<TClass>::CallOut(ChArchiveOut& archive_out) {
-    archive_out.out(CHNVP(*this->_ptr_to_val, this->_name.c_str()));
+    archive_out.out(*this);
 }
 
 /// @} chrono_serialization

@@ -22,49 +22,49 @@ void ChArchiveOutASCII::indent() {
     for (int i = 0; i < tablevel; ++i)
         m_ostream << "\t";
 }
-void ChArchiveOutASCII::out(ChNameValue<unsigned int> bVal) {
+void ChArchiveOutASCII::out(ChValueSpecific<unsigned int> bVal) {
     indent();
     if (!suppress_names)
         m_ostream << bVal.name() << "\t";
     m_ostream << bVal.value();
     m_ostream << "\n";
 }
-void ChArchiveOutASCII::out(ChNameValue<char> bVal) {
+void ChArchiveOutASCII::out(ChValueSpecific<char> bVal) {
     indent();
     m_ostream << bVal.name();
     m_ostream << "\t";
     m_ostream << bVal.value();
     m_ostream << "\n";
 }
-void ChArchiveOutASCII::out(ChNameValue<float> bVal) {
+void ChArchiveOutASCII::out(ChValueSpecific<float> bVal) {
     indent();
     if (!suppress_names)
         m_ostream << bVal.name() << "\t";
     m_ostream << bVal.value();
     m_ostream << "\n";
 }
-void ChArchiveOutASCII::out(ChNameValue<double> bVal) {
+void ChArchiveOutASCII::out(ChValueSpecific<double> bVal) {
     indent();
     if (!suppress_names)
         m_ostream << bVal.name() << "\t";
     m_ostream << bVal.value();
     m_ostream << "\n";
 }
-void ChArchiveOutASCII::out(ChNameValue<int> bVal) {
+void ChArchiveOutASCII::out(ChValueSpecific<int> bVal) {
     indent();
     if (!suppress_names)
         m_ostream << bVal.name() << "\t";
     m_ostream << bVal.value();
     m_ostream << "\n";
 }
-void ChArchiveOutASCII::out(ChNameValue<bool> bVal) {
+void ChArchiveOutASCII::out(ChValueSpecific<bool> bVal) {
     indent();
     if (!suppress_names)
         m_ostream << bVal.name() << "\t";
     m_ostream << bVal.value();
     m_ostream << "\n";
 }
-void ChArchiveOutASCII::out(ChNameValue<std::string> bVal) {
+void ChArchiveOutASCII::out(ChValueSpecific<std::string> bVal) {
     indent();
     if (!suppress_names)
         m_ostream << bVal.name() << "\t";
@@ -72,21 +72,21 @@ void ChArchiveOutASCII::out(ChNameValue<std::string> bVal) {
     m_ostream << bVal.value();
     m_ostream << "\"\n";
 }
-void ChArchiveOutASCII::out(ChNameValue<unsigned long> bVal) {
+void ChArchiveOutASCII::out(ChValueSpecific<unsigned long> bVal) {
     indent();
     if (!suppress_names)
         m_ostream << bVal.name() << "\t";
     m_ostream << bVal.value();
     m_ostream << "\n";
 }
-void ChArchiveOutASCII::out(ChNameValue<unsigned long long> bVal) {
+void ChArchiveOutASCII::out(ChValueSpecific<unsigned long long> bVal) {
     indent();
     if (!suppress_names)
         m_ostream << bVal.name() << "\t";
     m_ostream << bVal.value();
     m_ostream << "\n";
 }
-void ChArchiveOutASCII::out(ChNameValue<ChEnumMapperBase> bVal) {
+void ChArchiveOutASCII::out(ChValueSpecific<ChEnumMapperBase> bVal) {
     indent();
     if (!suppress_names)
         m_ostream << bVal.name() << "\t";

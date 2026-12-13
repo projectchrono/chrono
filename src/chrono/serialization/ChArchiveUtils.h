@@ -32,17 +32,17 @@ public:
 
 	virtual ~ChArchivePointerMap() {}
 
-	virtual void out(ChNameValue<bool> bVal) {};
-	virtual void out(ChNameValue<int> bVal) {};
-	virtual void out(ChNameValue<double> bVal) {};
-	virtual void out(ChNameValue<float> bVal) {};
-	virtual void out(ChNameValue<char> bVal) {};
-	virtual void out(ChNameValue<unsigned int> bVal) {};
-	virtual void out(ChNameValue<unsigned long> bVal) {};
-	virtual void out(ChNameValue<unsigned long long> bVal) {};
-	virtual void out(ChNameValue<ChEnumMapperBase> bVal) {};
-	virtual void out(ChNameValue<const char*> bVal) {};
-	virtual void out(ChNameValue<std::string> bVal) {};
+	virtual void out(ChValueSpecific<bool> bVal) {};
+	virtual void out(ChValueSpecific<int> bVal) {};
+	virtual void out(ChValueSpecific<double> bVal) {};
+	virtual void out(ChValueSpecific<float> bVal) {};
+	virtual void out(ChValueSpecific<char> bVal) {};
+	virtual void out(ChValueSpecific<unsigned int> bVal) {};
+	virtual void out(ChValueSpecific<unsigned long> bVal) {};
+	virtual void out(ChValueSpecific<unsigned long long> bVal) {};
+	virtual void out(ChValueSpecific<ChEnumMapperBase> bVal) {};
+	virtual void out(ChValueSpecific<const char*> bVal) {};
+	virtual void out(ChValueSpecific<std::string> bVal) {};
 	virtual void out_array_pre(ChValue& bVal, size_t size) {};
 	virtual void out_array_between(ChValue& bVal, size_t size) {};
 	virtual void out_array_end(ChValue& bVal, size_t size) {};
@@ -121,17 +121,17 @@ public:
 
 	virtual ~ChArchiveSetUniqueTags() {}
 
-	virtual void out(ChNameValue<bool> bVal) {};
-	virtual void out(ChNameValue<int> bVal) {};
-	virtual void out(ChNameValue<double> bVal) {};
-	virtual void out(ChNameValue<float> bVal) {};
-	virtual void out(ChNameValue<char> bVal) {};
-	virtual void out(ChNameValue<unsigned int> bVal) {};
-	virtual void out(ChNameValue<unsigned long> bVal) {};
-	virtual void out(ChNameValue<unsigned long long> bVal) {};
-	virtual void out(ChNameValue<ChEnumMapperBase> bVal) {};
-	virtual void out(ChNameValue<const char*> bVal) {};
-	virtual void out(ChNameValue<std::string> bVal) {};
+	virtual void out(ChValueSpecific<bool> bVal) {};
+	virtual void out(ChValueSpecific<int> bVal) {};
+	virtual void out(ChValueSpecific<double> bVal) {};
+	virtual void out(ChValueSpecific<float> bVal) {};
+	virtual void out(ChValueSpecific<char> bVal) {};
+	virtual void out(ChValueSpecific<unsigned int> bVal) {};
+	virtual void out(ChValueSpecific<unsigned long> bVal) {};
+	virtual void out(ChValueSpecific<unsigned long long> bVal) {};
+	virtual void out(ChValueSpecific<ChEnumMapperBase> bVal) {};
+	virtual void out(ChValueSpecific<const char*> bVal) {};
+	virtual void out(ChValueSpecific<std::string> bVal) {};
 	virtual void out_array_pre(ChValue& bVal, size_t size) {};
 	virtual void out_array_between(ChValue& bVal, size_t size) {};
 	virtual void out_array_end(ChValue& bVal, size_t size) {};

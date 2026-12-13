@@ -35,18 +35,18 @@ class ChApi ChArchiveOutXML : public ChArchiveOut {
 
     void indent();
 
-    virtual void out(ChNameValue<bool> bVal);
-    virtual void out(ChNameValue<int> bVal);
-    virtual void out(ChNameValue<double> bVal);
-    virtual void out(ChNameValue<float> bVal);
-    virtual void out(ChNameValue<unsigned int> bVal);
-    virtual void out(ChNameValue<unsigned long> bVal);
-    virtual void out(ChNameValue<unsigned long long> bVal);
-    virtual void out(ChNameValue<ChEnumMapperBase> bVal);
+    virtual void out(ChValueSpecific<bool> bVal);
+    virtual void out(ChValueSpecific<int> bVal);
+    virtual void out(ChValueSpecific<double> bVal);
+    virtual void out(ChValueSpecific<float> bVal);
+    virtual void out(ChValueSpecific<unsigned int> bVal);
+    virtual void out(ChValueSpecific<unsigned long> bVal);
+    virtual void out(ChValueSpecific<unsigned long long> bVal);
+    virtual void out(ChValueSpecific<ChEnumMapperBase> bVal);
 
-    virtual void out(ChNameValue<char> bVal);
-    virtual void out(ChNameValue<const char*> bVal);
-    virtual void out(ChNameValue<std::string> bVal);
+    virtual void out(ChValueSpecific<char> bVal);
+    virtual void out(ChValueSpecific<const char*> bVal);
+    virtual void out(ChValueSpecific<std::string> bVal);
 
     virtual void out_array_pre(ChValue& bVal, size_t msize);
     virtual void out_array_between(ChValue& bVal, size_t msize);
@@ -74,16 +74,16 @@ class ChApi ChArchiveInXML : public ChArchiveIn {
 
     rapidxml::xml_node<>* GetValueFromNameOrArray(const std::string& mname);
 
-    virtual bool in(ChNameValue<bool> bVal) override;
-    virtual bool in(ChNameValue<int> bVal) override;
-    virtual bool in(ChNameValue<double> bVal) override;
-    virtual bool in(ChNameValue<float> bVal) override;
-    virtual bool in(ChNameValue<char> bVal) override;
-    virtual bool in(ChNameValue<unsigned int> bVal) override;
-    virtual bool in(ChNameValue<std::string> bVal) override;
-    virtual bool in(ChNameValue<unsigned long> bVal) override;
-    virtual bool in(ChNameValue<unsigned long long> bVal) override;
-    virtual bool in(ChNameValue<ChEnumMapperBase> bVal) override;
+    virtual bool in(ChValueSpecific<bool> bVal) override;
+    virtual bool in(ChValueSpecific<int> bVal) override;
+    virtual bool in(ChValueSpecific<double> bVal) override;
+    virtual bool in(ChValueSpecific<float> bVal) override;
+    virtual bool in(ChValueSpecific<char> bVal) override;
+    virtual bool in(ChValueSpecific<unsigned int> bVal) override;
+    virtual bool in(ChValueSpecific<std::string> bVal) override;
+    virtual bool in(ChValueSpecific<unsigned long> bVal) override;
+    virtual bool in(ChValueSpecific<unsigned long long> bVal) override;
+    virtual bool in(ChValueSpecific<ChEnumMapperBase> bVal) override;
 
     /// For wrapping arrays and lists
     virtual bool in_array_pre(const std::string& name, size_t& msize) override;
@@ -92,10 +92,10 @@ class ChApi ChArchiveInXML : public ChArchiveIn {
     virtual void in_array_end(const std::string& name) override;
 
     /// For custom c++ objects:
-    virtual bool in(ChNameValue<ChFunctorArchiveIn> bVal) override;
+    virtual bool in(ChValueSpecific<ChFunctorArchiveIn> bVal) override;
 
     /// For objects to construct, return non-null ptr if new object, return null ptr if just reused obj
-    virtual bool in_ref(ChNameValue<ChFunctorArchiveIn> bVal, void** ptr, std::string& true_classname) override;
+    virtual bool in_ref(ChValueSpecific<ChFunctorArchiveIn> bVal, void** ptr, std::string& true_classname) override;
 
     virtual bool TryTolerateMissingTokens(bool try_tolerate) override;
 

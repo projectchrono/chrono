@@ -6,48 +6,48 @@ ChArchiveOutBinary::ChArchiveOutBinary(std::ostream& stream_out) : m_ostream(str
 
 ChArchiveOutBinary::~ChArchiveOutBinary() {}
 
-void ChArchiveOutBinary::out(ChNameValue<unsigned int> bVal) {
+void ChArchiveOutBinary::out(ChValueSpecific<unsigned int> bVal) {
     write(bVal.value());
 }
 
-void ChArchiveOutBinary::out(ChNameValue<char> bVal) {
+void ChArchiveOutBinary::out(ChValueSpecific<char> bVal) {
     write(bVal.value());
 }
 
-void ChArchiveOutBinary::out(ChNameValue<float> bVal) {
+void ChArchiveOutBinary::out(ChValueSpecific<float> bVal) {
     write(bVal.value());
 }
 
-void ChArchiveOutBinary::out(ChNameValue<double> bVal) {
+void ChArchiveOutBinary::out(ChValueSpecific<double> bVal) {
     write(bVal.value());
 }
 
-void ChArchiveOutBinary::out(ChNameValue<int> bVal) {
+void ChArchiveOutBinary::out(ChValueSpecific<int> bVal) {
     write(bVal.value());
 }
 
-void ChArchiveOutBinary::out(ChNameValue<bool> bVal) {
+void ChArchiveOutBinary::out(ChValueSpecific<bool> bVal) {
     write(bVal.value());
 }
 
-void ChArchiveOutBinary::out(ChNameValue<unsigned long> bVal) {
+void ChArchiveOutBinary::out(ChValueSpecific<unsigned long> bVal) {
     write(bVal.value());
 }
 
-void ChArchiveOutBinary::out(ChNameValue<unsigned long long> bVal) {
+void ChArchiveOutBinary::out(ChValueSpecific<unsigned long long> bVal) {
     write(bVal.value());
 }
 
-void ChArchiveOutBinary::out(ChNameValue<ChEnumMapperBase> bVal) {
+void ChArchiveOutBinary::out(ChValueSpecific<ChEnumMapperBase> bVal) {
     int int_val = bVal.value().GetValueAsInt();
     write(int_val);
 }
 
-void ChArchiveOutBinary::out(ChNameValue<const char*> bVal) {
+void ChArchiveOutBinary::out(ChValueSpecific<const char*> bVal) {
     write(bVal.value());
 }
 
-void ChArchiveOutBinary::out(ChNameValue<std::string> bVal) {
+void ChArchiveOutBinary::out(ChValueSpecific<std::string> bVal) {
     write(bVal.value());
 }
 
@@ -137,46 +137,46 @@ ChArchiveInBinary::ChArchiveInBinary(std::istream& stream_in) : m_istream(stream
 
 ChArchiveInBinary::~ChArchiveInBinary() {}
 
-bool ChArchiveInBinary::in(ChNameValue<unsigned int> bVal) {
+bool ChArchiveInBinary::in(ChValueSpecific<unsigned int> bVal) {
     read(bVal.value());
     return true;
 }
 
-bool ChArchiveInBinary::in(ChNameValue<char> bVal) {
+bool ChArchiveInBinary::in(ChValueSpecific<char> bVal) {
     read(bVal.value());
     return true;
 }
 
-bool ChArchiveInBinary::in(ChNameValue<float> bVal) {
+bool ChArchiveInBinary::in(ChValueSpecific<float> bVal) {
     read(bVal.value());
     return true;
 }
 
-bool ChArchiveInBinary::in(ChNameValue<double> bVal) {
+bool ChArchiveInBinary::in(ChValueSpecific<double> bVal) {
     read(bVal.value());
     return true;
 }
 
 ////Can they merged in just one instance?
 
-bool ChArchiveInBinary::in(ChNameValue<int> bVal) {
+bool ChArchiveInBinary::in(ChValueSpecific<int> bVal) {
     read(bVal.value());
     return true;
 }
 
-bool ChArchiveInBinary::in(ChNameValue<bool> bVal) {
+bool ChArchiveInBinary::in(ChValueSpecific<bool> bVal) {
     char bool_char;
     m_istream.read(&bool_char, sizeof(char));
     bVal.value() = static_cast<bool>(bool_char);
     return true;
 }
 
-bool ChArchiveInBinary::in(ChNameValue<unsigned long> bVal) {
+bool ChArchiveInBinary::in(ChValueSpecific<unsigned long> bVal) {
     read(bVal.value());
     return true;
 }
 
-bool ChArchiveInBinary::in(ChNameValue<unsigned long long> bVal) {
+bool ChArchiveInBinary::in(ChValueSpecific<unsigned long long> bVal) {
     read(bVal.value());
     return true;
 }
@@ -186,7 +186,7 @@ bool ChArchiveInBinary::in_array_pre(const std::string& name, size_t& size) {
     return true;
 }
 
-bool ChArchiveInBinary::in_ref(ChNameValue<ChFunctorArchiveIn> bVal, void** ptr, std::string& true_classname) {
+bool ChArchiveInBinary::in_ref(ChValueSpecific<ChFunctorArchiveIn> bVal, void** ptr, std::string& true_classname) {
     void* new_ptr = nullptr;
 
     std::string entry;
@@ -270,7 +270,7 @@ bool ChArchiveInBinary::in_ref(ChNameValue<ChFunctorArchiveIn> bVal, void** ptr,
 }
 
 //  for custom c++ objects:
-bool ChArchiveInBinary::in(ChNameValue<ChFunctorArchiveIn> bVal) {
+bool ChArchiveInBinary::in(ChValueSpecific<ChFunctorArchiveIn> bVal) {
     if (bVal.flags() & NVP_TRACK_OBJECT) {
         std::string entry;
         size_t obj_ID = 0;
@@ -291,14 +291,14 @@ bool ChArchiveInBinary::in(ChNameValue<ChFunctorArchiveIn> bVal) {
     return true;
 }
 
-bool ChArchiveInBinary::in(ChNameValue<ChEnumMapperBase> bVal) {
+bool ChArchiveInBinary::in(ChValueSpecific<ChEnumMapperBase> bVal) {
     int foo;
     read(foo);
     bVal.value().SetValueAsInt(foo);
     return true;
 }
 
-bool ChArchiveInBinary::in(ChNameValue<std::string> bVal) {
+bool ChArchiveInBinary::in(ChValueSpecific<std::string> bVal) {
     read(bVal.value());
     return true;
 }

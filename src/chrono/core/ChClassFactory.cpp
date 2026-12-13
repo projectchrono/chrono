@@ -12,6 +12,8 @@
 
 #include "chrono/core/ChClassFactory.h"
 
+#include <vector>
+
 namespace chrono {
 
 /// Access the unique class factory here. It is unique even
@@ -34,9 +36,20 @@ ChCastingMap::ChCastingMap(const std::string& from,
                            const std::type_index& from_ti,
                            const std::string& to,
                            const std::type_index& to_ti,
-                           std::function<void*(void*)> conv_ptr_fun,
-                           std::function<std::shared_ptr<void>(std::shared_ptr<void>)> conv_shptr_fun) {
+                           conv_ptr_fun_type conv_ptr_fun,
+                           conv_shptr_fun_type conv_shptr_fun) {
     ChCastingMap::AddCastingFunction(from, from_ti, to, to_ti, conv_ptr_fun, conv_shptr_fun);
+}
+
+ChCastingMap::ChCastingMap(const std::string& from,
+                           const std::type_index& from_ti,
+                           const std::string& to,
+                           const std::type_index& to_ti,
+                           conv_ptr_fun_type conv_ptr_fun,
+                           conv_shptr_fun_type conv_shptr_fun,
+                           conv_ptr_fun_type reverse_ptr_fun,
+                           conv_shptr_fun_type reverse_shptr_fun) {
+    ChCastingMap::AddCastingFunction(from, from_ti, to, to_ti, conv_ptr_fun, conv_shptr_fun, reverse_ptr_fun, reverse_shptr_fun);
 }
 
 ChCastingMap::conv_map_type& ChCastingMap::getCastingMap() {
@@ -49,182 +62,239 @@ ChCastingMap::ti_map_type& ChCastingMap::getTypeIndexMap() {
     return typeindex_map;
 }
 
+ChCastingMap::name_ti_map_type& ChCastingMap::getNameTypeIndexMap() {
+    static ChCastingMap::name_ti_map_type name_typeindex_map;
+    return name_typeindex_map;
+}
+
 std::string ChCastingMap::GetClassnameFromPtrTypeindex(std::type_index typeindex) {
-    return ChCastingMap::getTypeIndexMap()[typeindex];
+    const auto& typeindex_map = ChCastingMap::getTypeIndexMap();
+    auto found = typeindex_map.find(typeindex);
+    return found == typeindex_map.end() ? std::string() : found->second;
+}
+
+template <typename Pointer>
+Pointer ChCastingMap::_convert(const std::type_index& from, const std::type_index& to, Pointer vptr, bool& success, bool strict) {
+    if (from == to) {
+        success = true;
+        return vptr;
+    }
+
+    auto apply = [](const conv_fun_type& conversion, const Pointer& ptr) {
+        if constexpr (std::is_pointer<Pointer>::value) {
+            return conversion.conv_ptr_fun(ptr);
+        } else {
+            return conversion.conv_shptr_fun(ptr);
+        }
+    };
+
+    auto& casting_map = ChCastingMap::getCastingMap();
+    auto from_it = casting_map.find(from);
+    if (from_it != casting_map.end()) {
+        auto direct = from_it->second.find(to);
+        if (direct != from_it->second.end() && (strict || !direct->second.strict_only)) {
+            success = true;
+            return apply(direct->second, vptr);
+        }
+    }
+
+    std::vector<std::pair<std::type_index, Pointer>> pending;
+    std::vector<std::pair<std::type_index, Pointer>> visited;
+    std::vector<Pointer> results;
+    pending.emplace_back(from, vptr);
+
+    while (!pending.empty()) {
+        auto current = std::move(pending.back());
+        pending.pop_back();
+
+        bool seen = false;
+        for (const auto& state : visited) {
+            if (state.first == current.first && state.second == current.second) {
+                seen = true;
+                break;
+            }
+        }
+        if (seen)
+            continue;
+        visited.push_back(current);
+
+        auto outgoing = casting_map.find(current.first);
+        if (outgoing == casting_map.end())
+            continue;
+
+        for (const auto& edge : outgoing->second) {
+            if (!strict && edge.second.strict_only)
+                continue;
+
+            Pointer converted = apply(edge.second, current.second);
+            if (!converted)
+                continue;
+
+            if (edge.first == to) {
+                bool duplicate = false;
+                for (const auto& result : results) {
+                    if (result == converted) {
+                        duplicate = true;
+                        break;
+                    }
+                }
+                if (!duplicate)
+                    results.push_back(converted);
+                continue;
+            }
+
+            auto next = std::make_pair(edge.first, converted);
+            seen = false;
+            for (const auto& state : visited) {
+                if (state.first == next.first && state.second == next.second) {
+                    seen = true;
+                    break;
+                }
+            }
+            if (!seen)
+                pending.push_back(std::move(next));
+        }
+    }
+
+    success = results.size() == 1;
+    return success ? results.front() : vptr;
 }
 
 void* ChCastingMap::Convert(const std::string& from, const std::string& to, void* vptr) {
-    if (from.compare(to) == 0)
+    if (from == to)
         return vptr;
 
-    bool success = true;
-    return ChCastingMap::_convert(from, to, vptr, success);
+    const auto& name_map = ChCastingMap::getNameTypeIndexMap();
+    auto from_it = name_map.find(from);
+    auto to_it = name_map.find(to);
+    if (from_it == name_map.end() || to_it == name_map.end())
+        return vptr;
+
+    bool success = false;
+    return ChCastingMap::_convert(from_it->second, to_it->second, vptr, success, false);
 }
 
 void* ChCastingMap::Convert(const std::string& from, const std::type_index& to_ti, void* vptr) {
     std::string to = ChCastingMap::GetClassnameFromPtrTypeindex(to_ti);
-    if (to.compare("") == 0 || from.compare(to) == 0)
+    if (to.empty() || from == to)
         return vptr;
 
-    bool success = true;
-    return ChCastingMap::_convert(from, to, vptr, success);
+    const auto& name_map = ChCastingMap::getNameTypeIndexMap();
+    auto from_it = name_map.find(from);
+    if (from_it == name_map.end())
+        return vptr;
+
+    bool success = false;
+    return ChCastingMap::_convert(from_it->second, to_ti, vptr, success, false);
 }
 
 void* ChCastingMap::Convert(const std::type_index& from_ti, const std::string& to, void* vptr) {
     std::string from = ChCastingMap::GetClassnameFromPtrTypeindex(from_ti);
-    if (from.compare("") == 0 || from.compare(to) == 0)
+    if (from.empty() || from == to)
         return vptr;
 
-    bool success = true;
-    return ChCastingMap::_convert(from, to, vptr, success);
+    const auto& name_map = ChCastingMap::getNameTypeIndexMap();
+    auto to_it = name_map.find(to);
+    if (to_it == name_map.end())
+        return vptr;
+
+    bool success = false;
+    return ChCastingMap::_convert(from_ti, to_it->second, vptr, success, false);
 }
 
 void* ChCastingMap::Convert(const std::type_index& from_ti, const std::type_index& to_ti, void* vptr) {
-    std::string from = ChCastingMap::GetClassnameFromPtrTypeindex(from_ti);
+    bool success = false;
+    return ChCastingMap::_convert(from_ti, to_ti, vptr, success, false);
+}
+
+std::shared_ptr<void> ChCastingMap::Convert(const std::string& from, const std::string& to, std::shared_ptr<void> vptr) {
+    if (from == to)
+        return vptr;
+
+    const auto& name_map = ChCastingMap::getNameTypeIndexMap();
+    auto from_it = name_map.find(from);
+    auto to_it = name_map.find(to);
+    if (from_it == name_map.end() || to_it == name_map.end())
+        return vptr;
+
+    bool success = false;
+    return ChCastingMap::_convert(from_it->second, to_it->second, std::move(vptr), success, false);
+}
+
+std::shared_ptr<void> ChCastingMap::Convert(const std::string& from, const std::type_index& to_ti, std::shared_ptr<void> vptr) {
     std::string to = ChCastingMap::GetClassnameFromPtrTypeindex(to_ti);
-    if (from.compare("") == 0 || to.compare("") == 0 || from.compare(to) == 0)
+    if (to.empty() || from == to)
         return vptr;
 
-    bool success = true;
-    return ChCastingMap::_convert(from, to, vptr, success);
-}
-
-std::shared_ptr<void> ChCastingMap::Convert(const std::string& from,
-                                            const std::string& to,
-                                            std::shared_ptr<void> vptr) {
-    if (from.compare(to) == 0)
-        return vptr;
-    bool success = true;
-    return ChCastingMap::_convert(from, to, vptr, success);
-}
-
-std::shared_ptr<void> ChCastingMap::Convert(const std::string& from,
-                                            const std::type_index& to_ti,
-                                            std::shared_ptr<void> vptr) {
-    std::string to = ChCastingMap::GetClassnameFromPtrTypeindex(to_ti);
-    if (to.compare("") == 0 || from.compare(to) == 0)
+    const auto& name_map = ChCastingMap::getNameTypeIndexMap();
+    auto from_it = name_map.find(from);
+    if (from_it == name_map.end())
         return vptr;
 
-    bool success = true;
-    return ChCastingMap::_convert(from, to, vptr, success);
+    bool success = false;
+    return ChCastingMap::_convert(from_it->second, to_ti, std::move(vptr), success, false);
 }
 
-std::shared_ptr<void> ChCastingMap::Convert(const std::type_index& from_ti,
-                                            const std::string& to,
-                                            std::shared_ptr<void> vptr) {
+std::shared_ptr<void> ChCastingMap::Convert(const std::type_index& from_ti, const std::string& to, std::shared_ptr<void> vptr) {
     std::string from = ChCastingMap::GetClassnameFromPtrTypeindex(from_ti);
-    if (from.compare("") == 0 || from.compare(to) == 0)
+    if (from.empty() || from == to)
         return vptr;
 
-    bool success = true;
-    return ChCastingMap::_convert(from, to, vptr, success);
-}
-
-std::shared_ptr<void> ChCastingMap::Convert(const std::type_index& from_ti,
-                                            const std::type_index& to_ti,
-                                            std::shared_ptr<void> vptr) {
-    std::string from = ChCastingMap::GetClassnameFromPtrTypeindex(from_ti);
-    std::string to = ChCastingMap::GetClassnameFromPtrTypeindex(to_ti);
-    if (from.compare("") == 0 || to.compare("") == 0 || from.compare(to) == 0)
+    const auto& name_map = ChCastingMap::getNameTypeIndexMap();
+    auto to_it = name_map.find(to);
+    if (to_it == name_map.end())
         return vptr;
 
-    bool success = true;
-    return ChCastingMap::_convert(from, to, vptr, success);
+    bool success = false;
+    return ChCastingMap::_convert(from_ti, to_it->second, std::move(vptr), success, false);
 }
 
-void* ChCastingMap::_convert(const std::string& from, const std::string& to, void* vptr, bool& success) {
-    ChCastingMap::conv_map_type& casting_map = ChCastingMap::getCastingMap();
-
-    // look for a direct conversion from 'from' to 'to'
-    ChCastingMap::conv_map_type::iterator conv_it = casting_map.find(std::make_pair(from, to));
-    if (conv_it != casting_map.end()) {
-        success = true;
-        return conv_it->second.first(vptr);
-    } else {
-        // since a *direct* conversion does not exist, it might be that a multi-step conversion is viable:
-        // from --> intermediate --> to
-        // look for a conversion from 'from' to 'intermediate'; if exists, convert from 'intermediate' to 'to'
-        for (ChCastingMap::conv_map_type::iterator from_it = casting_map.begin(); from_it != casting_map.end();
-             ++from_it) {
-            if (from_it->first.first.compare(from) == 0) {
-                bool from_intermediate_success = false;
-                std::string intermediate = from_it->first.second;
-                // convert from 'from' to 'intermediate': it should be trivial
-                void* intermediate_ptr = ChCastingMap::_convert(from, intermediate, vptr, from_intermediate_success);
-                assert(
-                    from_intermediate_success &&
-                    "Developer error: the conversion was expected to successfully execute but something went wrong.");
-                // the intermediate_ptr is now of type intermediate; let's see if it can cast from 'intermediate' to
-                // 'to'
-                void* to_vptr = ChCastingMap::_convert(intermediate, to, intermediate_ptr, success);
-                if (success) {
-                    return to_vptr;
-                }
-            }
-        }
-    }
-
-    success = false;
-    return vptr;
+std::shared_ptr<void> ChCastingMap::Convert(const std::type_index& from_ti, const std::type_index& to_ti, std::shared_ptr<void> vptr) {
+    bool success = false;
+    return ChCastingMap::_convert(from_ti, to_ti, std::move(vptr), success, false);
 }
 
-// TODO: DARIOM this function is completely identical to the other _conver except for:
-// - 'void*' replaced by 'std::shared_ptr<void>'
-// - 'return conv_it->second.first(vptr)' replaced by 'return conv_it->second.second(vptr)'
-std::shared_ptr<void> ChCastingMap::_convert(const std::string& from,
-                                             const std::string& to,
-                                             std::shared_ptr<void> vptr,
-                                             bool& success) {
-    ChCastingMap::conv_map_type& casting_map = ChCastingMap::getCastingMap();
+void* ChCastingMap::TryConvert(const std::type_index& from_ti, const std::type_index& to_ti, void* vptr) {
+    if (!vptr || from_ti == to_ti)
+        return vptr;
 
-    // look for a direct conversion from 'from' to 'to'
-    ChCastingMap::conv_map_type::iterator conv_it = casting_map.find(std::make_pair(from, to));
-    if (conv_it != casting_map.end()) {
-        success = true;
-        return conv_it->second.second(vptr);
-    } else {
-        // since a *direct* conversion does not exist, it might be that a multi-step conversion is viable:
-        // from --> intermediate --> to
-        // look for a conversion from 'from' to 'intermediate'; if exists, convert from 'intermediate' to 'to'
-        for (ChCastingMap::conv_map_type::iterator from_it = casting_map.begin(); from_it != casting_map.end();
-             ++from_it) {
-            if (from_it->first.first.compare(from) == 0) {
-                bool from_intermediate_success = false;
-                std::string intermediate = from_it->first.second;
-                // convert from 'from' to 'intermediate': it should be trivial
-                std::shared_ptr<void> intermediate_ptr =
-                    ChCastingMap::_convert(from, intermediate, vptr, from_intermediate_success);
-                assert(
-                    from_intermediate_success &&
-                    "Developer error: the conversion was expected to successfully execute but something went wrong.");
-                // the intermediate_ptr is now of type intermediate; let's see if it can cast from 'intermediate' to
-                // 'to'
-                std::shared_ptr<void> to_vptr = ChCastingMap::_convert(intermediate, to, intermediate_ptr, success);
-                if (success) {
-                    return to_vptr;
-                }
-            }
-        }
-    }
-
-    success = false;
-    return vptr;
+    bool success = false;
+    void* converted = ChCastingMap::_convert(from_ti, to_ti, vptr, success, true);
+    return success ? converted : nullptr;
 }
 
 void ChCastingMap::AddCastingFunction(const std::string& from,
                                       const std::type_index& from_ti,
                                       const std::string& to,
                                       const std::type_index& to_ti,
-                                      std::function<void*(void*)> conv_ptr_fun,
-                                      std::function<std::shared_ptr<void>(std::shared_ptr<void>)> conv_shptr_fun) {
-    ChCastingMap::getCastingMap()[std::make_pair(from, to)] = std::make_pair(conv_ptr_fun, conv_shptr_fun);
+                                      conv_ptr_fun_type conv_ptr_fun,
+                                      conv_shptr_fun_type conv_shptr_fun) {
+    ChCastingMap::AddCastingFunction(from, from_ti, to, to_ti, conv_ptr_fun, conv_shptr_fun, {}, {});
+}
+
+void ChCastingMap::AddCastingFunction(const std::string& from,
+                                      const std::type_index& from_ti,
+                                      const std::string& to,
+                                      const std::type_index& to_ti,
+                                      conv_ptr_fun_type conv_ptr_fun,
+                                      conv_shptr_fun_type conv_shptr_fun,
+                                      conv_ptr_fun_type reverse_ptr_fun,
+                                      conv_shptr_fun_type reverse_shptr_fun) {
+    ChCastingMap::getCastingMap()[from_ti][to_ti] = {conv_ptr_fun, conv_shptr_fun, false};
     ChCastingMap::getTypeIndexMap()[from_ti] = from;
     ChCastingMap::getTypeIndexMap()[to_ti] = to;
+    ChCastingMap::getNameTypeIndexMap().insert_or_assign(from, from_ti);
+    ChCastingMap::getNameTypeIndexMap().insert_or_assign(to, to_ti);
+
+    if (reverse_ptr_fun && reverse_shptr_fun)
+        ChCastingMap::getCastingMap()[to_ti][from_ti] = {reverse_ptr_fun, reverse_shptr_fun, true};
 }
 
 void ChCastingMap::PrintCastingFunctions() {
-    for (const auto& element_from : ChCastingMap::getCastingMap()) {
-        std::cout << element_from.first.first << " -> " << element_from.first.second << std::endl;
+    for (const auto& from : ChCastingMap::getCastingMap()) {
+        for (const auto& to : from.second) {
+            std::cout << ChCastingMap::GetClassnameFromPtrTypeindex(from.first) << " -> " << ChCastingMap::GetClassnameFromPtrTypeindex(to.first) << std::endl;
+        }
     }
 }
 

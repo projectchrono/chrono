@@ -47,12 +47,32 @@ namespace chrono {
 /// classes, thus the need for a compile-time switch.
 template <typename T, typename std::enable_if<!std::is_polymorphic<T>::value>::type* = nullptr>
 void* getVoidPointer(T* ptr) {
-    return static_cast<void*>(ptr);
+    return const_cast<void*>(static_cast<const void*>(ptr));
 }
 
 template <typename T, typename std::enable_if<std::is_polymorphic<T>::value>::type* = nullptr>
 void* getVoidPointer(T* ptr) {
-    return dynamic_cast<void*>(ptr);
+    return const_cast<void*>(dynamic_cast<const void*>(ptr));
+}
+
+template <typename FROM, typename TO, typename std::enable_if<std::is_polymorphic<TO>::value>::type* = nullptr>
+void* getReverseCastPointer(TO* ptr) {
+    return dynamic_cast<FROM*>(ptr);
+}
+
+template <typename FROM, typename TO, typename std::enable_if<!std::is_polymorphic<TO>::value>::type* = nullptr>
+void* getReverseCastPointer(TO*) {
+    return nullptr;
+}
+
+template <typename FROM, typename TO, typename std::enable_if<std::is_polymorphic<TO>::value>::type* = nullptr>
+std::shared_ptr<void> getReverseCastSharedPointer(std::shared_ptr<TO> ptr) {
+    return std::dynamic_pointer_cast<FROM>(ptr);
+}
+
+template <typename FROM, typename TO, typename std::enable_if<!std::is_polymorphic<TO>::value>::type* = nullptr>
+std::shared_ptr<void> getReverseCastSharedPointer(std::shared_ptr<TO>) {
+    return nullptr;
 }
 
 // forward decl.
@@ -119,40 +139,52 @@ class ChApi ChClassRegistrationBase {
 /// std::string("destination_classname"), <void* to object>)`
 class ChApi ChCastingMap {
   private:
-    struct PairHash {
-        template <typename T1, typename T2>
-        std::size_t operator()(const std::pair<T1, T2>& p) const {
-            return std::hash<T1>()(p.first) ^ std::hash<T2>()(p.second);
-        }
+    using conv_ptr_fun_type = std::function<void*(void*)>;
+    using conv_shptr_fun_type = std::function<std::shared_ptr<void>(std::shared_ptr<void>)>;
+
+    struct conv_fun_type {
+        conv_ptr_fun_type conv_ptr_fun;
+        conv_shptr_fun_type conv_shptr_fun;
+        bool strict_only;
     };
 
-    struct EqualHash {
-        template <typename T1, typename T2>
-        bool operator()(const std::pair<T1, T2>& p, const std::pair<T1, T2>& q) const {
-            return (p.first.compare(q.first) == 0) && (p.second.compare(q.second) == 0);
-        }
-    };
-
-    using conv_fun_pair_type =
-        std::pair<std::function<void*(void*)>, std::function<std::shared_ptr<void>(std::shared_ptr<void>)>>;
-    using conv_key_pair_type = std::pair<std::string, std::string>;
-    using conv_map_type = std::unordered_map<conv_key_pair_type, conv_fun_pair_type, PairHash, EqualHash>;
+    using conv_destination_map_type = std::unordered_map<std::type_index, conv_fun_type>;
+    using conv_map_type = std::unordered_map<std::type_index, conv_destination_map_type>;
     using ti_map_type = std::unordered_map<std::type_index, std::string>;
+    using name_ti_map_type = std::unordered_map<std::string, std::type_index>;
 
   public:
     ChCastingMap(const std::string& from,
                  const std::type_index& from_ti,
                  const std::string& to,
                  const std::type_index& to_ti,
-                 std::function<void*(void*)> conv_ptr_fun,
-                 std::function<std::shared_ptr<void>(std::shared_ptr<void>)> conv_shptr_fun);
+                 conv_ptr_fun_type conv_ptr_fun,
+                 conv_shptr_fun_type conv_shptr_fun);
+
+    ChCastingMap(const std::string& from,
+                 const std::type_index& from_ti,
+                 const std::string& to,
+                 const std::type_index& to_ti,
+                 conv_ptr_fun_type conv_ptr_fun,
+                 conv_shptr_fun_type conv_shptr_fun,
+                 conv_ptr_fun_type reverse_ptr_fun,
+                 conv_shptr_fun_type reverse_shptr_fun);
 
     static void AddCastingFunction(const std::string& from,
                                    const std::type_index& from_ti,
                                    const std::string& to,
                                    const std::type_index& to_ti,
-                                   std::function<void*(void*)> conv_ptr_fun,
-                                   std::function<std::shared_ptr<void>(std::shared_ptr<void>)> conv_shptr_fun);
+                                   conv_ptr_fun_type conv_ptr_fun,
+                                   conv_shptr_fun_type conv_shptr_fun);
+
+    static void AddCastingFunction(const std::string& from,
+                                   const std::type_index& from_ti,
+                                   const std::string& to,
+                                   const std::type_index& to_ti,
+                                   conv_ptr_fun_type conv_ptr_fun,
+                                   conv_shptr_fun_type conv_shptr_fun,
+                                   conv_ptr_fun_type reverse_ptr_fun,
+                                   conv_shptr_fun_type reverse_shptr_fun);
 
     static void PrintCastingFunctions();
 
@@ -162,27 +194,23 @@ class ChApi ChCastingMap {
     static void* Convert(const std::type_index& from_it, const std::string& to, void* vptr);
 
     static std::shared_ptr<void> Convert(const std::string& from, const std::string& to, std::shared_ptr<void> vptr);
-    static std::shared_ptr<void> Convert(const std::type_index& from_it,
-                                         const std::type_index& to_it,
-                                         std::shared_ptr<void> vptr);
-    static std::shared_ptr<void> Convert(const std::string& from,
-                                         const std::type_index& to_it,
-                                         std::shared_ptr<void> vptr);
-    static std::shared_ptr<void> Convert(const std::type_index& from_it,
-                                         const std::string& to,
-                                         std::shared_ptr<void> vptr);
+    static std::shared_ptr<void> Convert(const std::type_index& from_it, const std::type_index& to_it, std::shared_ptr<void> vptr);
+    static std::shared_ptr<void> Convert(const std::string& from, const std::type_index& to_it, std::shared_ptr<void> vptr);
+    static std::shared_ptr<void> Convert(const std::type_index& from_it, const std::string& to, std::shared_ptr<void> vptr);
+
+    /// Perform a strict conversion, including registered downcasts and crosscasts.
+    /// Return nullptr for null pointers, missing or failed conversions, and ambiguous target subobjects.
+    static void* TryConvert(const std::type_index& from_it, const std::type_index& to_it, void* vptr);
 
     static std::string GetClassnameFromPtrTypeindex(std::type_index typeindex);
 
   private:
-    static void* _convert(const std::string& from, const std::string& to, void* vptr, bool& success);
-    static std::shared_ptr<void> _convert(const std::string& from,
-                                          const std::string& to,
-                                          std::shared_ptr<void> vptr,
-                                          bool& success);
+    template <typename Pointer>
+    static Pointer _convert(const std::type_index& from, const std::type_index& to, Pointer vptr, bool& success, bool strict);
 
     static conv_map_type& getCastingMap();
     static ti_map_type& getTypeIndexMap();
+    static name_ti_map_type& getNameTypeIndexMap();
 };
 
 /// A class factory.
@@ -570,9 +598,9 @@ class ChClassRegistration : public ChClassRegistrationBase {
     static ChClassRegistration<classname> classname##_factory_registration(#classname); \
     }
 
-#define CH_FACTORY_REGISTER_CUSTOMNAME(classname, customname)                            \
-    namespace class_factory {                                                            \
-    static ChClassRegistration<classname> customname##_factory_registration(#classname); \
+#define CH_FACTORY_REGISTER_CUSTOMNAME(classname, customname)                             \
+    namespace class_factory {                                                             \
+    static ChClassRegistration<classname> customname##_factory_registration(#customname); \
     }
 
 /// \brief Initialization of pointer up-casting functions
@@ -584,7 +612,7 @@ class ChClassRegistration : public ChClassRegistrationBase {
 /// type-erasure impedes this automatic conversion. This can have disruptive consequences: Suppose that (as during
 /// serialization):
 /// - an object of type Derived is created: `Derived d;`
-/// - a pointer to such object is type-erased to void* (e.g. to be stored in a common container): 
+/// - a pointer to such object is type-erased to void* (e.g. to be stored in a common container):
 /// `void* v_ptr = getVoidPointer<Derived>(&d);`
 /// - another object might contain a pointer *of upper class type* (e.g. `Base* b_ptr`) that needs to be bound to the
 /// object above;
@@ -599,7 +627,7 @@ class ChClassRegistration : public ChClassRegistrationBase {
 ///     `CH_UPCASTING(DerivedType, BaseType2)`
 /// Whenever a conversion is needed, it suffices to call `ConversionMap::Convert(std::string("source_classname"),
 /// std::string("destination_classname"), <void* to object>)` or
-/// `ConversionMap::Convert(std::type_index(typeid(SourceClassType)), std::type_index(typeid(DestinationClassType)), <void* to object>)` e.g. 
+/// `ConversionMap::Convert(std::type_index(typeid(SourceClassType*)), std::type_index(typeid(DestinationClassType*)), <void* to object>)` e.g.
 /// \code{.cpp}
 /// CH_UPCASTING(ChBody, ChBodyFrame) CH_UPCASTING(ChBody, ChPhysicsItem)
 /// CH_UPCASTING(ChBody, etc....)
@@ -619,30 +647,30 @@ class ChClassRegistration : public ChClassRegistrationBase {
 /// ChBodyFrame* bframe_ptr = vptr;
 /// \endcode
 /// Refer to \ref ConversionMap for further details.
-#define CH_UPCASTING(FROM, TO)                                                                                         \
-    namespace class_factory {                                                                                          \
-    ChCastingMap convfun_from_##FROM##_##TO(                                                                           \
-        std::string(#FROM),                                                                                            \
-        std::type_index(typeid(FROM*)),                                                                                \
-        std::string(#TO),                                                                                              \
-        std::type_index(typeid(TO*)),                                                                                  \
-        [](void* vptr) { return static_cast<void*>(static_cast<TO*>(reinterpret_cast<FROM*>(vptr))); },                \
-        [](std::shared_ptr<void> vptr) {                                                                               \
-            return std::static_pointer_cast<void>(std::static_pointer_cast<TO>(std::static_pointer_cast<FROM>(vptr))); \
-        });                                                                                                            \
+#define CH_UPCASTING(FROM, TO)                                                                                                                         \
+    namespace class_factory {                                                                                                                          \
+    ChCastingMap convfun_from_##FROM##_##TO(                                                                                                           \
+        std::string(#FROM),                                                                                                                            \
+        std::type_index(typeid(FROM*)),                                                                                                                \
+        std::string(#TO),                                                                                                                              \
+        std::type_index(typeid(TO*)),                                                                                                                  \
+        [](void* vptr) { return static_cast<void*>(static_cast<TO*>(reinterpret_cast<FROM*>(vptr))); },                                                \
+        [](std::shared_ptr<void> vptr) { return std::static_pointer_cast<void>(std::static_pointer_cast<TO>(std::static_pointer_cast<FROM>(vptr))); }, \
+        [](void* vptr) { return getReverseCastPointer<FROM>(reinterpret_cast<TO*>(vptr)); },                                                           \
+        [](std::shared_ptr<void> vptr) { return getReverseCastSharedPointer<FROM>(std::static_pointer_cast<TO>(vptr)); });                             \
     }
 
-#define CH_UPCASTING_SANITIZED(FROM, TO, UNIQUETAG)                                                                    \
-    namespace class_factory {                                                                                          \
-    ChCastingMap convfun_from_##UNIQUETAG(                                                                             \
-        std::string(#FROM),                                                                                            \
-        std::type_index(typeid(FROM*)),                                                                                \
-        std::string(#TO),                                                                                              \
-        std::type_index(typeid(TO*)),                                                                                  \
-        [](void* vptr) { return static_cast<void*>(static_cast<TO*>(reinterpret_cast<FROM*>(vptr))); },                \
-        [](std::shared_ptr<void> vptr) {                                                                               \
-            return std::static_pointer_cast<void>(std::static_pointer_cast<TO>(std::static_pointer_cast<FROM>(vptr))); \
-        });                                                                                                            \
+#define CH_UPCASTING_SANITIZED(FROM, TO, UNIQUETAG)                                                                                                    \
+    namespace class_factory {                                                                                                                          \
+    ChCastingMap convfun_from_##UNIQUETAG(                                                                                                             \
+        std::string(#FROM),                                                                                                                            \
+        std::type_index(typeid(FROM*)),                                                                                                                \
+        std::string(#TO),                                                                                                                              \
+        std::type_index(typeid(TO*)),                                                                                                                  \
+        [](void* vptr) { return static_cast<void*>(static_cast<TO*>(reinterpret_cast<FROM*>(vptr))); },                                                \
+        [](std::shared_ptr<void> vptr) { return std::static_pointer_cast<void>(std::static_pointer_cast<TO>(std::static_pointer_cast<FROM>(vptr))); }, \
+        [](void* vptr) { return getReverseCastPointer<FROM>(reinterpret_cast<TO*>(vptr)); },                                                           \
+        [](std::shared_ptr<void> vptr) { return getReverseCastSharedPointer<FROM>(std::static_pointer_cast<TO>(vptr)); });                             \
     }
 
 // Class version registration

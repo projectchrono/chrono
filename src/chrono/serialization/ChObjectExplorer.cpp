@@ -18,10 +18,14 @@ class ChOwnedStringValue final : public ChValueSpecific<std::string> {
 
     void* GetRawPtr() override { return &value_; }
 
-    void CallOut(ChArchiveOut& archive_out) override { archive_out.out(ChNameValue<std::string>(_name, value_, _flags, _causality, _variability)); }
+    void CallOut(ChArchiveOut& archive_out) override { archive_out.out(ChValueSpecific<std::string>(_name, value_, _flags, _causality, _variability)); }
 
   protected:
     void thrower() const override { throw const_cast<std::string*>(&value_); }
+
+    void* pointer_cast(const std::type_index& to_ptr_type, const std::type_index&) override {
+        return ChCastingMap::TryConvert(std::type_index(typeid(std::string*)), to_ptr_type, &value_);
+    }
 
   private:
     static std::string& placeholder() {
@@ -44,7 +48,7 @@ ChObjectExplorer::ChObjectExplorer() {
     this->found_obj = false;
     this->SetUseVersions(false);
 }
-void ChObjectExplorer::out(ChNameValue<unsigned int> bVal) {
+void ChObjectExplorer::out(ChValueSpecific<unsigned int> bVal) {
     if (this->found && !this->find_all)
         return;
     if (this->tablevel != this->search_tokens.size() - 1)
@@ -55,7 +59,7 @@ void ChObjectExplorer::out(ChNameValue<unsigned int> bVal) {
         this->found = true;
     }
 }
-void ChObjectExplorer::out(ChNameValue<char> bVal) {
+void ChObjectExplorer::out(ChValueSpecific<char> bVal) {
     if (this->found && !this->find_all)
         return;
     if (this->tablevel != this->search_tokens.size() - 1)
@@ -66,7 +70,7 @@ void ChObjectExplorer::out(ChNameValue<char> bVal) {
         this->found = true;
     }
 }
-void ChObjectExplorer::out(ChNameValue<float> bVal) {
+void ChObjectExplorer::out(ChValueSpecific<float> bVal) {
     if (this->found && !this->find_all)
         return;
     if (this->tablevel != this->search_tokens.size() - 1)
@@ -77,7 +81,7 @@ void ChObjectExplorer::out(ChNameValue<float> bVal) {
         this->found = true;
     }
 }
-void ChObjectExplorer::out(ChNameValue<double> bVal) {
+void ChObjectExplorer::out(ChValueSpecific<double> bVal) {
     if (this->found && !this->find_all)
         return;
     if (this->tablevel != this->search_tokens.size() - 1)
@@ -88,7 +92,7 @@ void ChObjectExplorer::out(ChNameValue<double> bVal) {
         this->found = true;
     }
 }
-void ChObjectExplorer::out(ChNameValue<int> bVal) {
+void ChObjectExplorer::out(ChValueSpecific<int> bVal) {
     if (this->found && !this->find_all)
         return;
     if (this->tablevel != this->search_tokens.size() - 1)
@@ -106,7 +110,7 @@ std::vector<ChValue*>& ChObjectExplorer::FetchValues(ChValue& root, const std::s
     root.CallOut(*this);
     return this->results;
 }
-void ChObjectExplorer::out(ChNameValue<bool> bVal) {
+void ChObjectExplorer::out(ChValueSpecific<bool> bVal) {
     if (this->found && !this->find_all)
         return;
     if (this->tablevel != this->search_tokens.size())
@@ -117,7 +121,7 @@ void ChObjectExplorer::out(ChNameValue<bool> bVal) {
         this->found = true;
     }
 }
-void ChObjectExplorer::out(ChNameValue<std::string> bVal) {
+void ChObjectExplorer::out(ChValueSpecific<std::string> bVal) {
     if (this->found)
         return;
     if (this->tablevel != this->search_tokens.size() - 1)
@@ -128,7 +132,7 @@ void ChObjectExplorer::out(ChNameValue<std::string> bVal) {
         this->found = true;
     }
 }
-void ChObjectExplorer::out(ChNameValue<unsigned long> bVal) {
+void ChObjectExplorer::out(ChValueSpecific<unsigned long> bVal) {
     if (this->found && !this->find_all)
         return;
     if (this->tablevel != this->search_tokens.size() - 1)
@@ -139,7 +143,7 @@ void ChObjectExplorer::out(ChNameValue<unsigned long> bVal) {
         this->found = true;
     }
 }
-void ChObjectExplorer::out(ChNameValue<unsigned long long> bVal) {
+void ChObjectExplorer::out(ChValueSpecific<unsigned long long> bVal) {
     if (this->found)
         return;
     if (this->tablevel != this->search_tokens.size() - 1)
@@ -150,7 +154,7 @@ void ChObjectExplorer::out(ChNameValue<unsigned long long> bVal) {
         this->found = true;
     }
 }
-void ChObjectExplorer::out(ChNameValue<ChEnumMapperBase> bVal) {
+void ChObjectExplorer::out(ChValueSpecific<ChEnumMapperBase> bVal) {
     if (this->found && !this->find_all)
         return;
     if (this->tablevel != this->search_tokens.size() - 1)

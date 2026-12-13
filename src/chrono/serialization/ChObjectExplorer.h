@@ -44,7 +44,6 @@ class ChApi ChObjectExplorer : public ChArchiveOut {
     /// In case of multiple matching properties it returns at the first found property.
     template <class T, class P>
     bool FetchValue(P& val, const T& root, const std::string& property_name) {
-        // TODO: update this method to use getVoidPointer so to avoid PointerUpCast
         this->PrepareSearch(property_name);
 
         this->operator<<(CHNVP(root, ""));  // SCAN!
@@ -53,8 +52,11 @@ class ChApi ChObjectExplorer : public ChArchiveOut {
             if (this->results[0]->GetTypeid() == std::type_index(typeid(P))) {
                 val = *(static_cast<P*>(this->results[0]->GetRawPtr()));
                 return true;
-            } else if (P* valptr = this->results[0]->PointerUpCast<P>()) {
-                val = *valptr;
+            } else if (P* cast_valptr = this->results[0]->PointerCast<P>()) {
+                val = *cast_valptr;
+                return true;
+            } else if (P* upcast_valptr = this->results[0]->PointerUpCast<P>()) {
+                val = *upcast_valptr;
                 return true;
             } else
                 return false;
@@ -115,17 +117,17 @@ class ChApi ChObjectExplorer : public ChArchiveOut {
 
     // override base class :
 
-    virtual void out(ChNameValue<bool> bVal);
-    virtual void out(ChNameValue<int> bVal);
-    virtual void out(ChNameValue<double> bVal);
-    virtual void out(ChNameValue<float> bVal);
-    virtual void out(ChNameValue<unsigned int> bVal);
-    virtual void out(ChNameValue<unsigned long> bVal);
-    virtual void out(ChNameValue<unsigned long long> bVal);
-    virtual void out(ChNameValue<ChEnumMapperBase> bVal);
+    virtual void out(ChValueSpecific<bool> bVal);
+    virtual void out(ChValueSpecific<int> bVal);
+    virtual void out(ChValueSpecific<double> bVal);
+    virtual void out(ChValueSpecific<float> bVal);
+    virtual void out(ChValueSpecific<unsigned int> bVal);
+    virtual void out(ChValueSpecific<unsigned long> bVal);
+    virtual void out(ChValueSpecific<unsigned long long> bVal);
+    virtual void out(ChValueSpecific<ChEnumMapperBase> bVal);
 
-    virtual void out(ChNameValue<char> bVal);
-    virtual void out(ChNameValue<std::string> bVal);
+    virtual void out(ChValueSpecific<char> bVal);
+    virtual void out(ChValueSpecific<std::string> bVal);
 
     virtual void out_array_pre(ChValue& bVal, size_t msize);
     virtual void out_array_between(ChValue& bVal, size_t msize);
