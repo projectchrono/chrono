@@ -51,7 +51,7 @@ void ChArchiveOut::out_version(int mver, const std::type_index mtypeid) {
     }
 }
 
-ChArchiveIn::ChArchiveIn() : can_tolerate_missing_tokens(false) {
+ChArchiveIn::ChArchiveIn() : can_tolerate_missing_tokens(false), try_tolerate_missing_tokens(false) {
     internal_id_ptr.clear();
     internal_id_ptr[0] = nullptr;  // ID=0 -> null pointer.
     on_external_conflict_rebind = true;
@@ -59,7 +59,7 @@ ChArchiveIn::ChArchiveIn() : can_tolerate_missing_tokens(false) {
 }
 
 int ChArchiveIn::in_version(const std::type_index mtypeid) {
-    int mver;
+    int mver = 99999;
     std::string class_name = ChClassFactory::IsClassRegistered(mtypeid) ? ChClassFactory::GetClassTagName(mtypeid)
                                                                         : std::string(mtypeid.name());
     // avoid issues with XML format
@@ -68,7 +68,8 @@ int ChArchiveIn::in_version(const std::type_index mtypeid) {
     std::replace(class_name.begin(), class_name.end(), ' ', '_');
     // avoid issues with FMU variable naming format
     std::replace(class_name.begin(), class_name.end(), ':', '_');
-    this->in(ChNameValue<int>(("_version_" + class_name).c_str(), mver));
+    if (!this->in(ChNameValue<int>(("_version_" + class_name).c_str(), mver)))
+        return 99999;
     return mver;
 }
 

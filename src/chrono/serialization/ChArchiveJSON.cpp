@@ -7,8 +7,6 @@ namespace chrono {
 
 ChArchiveOutJSON::ChArchiveOutJSON(std::ostream& stream_out, bool full_precision) : m_ostream(stream_out), m_full_precision(full_precision) {
     m_ostream << "{ ";
-    ++tablevel;
-
     tablevel = 1;
     nitems.push(0);
     is_array.push(false);

@@ -1673,8 +1673,9 @@ class ChApi ChArchiveIn : public ChArchive {
     // For backward compatibility
     int VersionRead() {
         if (use_versions) {
-            int mver;
-            this->in(ChNameValue<int>("_version", mver));
+            int mver = 99999;
+            if (!this->in(ChNameValue<int>("_version", mver)))
+                return 99999;
             return mver;
         }
         return 99999;
@@ -1682,19 +1683,17 @@ class ChApi ChArchiveIn : public ChArchive {
 
     template <class T>
     int VersionRead() {
-        int iv = 99999;
         if (!use_versions)
-            return iv;
+            return 99999;
         if (this->cluster_class_versions) {
-            if (this->class_versions.find(std::type_index(typeid(T))) == this->class_versions.end()) {
-                int jv = this->in_version(typeid(T));
-                this->class_versions[std::type_index(typeid(T))] = jv;
-                return jv;
-            }
-        } else {
-            return this->in_version(typeid(T));
+            auto version = this->class_versions.find(std::type_index(typeid(T)));
+            if (version != this->class_versions.end())
+                return version->second;
+            int iv = this->in_version(typeid(T));
+            this->class_versions[std::type_index(typeid(T))] = iv;
+            return iv;
         }
-        return iv;
+        return this->in_version(typeid(T));
     }
 
   protected:

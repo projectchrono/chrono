@@ -21,6 +21,7 @@
 #include "gtest/gtest.h"
 
 #include <memory>
+#include <sstream>
 #include <typeinfo>
 #include <typeindex>
 
@@ -56,6 +57,89 @@ struct ExplorerEnumSample {
         archive_out << CHNVP(ExplorerMode_mapper(mode), "mode");
     }
 };
+
+namespace chrono {
+
+struct VersionedArchiveSample {
+    int value = 0;
+    int loaded_version = -1;
+
+    void ArchiveOut(ChArchiveOut& archive_out) {
+        archive_out.VersionWrite<VersionedArchiveSample>();
+        archive_out << CHNVP(value);
+    }
+
+    void ArchiveIn(ChArchiveIn& archive_in) {
+        loaded_version = archive_in.VersionRead<VersionedArchiveSample>();
+        archive_in >> CHNVP(value);
+    }
+};
+
+CH_CLASS_VERSION(VersionedArchiveSample, 2)
+
+}  // namespace chrono
+
+namespace {
+
+template <typename OutArchive, typename InArchive>
+void TestClusteredVersionRead() {
+    std::stringstream buffer;
+    {
+        VersionedArchiveSample first;
+        VersionedArchiveSample second;
+        first.value = 17;
+        second.value = 42;
+        OutArchive archive_out(buffer);
+        archive_out << CHNVP(first, "first") << CHNVP(second, "second");
+    }
+
+    VersionedArchiveSample first;
+    VersionedArchiveSample second;
+    InArchive archive_in(buffer);
+    archive_in >> CHNVP(first, "first") >> CHNVP(second, "second");
+
+    EXPECT_EQ(first.loaded_version, 2);
+    EXPECT_EQ(second.loaded_version, 2);
+    EXPECT_EQ(first.value, 17);
+    EXPECT_EQ(second.value, 42);
+}
+
+}  // namespace
+
+TEST(ChArchiveBinary, ClusteredVersionIsCached) {
+    TestClusteredVersionRead<ChArchiveOutBinary, ChArchiveInBinary>();
+}
+
+TEST(ChArchiveJSON, ClusteredVersionIsCached) {
+    TestClusteredVersionRead<ChArchiveOutJSON, ChArchiveInJSON>();
+}
+
+TEST(ChArchiveXML, ClusteredVersionIsCached) {
+    TestClusteredVersionRead<ChArchiveOutXML, ChArchiveInXML>();
+}
+
+TEST(ChArchiveBinary, MissingTokenToleranceDefaultsToFalse) {
+    std::stringstream buffer;
+    ChArchiveInBinary archive_in(buffer);
+    EXPECT_FALSE(archive_in.CanTolerateMissingTokens());
+    EXPECT_FALSE(archive_in.GetTolerateMissingTokens());
+}
+
+TEST(ChArchiveJSON, MissingVersionUsesLatestSentinel) {
+    std::stringstream buffer("{}");
+    ChArchiveInJSON archive_in(buffer);
+    ASSERT_TRUE(archive_in.TryTolerateMissingTokens(true));
+    EXPECT_EQ(archive_in.VersionRead<VersionedArchiveSample>(), 99999);
+    EXPECT_EQ(archive_in.VersionRead(), 99999);
+}
+
+TEST(ChArchiveXML, MissingVersionUsesLatestSentinel) {
+    std::stringstream buffer("<archive/>");
+    ChArchiveInXML archive_in(buffer);
+    ASSERT_TRUE(archive_in.TryTolerateMissingTokens(true));
+    EXPECT_EQ(archive_in.VersionRead<VersionedArchiveSample>(), 99999);
+    EXPECT_EQ(archive_in.VersionRead(), 99999);
+}
 
 const double ABS_ERR = 1e-5;
 enum class ArchiveType { BINARY, JSON, XML };
