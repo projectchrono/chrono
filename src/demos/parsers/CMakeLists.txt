@@ -1,7 +1,3 @@
-if(NOT CH_ENABLE_MODULE_IRRLICHT AND NOT_CH_ENABLE_MODULE_VSG)
-   return()
-endif()   
-
 #--------------------------------------------------------------
 # List of all Parsers demos
 
@@ -15,7 +11,8 @@ if(CH_ENABLE_MODULE_IRRLICHT)
     )
 endif()
 
-if(CH_USE_URDF AND NOT CH_STATIC)
+# Add URDF demos (these require run-time visualization)
+if(CH_USE_URDF AND NOT CH_STATIC AND (CH_ENABLE_MODULE_VSG OR CH_ENABLE_MODULE_IRRLICHT))
     set(DEMOS ${DEMOS}
       demo_PARSER_URDF
       demo_PARSER_URDF_RoboSimian

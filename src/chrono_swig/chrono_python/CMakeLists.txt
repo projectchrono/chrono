@@ -111,6 +111,11 @@ if(CHRONO_THRUST_FOUND)
   set(CMAKE_SWIG_FLAGS "${CMAKE_SWIG_FLAGS};-DCHRONO_COLLISION")
 endif()
 
+# YAML support (the C++ code gets CHRONO_HAS_YAML from ChConfig.h)
+if(CHRONO_YAML_ENABLED)
+  set(CMAKE_SWIG_FLAGS "${CMAKE_SWIG_FLAGS};-DCHRONO_HAS_YAML")
+endif()
+
 if(CH_ENABLE_MODULE_FEA)
   set(CMAKE_SWIG_FLAGS "${CMAKE_SWIG_FLAGS};-DCHRONO_FEA")
 endif()
@@ -214,7 +219,13 @@ endif()
 
 ### TODO: install demos only for configured modules!!!
 
-install(DIRECTORY "${CMAKE_SOURCE_DIR}/src/demos/python/" DESTINATION "${CH_INSTALL_PYTHON}/pychrono/demos")
+set(CHPY_DEMO_EXCLUDES "")
+if(NOT CHRONO_YAML_ENABLED)
+  list(APPEND CHPY_DEMO_EXCLUDES PATTERN "yaml" EXCLUDE)
+endif()
+
+install(DIRECTORY "${CMAKE_SOURCE_DIR}/src/demos/python/" DESTINATION "${CH_INSTALL_PYTHON}/pychrono/demos"
+        ${CHPY_DEMO_EXCLUDES})
 
 #-----------------------------------------------------------------------------
 # MODULE for the core wrapper, including most of the C::E
