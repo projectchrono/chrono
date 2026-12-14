@@ -227,8 +227,8 @@ TEST_P(ChShaftTest, shaft_body) {
     double spring_trqA = -1.38162;  // spring torque on shaftA
     double spring_trqC = 1.38162;   // spring torque on shaftC
 
-    double trqA = -2.83766;  // reaction on shaftA
-    double trqB = 2.83766;   // reaction on bodyB (z component)
+    double trqA = 2.83766;   // reaction on shaftA
+    double trqB = -2.83766;  // reaction on bodyB (z component)
 
     ASSERT_NEAR(shaftA->GetPos(), posA, tol_pos);
     ASSERT_NEAR(shaftA->GetPosDt(), velA, tol_vel);
@@ -242,6 +242,12 @@ TEST_P(ChShaftTest, shaft_body) {
 
     ASSERT_NEAR(shaftbody_connection->GetTorqueReactionOnShaft(), trqA, tol_trq);
     ASSERT_NEAR(shaftbody_connection->GetTorqueReactionOnBody().z(), trqB, tol_trq);
+
+    // The reactions balance the equations of motion of body B (unit inertia) and shaft A:
+    //    I_B * aaccB = 3 + trqB,    J_A * accA = spring_trqA + trqA
+    // (the spring torque is reported at the end of the step, k * velA * h = 5e-3 from the one used in the step)
+    ASSERT_NEAR(shaftbody_connection->GetTorqueReactionOnBody().z(), bodyB->GetAngAccLocal().z() - 3, tol_trq);
+    ASSERT_NEAR(shaftbody_connection->GetTorqueReactionOnShaft(), 9 * shaftA->GetPosDt2() - shaft_torsionAC->GetReaction1(), 1e-2);
 
     ////std::cout << "Time: " << time << "\n"
     ////          << "  shaft A rot: " << shaftA->GetPos() << "  speed: " << shaftA->GetPosDt()
