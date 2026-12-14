@@ -18,9 +18,16 @@ namespace chrono {
 
 CH_FACTORY_REGISTER(ChFunctionInterp)
 
-ChFunctionInterp::ChFunctionInterp(const ChFunctionInterp& other) {
-    m_table = other.m_table;
-    m_last_greater = m_table.end();
+ChFunctionInterp::ChFunctionInterp(const ChFunctionInterp& other) : ChFunction(other), m_table(other.m_table), m_last_greater(m_table.end()), m_extrapolate(other.m_extrapolate) {}
+
+ChFunctionInterp& ChFunctionInterp::operator=(const ChFunctionInterp& other) {
+    if (this != &other) {
+        ChFunction::operator=(other);
+        m_table = other.m_table;
+        m_last_greater = m_table.end();
+        m_extrapolate = other.m_extrapolate;
+    }
+    return *this;
 }
 
 void ChFunctionInterp::AddPoint(double x, double y, bool overwrite_if_existing) {

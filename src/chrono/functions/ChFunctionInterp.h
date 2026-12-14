@@ -33,6 +33,9 @@ class ChApi ChFunctionInterp : public ChFunction {
     ChFunctionInterp(const ChFunctionInterp& other);
     ~ChFunctionInterp() {}
 
+    /// Copy assignment (the cached lookup position is reset, not copied).
+    ChFunctionInterp& operator=(const ChFunctionInterp& other);
+
     /// "Virtual" copy constructor (covariant return type).
     virtual ChFunctionInterp* Clone() const override { return new ChFunctionInterp(*this); }
 
