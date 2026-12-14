@@ -83,7 +83,7 @@ class ChApi ChShaftsGearboxAngled : public ChPhysicsItem {
 
     /// Get the reaction torque considered as applied to the body.
     /// (the truss of the gearbox), expressed in local body coordinates.
-    ChVector3d GetTorqueReactionOnBody() const { return (shaft_dir1 * t0 - shaft_dir2) * torque_react; }
+    ChVector3d GetTorqueReactionOnBody() const { return (shaft_dir2 - shaft_dir1 * t0) * torque_react; }
 
     /// Initialize this gear coupling, given two shafts to join, and the 3D body that acts as a truss.
     /// Shafts directions are considered in local body coordinates.

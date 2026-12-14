@@ -19,6 +19,7 @@
 #include "chrono/physics/ChShaftBodyConstraint.h"
 #include "chrono/physics/ChShaftsClutch.h"
 #include "chrono/physics/ChShaftsGear.h"
+#include "chrono/physics/ChShaftsGearboxAngled.h"
 #include "chrono/physics/ChShaftsPlanetary.h"
 #include "chrono/physics/ChShaftsTorsionSpring.h"
 
@@ -395,6 +396,117 @@ TEST_P(ChShaftTest, shaft_shaft_shaft) {
     ////          << "     on A: " << planetaryBAC->GetReaction2()
     ////          << "     on B: " << planetaryBAC->GetReaction1()
     ////          << "     on C: " << planetaryBAC->GetTorqueReactionOn3() << "\n\n\n";
+}
+
+// Angled gearbox corotation invariance: when two shafts and the housing body
+// share a pure rigid-body angular velocity (no relative shaft speeds), the
+// constraint must be identically satisfied with zero reaction torque.
+//    t0 * w1 - w2 + (d2 - t0 * d1) . w_body = 0
+// With w_body = (20, 0, 0), d1 = (1, 0, 0), d2 = (0, 1, 0), t0 = 0.5, and
+// w1 = d1 . w_body = 20, w2 = d2 . w_body = 0, velocities remain constant.
+TEST_P(ChShaftTest, gearbox_angled_corotation) {
+    system->SetGravitationalAcceleration(VNULL);
+    if (system->GetSolver()->IsIterative())
+        system->GetSolver()->AsIterative()->SetTolerance(1e-10);
+    double ratio = 0.5;
+    ChVector3d w_body(20.0, 0.0, 0.0);
+    auto truss = chrono_types::make_shared<ChBody>();
+    truss->SetMass(1.0);
+    truss->SetInertiaXX(ChVector3d(2.0, 2.0, 2.0));
+    truss->SetAngVelLocal(w_body);
+    system->Add(truss);
+    auto shaft1 = chrono_types::make_shared<ChShaft>();
+    shaft1->SetInertia(1.0);
+    shaft1->SetPosDt(w_body.x());
+    system->Add(shaft1);
+    auto shaft2 = chrono_types::make_shared<ChShaft>();
+    shaft2->SetInertia(1.0);
+    shaft2->SetPosDt(w_body.y());
+    system->Add(shaft2);
+    ChVector3d dir1(1.0, 0.0, 0.0);
+    ChVector3d dir2(0.0, 1.0, 0.0);
+    auto gearbox = chrono_types::make_shared<ChShaftsGearboxAngled>();
+    gearbox->Initialize(shaft1, shaft2, truss, dir1, dir2);
+    gearbox->SetTransmissionRatio(ratio);
+    system->Add(gearbox);
+    double dt = 1e-3;
+    for (int i = 0; i < 100; ++i) {
+        system->DoStepDynamics(dt);
+    }
+    ASSERT_NEAR(shaft1->GetPosDt(), 20.0, 1e-8);
+    ASSERT_NEAR(shaft2->GetPosDt(), 0.0, 1e-8);
+    ASSERT_NEAR(truss->GetAngVelLocal().x(), 20.0, 1e-8);
+    ASSERT_NEAR(truss->GetAngVelLocal().y(), 0.0, 1e-8);
+    ASSERT_NEAR(truss->GetAngVelLocal().z(), 0.0, 1e-8);
+    ASSERT_NEAR(gearbox->GetReaction1(), 0.0, 1e-8);
+    ASSERT_NEAR(gearbox->GetReaction2(), 0.0, 1e-8);
+    ASSERT_NEAR(gearbox->GetTorqueReactionOnBody().Length(), 0.0, 1e-8);
+}
+
+// Angled gearbox under applied input torque T1 on a free isotropic truss body,
+// also verifying normalization of non-unit shaft directions passed to Initialize.
+//    J1 * acc1 = T1 + t0 * L
+//    J2 * acc2 = -L
+//    Ib * acc_body = (d2 - t0 * d1) * L
+//    t0 * acc1 - acc2 + (d2 - t0 * d1) . acc_body = 0
+TEST_P(ChShaftTest, gearbox_angled_reaction) {
+    system->SetGravitationalAcceleration(VNULL);
+    if (system->GetSolver()->IsIterative())
+        system->GetSolver()->AsIterative()->SetTolerance(1e-10);
+    double J1 = 2.0;
+    double J2 = 4.0;
+    double Ib = 10.0;
+    double ratio = 0.5;
+    double T1 = 10.0;
+    auto truss = chrono_types::make_shared<ChBody>();
+    truss->SetMass(1.0);
+    truss->SetInertiaXX(ChVector3d(Ib, Ib, Ib));
+    system->Add(truss);
+    auto shaft1 = chrono_types::make_shared<ChShaft>();
+    shaft1->SetInertia(J1);
+    shaft1->SetAppliedLoad(T1);
+    system->Add(shaft1);
+    auto shaft2 = chrono_types::make_shared<ChShaft>();
+    shaft2->SetInertia(J2);
+    system->Add(shaft2);
+    ChVector3d dir1(3.0, 0.0, 0.0);
+    ChVector3d dir2(0.0, 4.0, 0.0);
+    auto gearbox = chrono_types::make_shared<ChShaftsGearboxAngled>();
+    gearbox->Initialize(shaft1, shaft2, truss, dir1, dir2);
+    gearbox->SetTransmissionRatio(ratio);
+    system->Add(gearbox);
+    ASSERT_NEAR(gearbox->GetShaftDirection1().x(), 1.0, 1e-12);
+    ASSERT_NEAR(gearbox->GetShaftDirection1().y(), 0.0, 1e-12);
+    ASSERT_NEAR(gearbox->GetShaftDirection1().z(), 0.0, 1e-12);
+    ASSERT_NEAR(gearbox->GetShaftDirection2().x(), 0.0, 1e-12);
+    ASSERT_NEAR(gearbox->GetShaftDirection2().y(), 1.0, 1e-12);
+    ASSERT_NEAR(gearbox->GetShaftDirection2().z(), 0.0, 1e-12);
+    ChVector3d d1(1.0, 0.0, 0.0);
+    ChVector3d d2(0.0, 1.0, 0.0);
+    double L_an = -(ratio * T1 / J1) / (ratio * ratio / J1 + 1.0 / J2 + (1.0 + ratio * ratio) / Ib);
+    double Tr1_an = ratio * L_an;
+    double Tr2_an = -L_an;
+    ChVector3d Tbody_an = (d2 - ratio * d1) * L_an;
+    double acc1_an = (T1 + Tr1_an) / J1;
+    double acc2_an = Tr2_an / J2;
+    ChVector3d accb_an = Tbody_an / Ib;
+    double dt = 1e-3;
+    for (int i = 0; i < 100; ++i) {
+        system->DoStepDynamics(dt);
+    }
+    double tol = 1e-6;
+    ASSERT_NEAR(gearbox->GetReaction1(), Tr1_an, tol);
+    ASSERT_NEAR(gearbox->GetReaction2(), Tr2_an, tol);
+    ASSERT_NEAR(gearbox->GetTorqueReactionOnBody().x(), Tbody_an.x(), tol);
+    ASSERT_NEAR(gearbox->GetTorqueReactionOnBody().y(), Tbody_an.y(), tol);
+    ASSERT_NEAR(gearbox->GetTorqueReactionOnBody().z(), Tbody_an.z(), tol);
+    ASSERT_NEAR(shaft1->GetPosDt2(), acc1_an, tol);
+    ASSERT_NEAR(shaft2->GetPosDt2(), acc2_an, tol);
+    ASSERT_NEAR(truss->GetAngAccLocal().x(), accb_an.x(), tol);
+    ASSERT_NEAR(truss->GetAngAccLocal().y(), accb_an.y(), tol);
+    ASSERT_NEAR(truss->GetAngAccLocal().z(), accb_an.z(), tol);
+    ChVector3d net_torque = gearbox->GetReaction1() * d1 + gearbox->GetReaction2() * d2 + gearbox->GetTorqueReactionOnBody();
+    ASSERT_NEAR(net_torque.Length(), 0.0, tol);
 }
 
 INSTANTIATE_TEST_SUITE_P(Physics, ChShaftTest, ::testing::Values(ChContactMethod::NSC, ChContactMethod::SMC));
