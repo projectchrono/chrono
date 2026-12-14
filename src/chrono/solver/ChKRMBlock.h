@@ -40,7 +40,7 @@ class ChApi ChKRMBlock {
 
     /// Set references to the constrained objects, each of ChVariables type.
     /// This automatically creates and resizes the underlyying matrix, as needed.
-    void SetVariables(std::vector<ChVariables*> variables);
+    void SetVariables(const std::vector<ChVariables*>& variables);
 
     /// Returns the number of referenced ChVariables items.
     size_t GetNumVariables() const { return m_variables.size(); }

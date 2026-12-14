@@ -43,7 +43,7 @@ ChKRMBlock& ChKRMBlock::operator=(const ChKRMBlock& other) {
     return *this;
 }
 
-void ChKRMBlock::SetVariables(std::vector<ChVariables*> variables) {
+void ChKRMBlock::SetVariables(const std::vector<ChVariables*>& variables) {
     assert(variables.size() > 0);
 
     m_variables = variables;

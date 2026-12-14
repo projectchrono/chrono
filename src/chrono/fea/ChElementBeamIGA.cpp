@@ -71,8 +71,8 @@ void ChElementBeamIGA::SetNodesCubic(std::shared_ptr<ChNodeFEAxyzrot> nodeA,
     int_order_b = 1;
 }
 
-void ChElementBeamIGA::SetNodesGenericOrder(std::vector<std::shared_ptr<ChNodeFEAxyzrot>> mynodes,
-                                            std::vector<double> myknots,
+void ChElementBeamIGA::SetNodesGenericOrder(const std::vector<std::shared_ptr<ChNodeFEAxyzrot>>& mynodes,
+                                            const std::vector<double>& myknots,
                                             int myorder) {
     this->order = myorder;
 
