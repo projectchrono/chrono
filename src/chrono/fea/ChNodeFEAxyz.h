@@ -59,6 +59,9 @@ class ChApi ChNodeFEAxyz : public ChNodeFEAbase, public ChNodeXYZ {
     /// Return true if the node is fixed (i.e., its state variables are not changed by the solver).
     virtual bool IsFixed() const override;
 
+    /// Check if the specified sub-block of DOFs is active, i.e. if the node is not fixed.
+    virtual bool IsSubBlockActive(unsigned int nblock) const override { return variables.IsActive(); }
+
     /// Get mass of the node.
     virtual double GetMass() const override { return variables.GetNodeMass(); }
 

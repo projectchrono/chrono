@@ -168,6 +168,10 @@ class ChApi ChNodeFEAxyzD : public ChNodeFEAxyz {
     /// Get the size of the i-th sub-block of DOFs in global vector.
     virtual unsigned int GetSubBlockSize(unsigned int nblock) override { return m_dof_actual; }
 
+    /// Check if the specified sub-block of DOFs is active, i.e. if the node has active coordinates (the position, the
+    /// slope, or both).
+    virtual bool IsSubBlockActive(unsigned int nblock) const override { return m_dof_actual > 0; }
+
     /// Get the pointers to the contained ChVariables, appending to the mvars vector.
     virtual void LoadableGetVariables(std::vector<ChVariables*>& vars) override;
 
