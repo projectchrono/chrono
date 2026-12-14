@@ -162,14 +162,17 @@ void ChLinkLockClearance::UpdateTime(double time) {
 
     ChVector3d absdist = Vsub(marker1->GetAbsCoordsys().pos, marker2->GetAbsCoordsys().pos);
 
+    // If the markers are concentric (zero eccentricity), the direction is undefined: keep the current orientation.
     ChVector3d mz = ma.GetAxisZ();
-    ChVector3d my = Vnorm(Vcross(ma.GetAxisZ(), absdist));
-    ChVector3d mx = Vnorm(Vcross(my, ma.GetAxisZ()));
+    ChVector3d my = Vcross(ma.GetAxisZ(), absdist);
+    if (my.Normalize()) {
+        ChVector3d mx = Vnorm(Vcross(my, ma.GetAxisZ()));
 
-    ma.SetFromDirectionAxes(mx, my, mz);
+        ma.SetFromDirectionAxes(mx, my, mz);
 
-    // rotate "main" marker2 into tangent position
-    marker2->ImposeAbsoluteTransform(ChFrame<>(marker2->GetAbsCoordsys().pos, ma.GetQuaternion()));
+        // rotate "main" marker2 into tangent position
+        marker2->ImposeAbsoluteTransform(ChFrame<>(marker2->GetAbsCoordsys().pos, ma.GetQuaternion()));
+    }
 
     // imposed relative positions/speeds
     deltaC.pos = VNULL;
@@ -185,7 +188,8 @@ void ChLinkLockClearance::UpdateTime(double time) {
     ChVector3d tang_speed = GetRelCoordsysDt().pos;
     tang_speed.x() = 0;  // only z-y coords in relative tang speed vector
     double Rcurvature = Vlength(absdist);
-    deltaC_dtdt.pos.x() = -std::pow(Vlength(tang_speed), 2) / Rcurvature;  // An =  -(Vt^2 / r)
+    if (Rcurvature > 0)
+        deltaC_dtdt.pos.x() = -std::pow(Vlength(tang_speed), 2) / Rcurvature;  // An =  -(Vt^2 / r)
 
     deltaC.rot = QUNIT;  // no relative rotations imposed!
     deltaC_dt.rot = QNULL;
