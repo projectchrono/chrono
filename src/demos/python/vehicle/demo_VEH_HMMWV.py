@@ -109,9 +109,9 @@ def main():
 
     # Set up vehicle output
     hmmwv.GetVehicle().SetChassisOutput(True)
-    hmmwv.GetVehicle().SetSuspensionOutput(0, True)
+    hmmwv.GetVehicle().SetAxleOutput(0, True)
     hmmwv.GetVehicle().SetSteeringOutput(0, True)
-    hmmwv.GetVehicle().SetOutput(chrono.ChOutput.Type_ASCII, chrono.ChOutput.Mode_FRAMES, out_dir, "output", 0.1)
+    hmmwv.GetVehicle().SetOutput(chrono.ChOutput.Format_ASCII, chrono.ChOutput.Mode_FRAMES, out_dir, "output", 0.1)
 
     # Generate JSON information with available output channels
     hmmwv.GetVehicle().ExportComponentList(out_dir + "/component_list.json")

@@ -32,10 +32,8 @@
 import pychrono as chrono
 import pychrono.parsers as parsers
 import pychrono.vsg3d as vsg
-import errno
 import os
 import math
-import enum
 
 # -----------------------------------------------------------------------------
 
@@ -48,11 +46,11 @@ class InvertedPendulumLoadController(parsers.ChLoadController):
         self.m_a_pend = 0
         self.m_switch_period = switch_period
         self.m_switch_time = switch_period
-        self.m_K_cart = chrono.VNULL
-        self.m_K_pend = chrono.VNULL
-        self.m_e_cart = chrono.VNULL
-        self.m_e_pend = chrono.VNULL
-        self.m_force = chrono.VNULL
+        self.m_K_cart = chrono.ChVector3d(0, 0, 0)
+        self.m_K_pend = chrono.ChVector3d(0, 0, 0)
+        self.m_e_cart = chrono.ChVector3d(0, 0, 0)
+        self.m_e_pend = chrono.ChVector3d(0, 0, 0)
+        self.m_force = chrono.ChVector3d(0, 0, 0)
 
     def SetGainsCart(self, Kp, Ki, Kd):
         self.m_K_cart = chrono.ChVector3d(Kp, Ki, Kd)
@@ -74,8 +72,8 @@ class InvertedPendulumLoadController(parsers.ChLoadController):
             self.m_x_cart = -self.m_x_cart
             self.m_switch_time = self.m_switch_time + self.m_switch_period
             print("Switch at time = ", time, " New target = ", self.m_x_cart)
-            self.m_e_cart = chrono.VNULL
-            self.m_e_pend = chrono.VNULL
+            self.m_e_cart = chrono.ChVector3d(0, 0, 0)
+            self.m_e_pend = chrono.ChVector3d(0, 0, 0)
 
     # Advance controller state and calculate output cart force
     def Advance(self, step):
@@ -115,11 +113,11 @@ class InvertedPendulumMotorController(parsers.ChMotorController):
         self.m_a_pend = 0
         self.m_switch_period = switch_period
         self.m_switch_time = switch_period
-        self.m_K_cart = chrono.VNULL
-        self.m_K_pend = chrono.VNULL
-        self.m_e_cart = chrono.VNULL
-        self.m_e_pend = chrono.VNULL
-        self.m_force = chrono.VNULL
+        self.m_K_cart = chrono.ChVector3d(0, 0, 0)
+        self.m_K_pend = chrono.ChVector3d(0, 0, 0)
+        self.m_e_cart = chrono.ChVector3d(0, 0, 0)
+        self.m_e_pend = chrono.ChVector3d(0, 0, 0)
+        self.m_force = chrono.ChVector3d(0, 0, 0)
 
     def SetGainsCart(self, Kp, Ki, Kd):
         self.m_K_cart = chrono.ChVector3d(Kp, Ki, Kd)
@@ -141,8 +139,8 @@ class InvertedPendulumMotorController(parsers.ChMotorController):
             self.m_x_cart = -self.m_x_cart
             self.m_switch_time = self.m_switch_time + self.m_switch_period
             print("Switch at time = ", time, " New target = ", self.m_x_cart)
-            self.m_e_cart = chrono.VNULL
-            self.m_e_pend = chrono.VNULL
+            self.m_e_cart = chrono.ChVector3d(0, 0, 0)
+            self.m_e_pend = chrono.ChVector3d(0, 0, 0)
 
     # Advance controller state and calculate output cart force
     def Advance(self, step):
@@ -175,27 +173,18 @@ class InvertedPendulumMotorController(parsers.ChMotorController):
 
 # -----------------------------------------------------------------------------
 
-class ControllerType(enum.IntEnum):
-    LOAD = 1
-    MOTOR = 2
-
-# -----------------------------------------------------------------------------
-
 # Set output root directory
 chrono.SetChronoOutputPath("../DEMO_OUTPUT/")
 
-type = ControllerType.LOAD
-
-if type == ControllerType.LOAD:
-    model_yaml_filename = chrono.GetChronoDataFile("yaml/mbs/inverted_pendulum_load.yaml")
-else:
-   model_yaml_filename = chrono.GetChronoDataFile("yaml/mbs/inverted_pendulum_motor.yaml")
-sim_yaml_filename = chrono.GetChronoDataFile("yaml/mbs/simulation_mbs.yaml")
+# YAML simulation specification file (the model file it names defines the controller as a load or a motor controller)
+yaml_filename = chrono.GetChronoDataFile("yaml/mbs/mbs_controller.yaml")
 
 # Create YAML parser object
-parser = parsers.ChParserMbsYAML(model_yaml_filename, sim_yaml_filename, True)
+parser = parsers.ChParserMbsYAML()
+parser.SetVerbose(True)
 
-# Create the Chrono system and populate it with the model    
+# Load the YAML file, then create a Chrono system and populate it
+parser.LoadFile(yaml_filename)
 sys = parser.CreateSystem()
 parser.Populate(sys)
 
@@ -203,69 +192,64 @@ parser.Populate(sys)
 model_name = parser.GetName()
 time_end = parser.GetEndtime()
 time_step = parser.GetTimestep()
-real_time = parser.EnforceRealtime()
-render = parser.Render()
-render_fps = parser.GetRenderFPS()
+output = parser.OutputEnabled()
+render = parser.VisualizationEnabled()
 enable_shadows = parser.EnableShadows()
-output = parser.Output()
-output_fps = parser.GetOutputFPS()
 
 # Create a controller corresponding to the "cart_controller" definition in the YAML model file and specify that it
 # should be used for the first instance of the MBS model.
-if type == ControllerType.LOAD:
+try:
+    # Attempt to attach a load controller
     controller = InvertedPendulumLoadController(2.0, 20.0)
     controller.SetGainsCart(5, 0, -0.5)
     controller.SetGainsPend(-150, -100, -10)
     parser.AttachLoadController(controller, "cart_controller", 0)
-else:
+    print("\n\nAttached load controller")
+except RuntimeError:
+    # Attempt to attach a motor controller
     controller = InvertedPendulumMotorController(2.0, 20.0)
     controller.SetGainsCart(5, 0, -0.5)
     controller.SetGainsPend(-150, -100, -10)
     parser.AttachMotorController(controller, "cart_controller", 0)
+    print("\n\nAttached motor controller")
 
-# Create the VSG visualization system
+# Create the run-time visualization system
+vis = None
 if render:
     vis = vsg.ChVisualSystemVSG()
     vis.AttachSystem(sys)
-    vis.SetWindowSize(chrono.ChVector2i(1200, 800))
-    vis.SetWindowPosition(chrono.ChVector2i(100, 300))
     vis.SetWindowTitle("YAML model - " + model_name)
-    vis.SetCameraVertical(chrono.CameraVerticalDir_Z)
     vis.AddCamera(chrono.ChVector3d(0, -5, 0.5), chrono.ChVector3d(0, 0, 0.5))
-    vis.SetCameraAngleDeg(40)
+    vis.SetWindowSize(1280, 800)
+    vis.SetWindowPosition(100, 100)
+    vis.SetCameraVertical(chrono.CameraVerticalDir_Z)
+    vis.SetCameraAngleDeg(40.0)
     vis.SetLightIntensity(1.0)
     vis.SetLightDirection(-chrono.CH_PI_4, chrono.CH_PI_4)
     vis.EnableShadows(enable_shadows)
-    vis.ToggleAbsFrameVisibility()
     vis.SetAbsFrameScale(2.0)
     vis.Initialize()
 
-# Create output directory
-if output:
-    out_dir = chrono.GetChronoOutputPath() + "YAML_MBS_CONTROLLER/"
-    if not os.path.exists(out_dir):
-        try:
-            os.mkdir(out_dir)
-        except OSError as exc:
-            if exc.errno != errno.EEXIST:
-                print("Error creating output directory ")
+# Create output directory (if generating output or saving run-time visualization images)
+save_images = render and parser.WriteImages()
+if output or save_images:
+    out_dir = chrono.GetChronoOutputPath() + "YAML_MBS_CONTROLLER"
+    os.makedirs(out_dir, exist_ok=True)
     parser.SetOutputDir(out_dir)
 
 # Simulation loop
 time = 0
-render_frame = 0
-output_frame = 0
-
 while True:
-    if render:
-        if not vis.Run():
-            break
-        if time >= render_frame / render_fps:
-            vis.BeginScene()
-            vis.Render()
-            vis.EndScene()
-            render_frame += 1
+    if time_end > 0 and time > time_end:
+        break
 
+    if render and not parser.Render(vis, time):
+        break
+
+    if output:
+        parser.Output(time)
+
+    # Advance multibody system dynamics (including controller)
     parser.DoStepDynamics()
 
     time += time_step

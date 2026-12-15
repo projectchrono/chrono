@@ -58,24 +58,19 @@ box_mesh.LoadWavefrontMesh(chrono.GetChronoDataFile("models/cube.obj"), True, Tr
 
 if (do_mesh_collision_floor) :
     # floor as a triangle mesh surface:
-    floor = chrono.chronoChBody()
+    floor = chrono.ChBody()
     floor.SetPos(chrono.ChVector3d(0, -1, 0))
     floor.SetFixed(True)
     sys.Add(floor)
-    
-    floor.GetCollisionModel().Clear()
-    mfloor_ct_shape = chrono.ChCollisionShapeTriangleMesh(contact_material, box_mesh, False, False, sphere_swept_thickness)
-    floor.GetCollisionModel().AddShape(mfloor_ct_shape)
-    floor.GetCollisionModel().Build()
+
+    floor_shape = chrono.ChCollisionShapeTriangleMesh(contact_material, box_mesh, False, False, sphere_swept_thickness)
+    floor.AddCollisionShape(floor_shape)
     floor.EnableCollision(True)
-    
+
     box_mesh_shape = chrono.ChVisualShapeTriangleMesh()
     box_mesh_shape.SetMesh(box_mesh)
+    box_mesh_shape.SetTexture(chrono.GetChronoDataFile("textures/concrete.jpg"))
     floor.AddVisualShape(box_mesh_shape)
-    
-    box_texture = chrono.ChTexture()
-    box_texture.SetTextureFilename(chrono.GetChronoDataFile("textures/concrete.jpg"))
-    floor.AddVisualShapeFEA(box_texture)
 
 else :
     # floor as a simple collision primitive:

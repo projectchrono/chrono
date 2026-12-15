@@ -133,12 +133,12 @@ def main():
             # Checkpoint 1st system and initialize 2nd system
             if not cp_created:
                 cp = chrono.ChCheckpointASCII(chrono.ChCheckpoint.Type_SYSTEM)
-                cp.WriteState(sys1)
+                cp.Save(sys1)
                 cp.WriteFile(cp_filename)
 
                 cp = chrono.ChCheckpointASCII(chrono.ChCheckpoint.Type_SYSTEM)
-                cp.OpenFile(cp_filename)
-                cp.ReadState(sys2)
+                cp.ReadFile(cp_filename)
+                cp.Load(sys2)
                
                 cp_created = True
            

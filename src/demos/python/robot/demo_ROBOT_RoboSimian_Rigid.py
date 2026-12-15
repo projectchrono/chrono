@@ -88,7 +88,7 @@ class RayCaster:
 
     def Update(self):
         m_points = []
-        direc = self.m_origin.GetA().Get_A_Zaxis()
+        direc = self.m_origin.GetRotMat().GetAxisZ()
         nx = round(self.m_dims[0]/self.m_spacing)
         ny = round(self.m_dims[1]/self.m_spacing)
         for ix in range(nx):
@@ -105,7 +105,7 @@ class RayCaster:
         
         
         self.m_glyphs.Reserve(0)
-        for point_id in range(m_points.size()) :
+        for point_id in range(len(m_points)) :
             self.m_glyphs.SetGlyphPoint(point_id, m_points[point_id], chrono.ChColor(1, 1, 0))
         
 # =============================================================================
@@ -318,7 +318,7 @@ render_frame = 0
 terrain_created = False
 
 while (vis.Run()) :
-	##caster.Update()
+    ##caster.Update()
 
     if (drop and not terrain_created and sys.GetChTime() > time_create_terrain) :
 		# Set terrain height

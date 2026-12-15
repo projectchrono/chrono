@@ -16,44 +16,55 @@
 #
 # =============================================================================
 
+import argparse
+import os
 import pychrono as chrono
 import pychrono.parsers as parsers
 import pychrono.vsg3d as vsg
-import errno
-import os
 
-def main():
-    # Create the YAML parser
-    parser = parsers.ChParserMbsYAML(model_yaml_filename, sim_yaml_filename, True)
+# -----------------------------------------------------------------------------
 
-    # Create the Chrono system and populate it with the model    
+# Create a second instance of the model
+second_instance = False
+
+# -----------------------------------------------------------------------------
+
+def main(yaml_filename):
+    print("YAML specification file: " + yaml_filename)
+
+    # Create the YAML parser object, load the YAML file, then create a Chrono system and populate it
+    parser = parsers.ChParserMbsYAML(yaml_filename, True)
     sys = parser.CreateSystem()
-    parser.Populate(sys)
+    if second_instance:
+        parser.Populate(sys, chrono.ChFramed(chrono.ChVector3d(0, -1, 0), chrono.QUNIT), "m1_")
+        parser.Populate(sys, chrono.ChFramed(chrono.ChVector3d(0, +1, 0), chrono.QUNIT), "m2_")
+    else:
+        parser.Populate(sys)
 
-    # Extract information from parsed YAML files
+    # Extract information from the parsed YAML files
     model_name = parser.GetName()
     time_end = parser.GetEndtime()
     time_step = parser.GetTimestep()
-    real_time = parser.EnforceRealtime()
-    render = parser.Render()
-    render_fps = parser.GetRenderFPS()
+
+    output = parser.OutputEnabled()
+    render = parser.VisualizationEnabled()
+
     camera_vertical = parser.GetCameraVerticalDir()
     camera_location = parser.GetCameraLocation()
     camera_target = parser.GetCameraTarget()
     enable_shadows = parser.EnableShadows()
-    output = parser.Output()
-    output_fps = parser.GetOutputFPS()
 
-    # Create the VSG visualization system
+    # Create the run-time visualization system
+    vis = None
     if render:
         vis = vsg.ChVisualSystemVSG()
         vis.AttachSystem(sys)
-        vis.SetWindowSize(chrono.ChVector2i(1200, 800))
-        vis.SetWindowPosition(chrono.ChVector2i(100, 300))
         vis.SetWindowTitle("YAML model - " + model_name)
-        vis.SetCameraVertical(camera_vertical)
         vis.AddCamera(camera_location, camera_target)
-        vis.SetCameraAngleDeg(40)
+        vis.SetWindowSize(1280, 800)
+        vis.SetWindowPosition(100, 100)
+        vis.SetCameraVertical(camera_vertical)
+        vis.SetCameraAngleDeg(40.0)
         vis.SetLightIntensity(1.0)
         vis.SetLightDirection(-chrono.CH_PI_4, chrono.CH_PI_4)
         vis.EnableShadows(enable_shadows)
@@ -61,58 +72,39 @@ def main():
         vis.SetAbsFrameScale(2.0)
         vis.Initialize()
 
-    # Create output directory
-    if output:
-        out_dir = chrono.GetChronoOutputPath() + "YAML_MBS/"
-        if not os.path.exists(out_dir):
-            try:
-                os.mkdir(out_dir)
-            except OSError as exc:
-                if exc.errno != errno.EEXIST:
-                    print("Error creating output directory ")
-        out_dir = out_dir + "/" + model_name
-        if not os.path.exists(out_dir):
-            try:
-                os.mkdir(out_dir)
-            except OSError as exc:
-                if exc.errno != errno.EEXIST:
-                    print("Error creating output directory ")
+    # Create output directory (if generating output or saving run-time visualization images)
+    save_images = render and parser.WriteImages()
+    if output or save_images:
+        out_dir = os.path.join(chrono.GetChronoOutputPath() + "YAML_MBS", model_name)
+        os.makedirs(out_dir, exist_ok=True)
         parser.SetOutputDir(out_dir)
 
     # Simulation loop
-    rt_timer = chrono.ChRealtimeStepTimer()
     time = 0
-    render_frame = 0
-    output_frame = 0
-
     while True:
-        if render:
-            if not vis.Run():
-                break
-            if time >= render_frame / render_fps:
-                vis.BeginScene()
-                vis.Render()
-                vis.EndScene()
-                render_frame += 1
+        if time_end > 0 and time > time_end:
+            break
+
+        if render and not parser.Render(vis, time):
+            break
 
         if output:
-            if time >= output_frame / output_fps:
-                parser.SaveOutput(sys, output_frame)
-                output_frame += 1
+            parser.Output(time)
 
-        sys.DoStepDynamics(time_step)
-        if real_time:
-            rt_timer.Spin(time_step)
+        # Advance multibody system dynamics
+        parser.DoStepDynamics()
 
         time += time_step
 
 # =============================================================================
 
-# Set YAML model and simulation files
-model_yaml_filename = chrono.GetChronoDataFile("yaml/mbs/slider_crank.yaml")
-sim_yaml_filename = chrono.GetChronoDataFile("yaml/mbs/simulation_mbs.yaml")
-
 # Set output root directory
 chrono.SetChronoOutputPath("../DEMO_OUTPUT/")
 
-main()
+# Get the YAML simulation specification file from the command line (default: slider-crank model)
+cli = argparse.ArgumentParser(description="Simulate an MBS model specified through YAML files")
+cli.add_argument("-s", "--simulation_file", default=chrono.GetChronoDataFile("yaml/mbs/mbs.yaml"),
+                 help="MBS simulation specification YAML file")
+args = cli.parse_args()
+
+main(args.simulation_file)

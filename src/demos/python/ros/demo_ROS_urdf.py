@@ -30,7 +30,7 @@ import pychrono.robot as robosimian
 
 
 def create_terrain(system, ground, length, width, height, offset):
-    ground_mat = ch.ChContactMaterial_DefaultMaterial(system.GetContactMethod())
+    ground_mat = ch.ChContactMaterial.DefaultMaterial(system.GetContactMethod())
     ground_mat.SetFriction(0.8)
     ground_mat.SetRestitution(0.0)
     ch.CastToChContactMaterialSMC(ground_mat).SetYoungModulus(1e7)

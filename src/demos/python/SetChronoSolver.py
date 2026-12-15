@@ -1,5 +1,11 @@
 import pychrono as chrono
 
+# Chrono::PardisoMKL is a separate PyChrono module, present only if Chrono was built with it
+try:
+    import pychrono.pardisomkl as pardisomkl
+except ImportError:
+    pardisomkl = None
+
 def SetChronoSolver(sys, solver_type, integrator_type, num_threads_mkl=1, verbose=False):
     contact_method = sys.GetContactMethod()
     slvr_type = solver_type
@@ -28,7 +34,7 @@ def SetChronoSolver(sys, solver_type, integrator_type, num_threads_mkl=1, verbos
 
     # If the requested direct sparse solver module is not enabled, default to SPARSE_QR
     if slvr_type == chrono.ChSolver.Type_PARDISO_MKL:
-        if not hasattr(chrono, 'ChSolverPardisoMKL'):
+        if pardisomkl is None:
             slvr_type = chrono.ChSolver.Type_SPARSE_QR
             print(f"{prefix}Chrono::PardisoMKL not enabled. Setting solver to SPARSE_QR")
     elif slvr_type == chrono.ChSolver.Type_MUMPS:
@@ -38,8 +44,8 @@ def SetChronoSolver(sys, solver_type, integrator_type, num_threads_mkl=1, verbos
 
     # Set solver
     if slvr_type == chrono.ChSolver.Type_PARDISO_MKL:
-        if hasattr(chrono, 'ChSolverPardisoMKL'):
-            solver = chrono.ChSolverPardisoMKL(num_threads_mkl)
+        if pardisomkl is not None:
+            solver = pardisomkl.ChSolverPardisoMKL(num_threads_mkl)
             solver.LockSparsityPattern(True)
             sys.SetSolver(solver)
             if verbose:
@@ -98,7 +104,7 @@ def SetChronoSolver(sys, solver_type, integrator_type, num_threads_mkl=1, verbos
             chrono.ChTimestepperImplicit.JacobianUpdate_EVERY_ITERATION)
             
     elif intg_type == chrono.ChTimestepper.Type_EULER_IMPLICIT:
-        integrator = chrono.CastToChTimestepperEulerImplicit(sys.GetTimestepper())
+        integrator = chrono.CastToChTimestepperImplicit(sys.GetTimestepper())
         integrator.SetMaxIters(50)
         integrator.SetAbsTolerances(1e-4, 1e2)
 
