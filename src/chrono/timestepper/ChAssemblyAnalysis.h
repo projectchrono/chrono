@@ -56,9 +56,10 @@ enum class ExitFlag {
 /// whose constraint right-hand side carries the quadratic-velocity term, so that the acceleration-level constraint
 /// equations, including that term, are satisfied while unilateral constraints and frictional contacts keep their
 /// velocity-level (DVI) treatment. The
-/// quadratic-velocity term, the bias b of the acceleration-level constraint equations Cq a + b = 0, is obtained
-/// by central differences of the velocity residual Cq v + Ct (step 1e-6, see
-/// ChIntegrableIIorder::LoadConstraint_Bias), with a roundoff error of about 1e-10 times the magnitude of Cq v and Ct.
+/// quadratic-velocity term, the bias b of the acceleration-level constraint equations Cq a + b = 0, is obtained by
+/// finite differences of the velocity residual Cq v + Ct over a short time interval (see SetBiasInterval() and
+/// ChIntegrableIIorder::LoadConstraint_Bias). They use only states ahead of the current one, so that the accelerations
+/// are those with which the motion continues, also where a prescribed motion starts or its acceleration jumps.
 /// Like the implicit integrators, the analysis scatters perturbed states to the system and expects the
 /// update of every item to be a function of (position, velocity, time) only. With the velocity level, accelerations
 /// and reactions are formed from a velocity increment over the step dt passed to AssemblyAnalysis() (1e-6 when called
@@ -71,8 +72,8 @@ enum class ExitFlag {
 /// near singular configurations (several m/s^2 for a slider-crank modeled in SI units, at a dead center), APGD
 /// and PJACOBI even in regular ones. ChSystem::DoAssembly() checks the residual of the acceleration-level solve,
 /// relative to the terms of each constraint equation, and returns ExitFlag::ACCELERATION_INACCURATE if it is too large
-/// (see ChSystem::SetAssemblyAccelerationTolerance). This dt is distinct from the fixed
-/// 1e-6 differencing step of the quadratic-velocity term.
+/// (see ChSystem::SetAssemblyAccelerationTolerance). This dt is distinct from the
+/// interval of the differences for the quadratic-velocity term.
 /// When the acceleration level is requested without the velocity level, the velocities are kept: accelerations and
 /// reactions are computed at the current state (after the position-level assembly, if requested) from the
 /// acceleration-level equations M a = f + Cq' l and Cq a + b = 0, with the same bias b. The accelerations come
@@ -125,6 +126,14 @@ class ChApi ChAssemblyAnalysis {
     /// Get the termination criterion on the infinity norm of the residual.
     double GetAbsToleranceResidual() const { return m_abs_tol_residual; }
 
+    /// Set the time interval of the finite differences that give the quadratic-velocity term of the constraints.
+    /// It must be short compared with the time scale of the motion, for example a small fraction of the time step of the
+    /// simulation. The default, 0, stands for 1e-6 in the time unit of the model.
+    void SetBiasInterval(double interval) { m_bias_interval = interval; }
+
+    /// Get the time interval of the finite differences that give the quadratic-velocity term of the constraints.
+    double GetBiasInterval() const { return m_bias_interval; }
+
     /// Get the infinity norm of the last computed residual.
     double GetLastResidualNorm() const { return m_last_residual; }
 
@@ -160,6 +169,7 @@ class ChApi ChAssemblyAnalysis {
     double m_rel_tol_update = 1e-6;     ///< termination criterion about relative update infinity norm
     double m_abs_tol_update = 1e-6;     ///< termination criterion about absolute update infinity norm
     double m_abs_tol_residual = 1e-10;  ///< termination criterion about absolute residual infinity norm
+    double m_bias_interval = 0;         ///< interval of the differences for the quadratic-velocity term (0: 1e-6)
 
     unsigned int m_last_num_iters = 0;
     double m_last_update_norm = 1e-6;  ///< infinity norm of the last computed update

@@ -2042,16 +2042,15 @@ TEST(ChFfrf, AssemblyReportsUnsupportedContactsAndUnilateral) {
     }
 }
 
-// DoAssembly obtains the acceleration-level bias by central differences with a fixed step of 1e-6 time units. The
-// roundoff of the motor row, relative to the hub's angular acceleration, grows as the time unit shrinks (about 1e-10
-// with seconds, 1e-7 with milliseconds), and at a time origin T the spacing of the rounded times T +- 1e-6 scales the
-// time-differenced terms (by +3.4e-7 at T = 1e4 time units). Within these ranges the initial accelerations stay within
-// 1e-6 of the exact values; microseconds, or an origin of 1e6 time units, exceed it.
+// DoAssembly obtains the acceleration-level bias by finite differences over 1e-6 time units. The roundoff of the motor
+// row, relative to the hub's angular acceleration, grows as the time unit shrinks (about 1e-9 with seconds, 1e-7 with
+// milliseconds, 1e-4 with microseconds). The time origin does not matter, also where the rounding of the times is not
+// negligible compared with 1e-6 (their spacing is 1.2e-10 at 1e6 time units).
 TEST(ChFfrf, AssemblyBiasIntervalTimeUnitAndOrigin) {
     HubDrivenBeam reference(1, 0);
     ASSERT_EQ(reference.flag, AssemblyAnalysis::ExitFlag::SUCCESS);
     const ChVector3d tip = reference.Tip()->GetPosDt2();
-    for (const auto& [time_unit, origin] : std::vector<std::pair<double, double>>{{1, 0}, {1e-3, 0}, {1, 1e4}, {1e-3, 1e4}}) {
+    for (const auto& [time_unit, origin] : std::vector<std::pair<double, double>>{{1, 0}, {1e-3, 0}, {1, 1e4}, {1e-3, 1e4}, {1, 1e6}}) {
         HubDrivenBeam beam(time_unit, origin);
         ASSERT_EQ(beam.flag, AssemblyAnalysis::ExitFlag::SUCCESS) << "time unit " << time_unit << ", origin " << origin;
         const double alpha = HubDrivenBeam::alpha0 * time_unit * time_unit;

@@ -250,11 +250,15 @@ class ChApi ChSystem : public ChIntegrableIIorder {
     /// kept, and so are the states that items keep at velocity level without any constraint on them (e.g., the
     /// integrated angle of a speed motor).
     /// Acceleration-level assembling computes the accelerations and reactions from the acceleration-level equations, at
-    /// the positions and velocities left by the other levels or, if requested alone, at the current state. Whether a
-    /// unilateral constraint (e.g., a joint limit) acts is decided at velocity level: with unilateral constraints, the
-    /// accelerations come from a small linearized step that follows the velocity level (see ChAssemblyAnalysis), and
-    /// without the velocity level, no assembly is performed, the system state is left unchanged, and the function
-    /// returns UNSUPPORTED_UNILATERAL.
+    /// the positions and velocities left by the other levels or, if requested alone, at the current state. Where a
+    /// prescribed motion starts or its acceleration jumps (e.g., for an angle motor with a ChFunctionConstAcc at time 0),
+    /// they are the values just after the current time. The constraint terms of these equations come from finite
+    /// differences in time, over 1e-6 in the time unit of the model, or over a thousandth of the step in
+    /// DoStepKinematics() and DoFrameKinematics().
+    /// Whether a unilateral constraint (e.g., a joint limit) acts is decided at velocity level: with unilateral
+    /// constraints, the accelerations come from a small linearized step that follows the velocity level (see
+    /// ChAssemblyAnalysis), and without the velocity level, no assembly is performed, the system state is left unchanged,
+    /// and the function returns UNSUPPORTED_UNILATERAL.
     /// Argument 'action' can be one of AssemblyLevel enum values (POSITION, VELOCITY, ACCELERATION, or FULL).
     /// These values can also be combined using bit operations.
     /// Returns NOT_CONVERGED if the assembly failed (impossible assembly?) and ACCELERATION_INACCURATE if the
@@ -958,6 +962,7 @@ class ChApi ChSystem : public ChIntegrableIIorder {
     double assembly_acc_error;       ///< estimate of that check in the last acceleration-level assembly
     double m_assembly_pos_residual;  ///< relative residual of the position-level constraints after the last assembly
     double m_assembly_vel_residual;  ///< relative residual of the velocity-level constraints after the last assembly
+    double m_bias_interval = 0;      ///< time interval of the finite differences in the assembly (0: default)
 
     bool use_sleeping;  ///< if true, put to sleep objects that come to rest
 

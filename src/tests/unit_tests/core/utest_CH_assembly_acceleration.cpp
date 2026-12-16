@@ -22,10 +22,16 @@
 // pivot), where phat is the unit vector from pivot to bob and v is the (tangential)
 // velocity. The |v|^2 / L term is what a velocity-increment "acceleration" omits
 // (issue #846), so the tests run at several angular speeds; omega = 0 is the case
-// that always passed. The quadratic-velocity term is obtained by central
-// differences of the velocity residual Cq v + Ct with step 1e-6; its roundoff is
-// about 1e-10 |v|. The tests run at L = 1 and L = 100, with the Barzilai-Borwein
+// that always passed. The quadratic-velocity term is obtained by finite
+// differences of the velocity residual Cq v + Ct over 1e-6 time units; its roundoff
+// is about 1e-9 |v|. The tests run at L = 1 and L = 100, with the Barzilai-Borwein
 // iterative solver and with a direct sparse solver.
+//
+// The finite differences use only states ahead of the current one, so that the
+// accelerations are those with which the motion continues, also if the command of a
+// motor starts at the current time. They must be as accurate at large times as at
+// t = 0. In a kinematic analysis, they are taken over a fraction of the time step, so
+// that the accelerations do not depend on the time unit of the model.
 //
 // Requested without the VELOCITY level, the ACCELERATION level keeps the positions and
 // velocities and solves the acceleration-level equations at the current state. Without
@@ -56,13 +62,20 @@
 //
 // =============================================================================
 
+#include <algorithm>
 #include <cmath>
 #include <iostream>
+#include <string>
+#include <vector>
 
 #include "gtest/gtest.h"
 
 #include "chrono/core/ChRotation.h"
+#include "chrono/functions/ChFunctionConstAcc.h"
+#include "chrono/functions/ChFunctionLambda.h"
+#include "chrono/functions/ChFunctionPoly23.h"
 #include "chrono/functions/ChFunctionRamp.h"
+#include "chrono/functions/ChFunctionSetpoint.h"
 #include "chrono/functions/ChFunctionSine.h"
 #include "chrono/physics/ChBody.h"
 #include "chrono/physics/ChExternalDynamicsODE.h"
@@ -625,6 +638,148 @@ TEST(AssemblyAnalysis, motor_driven_body_matches_prescribed_motion) {
         EXPECT_LT(a_err, 1e-6);
         EXPECT_LT((body->GetAngAccParent() - al_exact).Length(), 1e-6);
     }
+}
+
+namespace {
+
+// A rotor at the origin driven about z by an angle motor or, if 'speed' is true, by a speed motor, without gravity.
+struct DrivenRotor {
+    static constexpr double Izz = 3.0;
+    ChSystemNSC sys;
+    std::shared_ptr<ChBody> rotor;
+    std::shared_ptr<ChLinkMotorRotation> motor;
+
+    DrivenRotor(std::shared_ptr<ChFunction> command, bool speed = false) {
+        sys.SetGravitationalAcceleration(ChVector3d(0, 0, 0));
+        sys.SetSolverType(ChSolver::Type::SPARSE_QR);
+        auto ground = chrono_types::make_shared<ChBody>();
+        ground->SetFixed(true);
+        sys.Add(ground);
+        rotor = chrono_types::make_shared<ChBody>();
+        rotor->SetInertiaXX(ChVector3d(1.0, 2.0, Izz));
+        sys.Add(rotor);
+        if (speed)
+            motor = chrono_types::make_shared<ChLinkMotorRotationSpeed>();
+        else
+            motor = chrono_types::make_shared<ChLinkMotorRotationAngle>();
+        motor->Initialize(rotor, ground, ChFrame<>());
+        motor->SetMotorFunction(command);
+        sys.AddLink(motor);
+    }
+};
+
+// Setpoint that follows sin(5 t)
+class SineSetpoint : public ChFunctionSetpointCallback {
+  public:
+    virtual SineSetpoint* Clone() const override { return new SineSetpoint(*this); }
+    virtual double SetpointCallback(double t) override { return std::sin(5 * t); }
+};
+
+}  // namespace
+
+TEST(AssemblyAnalysis, acceleration_at_the_start_of_a_prescribed_motion) {
+    // Commands that start at t = 0 from rest with an acceleration, and are constant or not defined before. At t = 0, the
+    // angular acceleration is the one after the start, and the motor torque is Izz times it.
+    struct Case {
+        std::string name;
+        std::shared_ptr<ChFunction> command;
+        bool speed;
+        double alpha;
+    };
+    const std::vector<Case> cases = {
+        {"ChFunctionConstAcc", chrono_types::make_shared<ChFunctionConstAcc>(1.0, 0.5, 0.5, 1.0), false, 4.0},
+        {"ChFunctionPoly23", chrono_types::make_shared<ChFunctionPoly23>(1.0, 0.0, 1.0), false, 6.0},
+        {"not defined for t < 0", chrono_types::make_shared<ChFunctionLambda>([](double t) { return t * t + std::pow(t, 4.5); }), false, 2.0},
+        {"speed from t = 0", chrono_types::make_shared<ChFunctionLambda>([](double t) { return t < 0 ? 0.0 : 3 * t; }), true, 3.0},
+    };
+    for (const auto& c : cases) {
+        for (int action : {(int)AssemblyAnalysis::Level::ACCELERATION, (int)AssemblyAnalysis::Level::FULL}) {
+            DrivenRotor model(c.command, c.speed);
+            auto flag = model.sys.DoAssembly(action);
+            const double alpha = model.rotor->GetAngAccParent().z();
+            std::cout << "start of a motion, " << c.name << ", action = " << action << ": alpha = " << alpha << " (exact " << c.alpha
+                      << "), torque = " << model.motor->GetMotorTorque() << std::endl;
+            EXPECT_NE(flag, AssemblyAnalysis::ExitFlag::NOT_CONVERGED) << c.name;
+            EXPECT_NE(flag, AssemblyAnalysis::ExitFlag::ACCELERATION_INACCURATE) << c.name;
+            EXPECT_NEAR(alpha, c.alpha, 1e-7) << c.name;
+            EXPECT_NEAR(model.motor->GetMotorTorque(), DrivenRotor::Izz * c.alpha, 1e-6) << c.name;
+        }
+    }
+}
+
+TEST(AssemblyAnalysis, acceleration_far_from_time_zero) {
+    // The same motion at different times T. The spacing of the representable numbers at T = 1e8 is 1.5e-8, more than 1% of
+    // the interval of 1e-6 over which the motor command is differenced.
+    const double w = 2.0;
+    const double alpha = 5.0;
+    for (double T : {0.0, 1e4, 1e6, 1e8}) {
+        DrivenRotor model(chrono_types::make_shared<ChFunctionLambda>([=](double t) { return w * (t - T) + alpha * (t - T) * (t - T) / 2; }));
+        model.sys.SetChTime(T);
+        model.rotor->SetAngVelParent(ChVector3d(0, 0, w));
+        model.sys.DoAssembly(AssemblyAnalysis::Level::ACCELERATION);
+        const double error = model.rotor->GetAngAccParent().z() / alpha - 1;
+        std::cout << "T = " << T << ": relative error of alpha = " << error << std::endl;
+        EXPECT_LT(std::abs(error), 1e-7) << "T = " << T;
+    }
+}
+
+TEST(AssemblyAnalysis, kinematics_do_not_depend_on_the_time_unit) {
+    // A rotor with the angle A sin(W t), in a kinematic analysis with 500 steps of 1 ms, for models in microseconds,
+    // milliseconds, seconds, and minutes. The command provides its derivatives (ChFunctionSine) or only its values (a
+    // lambda function, whose derivatives are finite differences over an interval that is fixed in the time unit of the
+    // model, so that they lose accuracy in milliseconds). The last case has coarse steps, of 0.8 rad of the sine.
+    const double A = 1.5;
+    const double W = 8.0;
+    struct Case {
+        std::string unit;
+        double seconds;  // time unit in seconds
+        bool lambda;
+        double step;  // in seconds
+        double tol;   // relative to A W^2
+    };
+    const std::vector<Case> cases = {{"us", 1e-6, false, 1e-3, 1e-6}, {"ms", 1e-3, false, 1e-3, 1e-6}, {"s", 1, false, 1e-3, 1e-6}, {"min", 60, false, 1e-3, 1e-6},
+                                     {"ms", 1e-3, true, 1e-3, 5e-2},  {"s", 1, true, 1e-3, 5e-5},      {"s", 1, false, 0.1, 1e-6}};
+    for (const auto& c : cases) {
+        const double w = W * c.seconds;
+        std::shared_ptr<ChFunction> command;
+        if (c.lambda)
+            command = chrono_types::make_shared<ChFunctionLambda>([=](double t) { return A * std::sin(w * t); });
+        else
+            command = chrono_types::make_shared<ChFunctionSine>(A, w / CH_2PI);
+        DrivenRotor model(command);
+        const double step = c.step / c.seconds;
+        double error = 0;
+        for (int i = 1; i <= 50; i++) {
+            // Frames of 10 steps, the last step of each with DoStepKinematics()
+            auto flag = model.sys.DoFrameKinematics((10 * i - 1) * step, step);
+            EXPECT_NE(flag, AssemblyAnalysis::ExitFlag::NOT_CONVERGED) << c.unit;
+            flag = model.sys.DoStepKinematics(step);
+            EXPECT_NE(flag, AssemblyAnalysis::ExitFlag::NOT_CONVERGED) << c.unit;
+            EXPECT_NE(flag, AssemblyAnalysis::ExitFlag::ACCELERATION_INACCURATE) << c.unit;
+            const double alpha = model.rotor->GetAngAccParent().z() / (c.seconds * c.seconds);
+            error = std::max(error, std::abs(alpha + A * W * W * std::sin(w * model.sys.GetChTime())) / (A * W * W));
+        }
+        std::cout << "kinematics, time in " << c.unit << ", steps of " << c.step << " s, " << (c.lambda ? "lambda function" : "ChFunctionSine")
+                  << ": relative error of alpha = " << error << std::endl;
+        EXPECT_LT(error, c.tol) << c.unit;
+    }
+}
+
+TEST(AssemblyAnalysis, kinematics_with_a_setpoint_function) {
+    // A setpoint function computes its derivatives from the previous setpoint and holds them until the next one, so the
+    // motor does not prescribe any acceleration. The finite differences, which update the motor at several times, must not
+    // turn the updates of the setpoint into one.
+    DrivenRotor model(chrono_types::make_shared<SineSetpoint>());
+    const double step = 1e-2;
+    double largest = 0;
+    for (int i = 0; i < 20; i++) {
+        const double t = model.sys.GetChTime();
+        model.sys.DoStepKinematics(step);
+        EXPECT_NEAR(model.rotor->GetAngVelParent().z(), (std::sin(5 * (t + step)) - std::sin(5 * t)) / step, 1e-6);
+        largest = std::max(largest, std::abs(model.rotor->GetAngAccParent().z()));
+    }
+    std::cout << "setpoint function: largest angular acceleration = " << largest << std::endl;
+    EXPECT_LT(largest, 1e-6);
 }
 
 TEST(AssemblyAnalysis, acceleration_level_solve_failure_is_reported_and_not_published) {

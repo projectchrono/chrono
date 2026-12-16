@@ -293,7 +293,8 @@ class ChApi ChIntegrableIIorder : public ChIntegrable {
     ///
     /// This default implementation uses the same functions already used for implicit integration.
     /// It takes the bias of the acceleration-level constraint equations from LoadConstraint_Bias, which avoids an
-    /// analytical expression at the cost of three StateScatter updates (with the given update flags).
+    /// analytical expression at the cost of three StateScatter updates (with the given update flags). The bias comes from
+    /// central differences over a hundredth of the time step, so that its accuracy does not depend on the time unit.
     virtual bool StateSolveA(ChStateDelta& Dvdt,        ///< result: computed a for a=dv/dt
                              ChVectorDynamic<>& L,      ///< result: computed Lagrange multipliers
                              const ChState& x,          ///< current state, x
@@ -455,10 +456,19 @@ class ChApi ChIntegrableIIorder : public ChIntegrable {
     ///    Qc += c*b
     /// For a constraint at position level, b is the derivative of the velocity residual Cq*v + Ct along the motion at
     /// fixed v. For a constraint at speed level, b is the derivative of the constraint itself (the Jacobian of such a
-    /// constraint must not depend on x). Both are obtained by central differences, with the states (x + delta*v, v,
-    /// T + delta) and (x - delta*v, v, T - delta), delta = 1e-6, scattered to the system with the given update flags
-    /// (which must include the Jacobians); the state (x, v, T) is scattered back at the end. The roundoff error in b is
-    /// about eps*|Cq*v|/delta, with eps the machine precision.
+    /// constraint must not depend on x). Both are obtained by finite differences: the states (x + s*v, v, T + s) at two
+    /// times s are scattered to the system with the given update flags (which must include the Jacobians), and the state
+    /// (x, v, T) is scattered back at the end.
+    /// - If look_ahead is true, s = 2*interval and s = interval. No state before the current one is used, so b is the
+    ///   derivative with which the motion continues, also where the command of a motor starts, or its acceleration jumps.
+    /// - Otherwise, s = interval and s = -interval (central differences). At a jump of the acceleration, b is the mean of
+    ///   the values before and after it, which suits an integrator with stages at both ends of its steps.
+    ///
+    /// The interval must be short compared with the time scale of the motion. If there is a time step, use a small
+    /// fraction of it, so that the interval follows the time unit of the model. Otherwise, pass 0 to use 1e-6. The
+    /// interval is never shorter than 1e-12*|T|, which is well above the spacing of the representable times. For a motion
+    /// with the rate w, the truncation error of b is about (w*interval)^2/3 (a half of it for central differences), and the
+    /// roundoff error is a few times eps/(w*interval), relative to b, with eps the machine precision.
     /// With c = 1, a vector Qc = b passed to StateSolveCorrection (with factors 1, 0, 0) gives the accelerations and
     /// Lagrange multipliers at the state (x, v, T).
     virtual void LoadConstraint_Bias(ChVectorDynamic<>& Qc,    ///< result: the Qc residual, Qc += c*b
@@ -466,6 +476,8 @@ class ChApi ChIntegrableIIorder : public ChIntegrable {
                                      const ChStateDelta& v,    ///< current state, v part
                                      const double T,           ///< current time T
                                      const double c,           ///< a scaling factor
+                                     const double interval,    ///< time interval of the differences (0: 1e-6)
+                                     bool look_ahead,          ///< if true, use only states ahead of the current one
                                      UpdateFlags update_flags  ///< flags for the updates of the perturbed states
     );
 

@@ -2024,6 +2024,7 @@ AssemblyAnalysis::ExitFlag ChSystem::DoAssembly(int action, int max_num_iteratio
 
     ChAssemblyAnalysis assembling(*this);
     assembling.SetMaxAssemblyIters(max_num_iterationsNR);
+    assembling.SetBiasInterval(m_bias_interval);
 
     // Perform analysis.
     // The assembly uses a tiny internal step (also visible through GetStep() to items updated during the
@@ -2076,7 +2077,12 @@ AssemblyAnalysis::ExitFlag ChSystem::DoStepKinematics(double step_size) {
     ch_time += step_size;
 
     Update(UpdateFlags::UPDATE_ALL);
+
+    // The step sets the time scale for the finite differences behind the accelerations. The fraction is small because the
+    // model may move a lot in one step of a kinematic analysis.
+    m_bias_interval = std::abs(step_size) / 1000;
     AssemblyAnalysis::ExitFlag exit_flag = DoAssembly(AssemblyAnalysis::Level::FULL);
+    m_bias_interval = 0;
 
     return exit_flag;
 }
@@ -2088,6 +2094,10 @@ AssemblyAnalysis::ExitFlag ChSystem::DoFrameKinematics(double frame_time, double
     step = step_size;
 
     AssemblyAnalysis::ExitFlag exit_flag = AssemblyAnalysis::ExitFlag::SUCCESS;
+
+    // The step sets the time scale for the finite differences behind the accelerations. The fraction is small because the
+    // model may move a lot in one step of a kinematic analysis.
+    m_bias_interval = std::abs(step_size) / 1000;
 
     while (ch_time < frame_time) {
         double left_time = frame_time - ch_time;
@@ -2107,6 +2117,8 @@ AssemblyAnalysis::ExitFlag ChSystem::DoFrameKinematics(double frame_time, double
             break;
         }
     }
+
+    m_bias_interval = 0;
 
     return exit_flag;
 }
