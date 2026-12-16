@@ -265,6 +265,13 @@ void ChElementBeamTaperedTimoshenko::UpdateRotation() {
     }
 
     this->A = A0.transpose() * Aabs;
+
+    // The deformation is measured along these axes, unless the rotation of the element axes is imposed
+    m_nodal_axes_rot = q_element_abs_rot;
+    if (m_is_rotation_imposed)
+        q_element_abs_rot = m_imposed_rotation * m_free_axes_rot;
+    else
+        m_free_axes_rot = q_element_abs_rot;
 }
 
 void ChElementBeamTaperedTimoshenko::GetStateBlock(ChVectorDynamic<>& mD) {
@@ -1519,6 +1526,13 @@ void ChElementBeamTaperedTimoshenko::EvaluateSectionForceTorque(const double eta
         ChVectorN<double, 6> wrench = Klaw_r * sect_ek;
         Fforce = wrench.segment(0, 3);
         Mtorque = wrench.segment(3, 3);
+    }
+
+    // From the axes with the imposed rotation to those computed from the nodes
+    if (m_is_rotation_imposed) {
+        const ChQuaternion<> rel_rot = m_nodal_axes_rot.GetConjugate() * q_element_abs_rot;
+        Fforce = rel_rot.Rotate(Fforce);
+        Mtorque = rel_rot.Rotate(Mtorque);
     }
 }
 

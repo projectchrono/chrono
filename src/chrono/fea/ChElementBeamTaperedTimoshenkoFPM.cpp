@@ -393,6 +393,13 @@ void ChElementBeamTaperedTimoshenkoFPM::EvaluateSectionForceTorque(const double 
     ChVectorN<double, 6> wrench = Klaw_r * sect_ek;
     Fforce = wrench.segment(0, 3);
     Mtorque = wrench.segment(3, 3);
+
+    // From the axes with the imposed rotation to those computed from the nodes
+    if (m_is_rotation_imposed) {
+        const ChQuaternion<> rel_rot = m_nodal_axes_rot.GetConjugate() * q_element_abs_rot;
+        Fforce = rel_rot.Rotate(Fforce);
+        Mtorque = rel_rot.Rotate(Mtorque);
+    }
 }
 
 void ChElementBeamTaperedTimoshenkoFPM::EvaluateSectionStrain(const double eta,

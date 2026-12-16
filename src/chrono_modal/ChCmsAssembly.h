@@ -150,6 +150,10 @@ class ChApiModal ChCmsAssembly : public ChAssembly {
     /// animations; in fact, the internal nodes would be completely neglected if internal node updates are disabled
     /// (see SetInternalNodesUpdate), but calling this function updates their changing positions for visualization,
     /// stress recovery, etc.
+    /// The section forces and torques of the internal Euler and tapered Timoshenko beams are then those of the reduced
+    /// model, linear in the deformation relative to the floating frame. To this end, the rotation of the floating frame is
+    /// imposed on the axes of these elements as long as they are in the reduced assembly (see
+    /// fea::ChElementBeam::SetImposedRotation).
     void UpdateInternalState(UpdateFlags update_flags);
 
     /// Reset the state of this modal assembly (both boundary and internal items) to the state snapshot in the initial

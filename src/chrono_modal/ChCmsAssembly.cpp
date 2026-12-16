@@ -18,6 +18,7 @@
 #include "chrono/solver/ChGeneralizedEigenSolverBase.h"
 #include "chrono/physics/ChSystem.h"
 #include "chrono/core/ChSparsityPatternLearner.h"
+#include "chrono/fea/ChElementBeam.h"
 #include "chrono/fea/ChNodeFEAxyz.h"
 #include "chrono/fea/ChNodeFEAxyzrot.h"
 #include "chrono/solver/ChDirectSolverLS.h"
@@ -39,6 +40,30 @@ namespace {
 ChPhysicsItem* AsPhysicsItem(const std::shared_ptr<ChBody>& body) {
     return body.get();
 }
+
+#ifdef CHRONO_FEA
+// The deformation of a reduced assembly is linear in its floating frame. Its beam elements must measure it along the
+// axes they have in the initial configuration, carried by that frame. Axes computed from the displaced nodes turn with
+// the bending beam: along them, a linear displacement field shows an axial strain that the reduced model does not have.
+
+// Impose a rotation on the axes of the beam elements of a mesh.
+void ImposeBeamRotation(const ChMesh& mesh, const ChQuaternion<>& rotation) {
+    for (const auto& element : mesh.GetElements()) {
+        if (auto beam = dynamic_cast<ChElementBeam*>(element.get()))
+            beam->SetImposedRotation(rotation);
+    }
+}
+
+// Let the beam elements of a mesh compute their axes from the nodes again.
+void ClearBeamRotation(const ChMesh& mesh) {
+    for (const auto& element : mesh.GetElements()) {
+        if (auto beam = dynamic_cast<ChElementBeam*>(element.get())) {
+            beam->ClearImposedRotation();
+            beam->Update();
+        }
+    }
+}
+#endif
 
 }  // namespace
 
@@ -79,6 +104,12 @@ ChCmsAssembly::~ChCmsAssembly() {
 void ChCmsAssembly::FlagModelAsReduced() {
     m_is_model_reduced = true;
     Setup();
+
+#ifdef CHRONO_FEA
+    // From now on, the internal beam elements keep their current axes, carried by the floating frame
+    for (auto& mesh : m_internal_meshes)
+        ImposeBeamRotation(*mesh, QUNIT);
+#endif
 }
 
 void ChCmsAssembly::SetModalSolver(std::shared_ptr<ChDirectSolverLS> newsolver) {
@@ -1400,6 +1431,7 @@ void ChCmsAssembly::UpdateInternalState(UpdateFlags update_flags) {
     }
 #ifdef CHRONO_FEA
     for (auto& mesh : m_internal_meshes) {
+        ImposeBeamRotation(*mesh, m_floating_frame_F.GetRot() * m_floating_frame_F0.GetRot().GetConjugate());
         mesh->IntStateScatter(mesh->GetOffset_x() - offset_x, assembly_x_new, mesh->GetOffset_w() - offset_w, assembly_v_new, T, update_flags);
     }
 #endif
@@ -1503,6 +1535,8 @@ void ChCmsAssembly::RemoveInternalMesh(std::shared_ptr<fea::ChMesh> mesh) {
 
     m_internal_meshes.erase(itr);
     mesh->SetSystem(nullptr);
+    if (m_is_model_reduced)
+        ClearBeamRotation(*mesh);
 
     if (system)
         system->ForceUpdate();
@@ -1603,6 +1637,8 @@ void ChCmsAssembly::RemoveAllInternalMeshes() {
 #ifdef CHRONO_FEA
     for (auto& mesh : m_internal_meshes) {
         mesh->SetSystem(nullptr);
+        if (m_is_model_reduced)
+            ClearBeamRotation(*mesh);
     }
     m_internal_meshes.clear();
 #endif
@@ -3249,6 +3285,34 @@ bool ChCmsAssembly::LoadReducedModel(ChArchiveIn& archive_in) {
     // the inertia invariants are not archived
     if (m_is_model_reduced)
         ComputeInertiaInvariants();
+
+#ifdef CHRONO_FEA
+    for (auto& mesh : m_internal_meshes)
+        ClearBeamRotation(*mesh);
+
+    if (m_is_model_reduced) {
+        // The internal beam elements keep the axes they have in the initial configuration of the reduced model. This
+        // assembly may be in another one: move its nodes there to compute the axes, then move the boundary nodes back.
+        auto scatter = [this](const std::vector<std::shared_ptr<ChMesh>>& meshes, const ChState& x, const ChStateDelta& v) {
+            for (const auto& mesh : meshes)
+                mesh->IntStateScatter(mesh->GetOffset_x() - offset_x, x, mesh->GetOffset_w() - offset_w, v, GetChTime(), UpdateFlags::UPDATE_ALL_NO_VISUAL);
+        };
+        ChState x_current(m_full_state_x0);
+        ChStateDelta v_current;
+        ChStateDelta v_zero;
+        v_current.setZero(m_num_coords_vel_boundary + m_num_coords_vel_internal, nullptr);
+        v_zero.setZero(m_num_coords_vel_boundary + m_num_coords_vel_internal, nullptr);
+        double time;
+        for (const auto& mesh : meshlist)
+            mesh->IntStateGather(mesh->GetOffset_x() - offset_x, x_current, mesh->GetOffset_w() - offset_w, v_current, time);
+
+        scatter(meshlist, m_full_state_x0, v_zero);
+        scatter(m_internal_meshes, m_full_state_x0, v_zero);
+        for (auto& mesh : m_internal_meshes)
+            ImposeBeamRotation(*mesh, QUNIT);
+        scatter(meshlist, x_current, v_current);
+    }
+#endif
 
     return true;
 }
