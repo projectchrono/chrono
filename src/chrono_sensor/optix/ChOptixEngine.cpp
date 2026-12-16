@@ -317,32 +317,35 @@ void ChOptixEngine::UpdateSensors(std::shared_ptr<ChOptixScene> scene) {
 }  // namespace sensor
 
 void ChOptixEngine::StopAllThreads() {
-    // stop the scene building thread
-    {
-        // wait for last processing to be done
-        std::unique_lock<std::mutex> lck(m_sceneThread.mutex);
-        while (!m_sceneThread.done) {
-            m_sceneThread.cv.wait(lck);
+    // stop the scene building thread, if it is running (it is started only once a sensor was successfully assigned;
+    // without it, nobody would signal that the terminate process is done)
+    if (m_started) {
+        {
+            // wait for last processing to be done
+            std::unique_lock<std::mutex> lck(m_sceneThread.mutex);
+            while (!m_sceneThread.done) {
+                m_sceneThread.cv.wait(lck);
+            }
+            m_sceneThread.terminate = true;
+            m_sceneThread.start = true;
+            m_sceneThread.done = false;
         }
-        m_sceneThread.terminate = true;
-        m_sceneThread.start = true;
-        m_sceneThread.done = false;
-    }
-    m_sceneThread.cv.notify_all();
+        m_sceneThread.cv.notify_all();
 
-    // wait for it to finish the terminate process
-    {
-        std::unique_lock<std::mutex> lck(m_sceneThread.mutex);
-        while (!m_sceneThread.done) {
-            m_sceneThread.cv.wait(lck);
+        // wait for it to finish the terminate process
+        {
+            std::unique_lock<std::mutex> lck(m_sceneThread.mutex);
+            while (!m_sceneThread.done) {
+                m_sceneThread.cv.wait(lck);
+            }
         }
-    }
 
-    if (m_sceneThread.thread.joinable()) {
-        m_sceneThread.thread.join();
-    }
+        if (m_sceneThread.thread.joinable()) {
+            m_sceneThread.thread.join();
+        }
 
-    m_started = false;
+        m_started = false;
+    }
 
     // stop all the render threads
     for (int i = 0; i < m_renderThreads.size(); i++) {
