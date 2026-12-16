@@ -209,8 +209,8 @@ ChFfrfBody* ChFfrfBody::Clone() const {
 }
 
 std::shared_ptr<ChContactSurfaceNodeCloud> ChFfrfBody::AddContactNodeCloud(std::shared_ptr<ChContactMaterial> material,
-                                                                       double radius,
-                                                                       const std::vector<unsigned int>& node_indices) {
+                                                                           double radius,
+                                                                           const std::vector<unsigned int>& node_indices) {
     if (!material)
         throw std::invalid_argument("FFRF contact node cloud needs a contact material");
     if (!(radius > 0) || !std::isfinite(radius))

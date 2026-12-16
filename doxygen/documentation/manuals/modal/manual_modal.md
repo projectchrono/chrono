@@ -16,6 +16,8 @@ By calling @ref chrono::modal::ChCmsAssembly::DoModalReduction() "ChCmsAssembly:
 
 The reduced subassembly moves with a floating frame of reference, which carries its large rigid-body motion; its deformation relative to that frame is described by the retained modes and must remain small. Its inertial forces are the projection of those of the full model, including the Coriolis and centripetal accelerations of all items due to the rotation of the floating frame and the gyroscopic torques of their rotational inertia, so that a free reduced subassembly in rigid motion moves as the full model does.
 
+For a single component modeled with solid elements or Euler beams, the FEA module offers another reduced model, @ref chrono::fea::ChFfrfBody "ChFfrfBody". Its [manual page](@ref manual_fea_ffrf) explains which of the two to use.
+
 ### Supported items
 
 The modal reduction (and the simulation of the reduced assembly) assumes that the velocity-level coordinates of every boundary and internal item come in groups of 6: 3 translational coordinates (expressed in the absolute frame) followed by 3 rotational coordinates (expressed in the local frame of the item). The following items can therefore be used in a @ref chrono::modal::ChCmsAssembly "ChCmsAssembly" that is reduced:

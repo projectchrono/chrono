@@ -340,8 +340,7 @@ ChFfrfReductionResult ChFfrfReduction::BuildImpl(const fea::ChMesh& mesh,
             append(mass_entries, node->GetMass() * Eigen::Matrix3d::Identity(), row, row);
         } else {
             if (!beam->GetPos().eigen().allFinite() || !beam->GetRot().eigen().allFinite() || !beam->GetX0().GetPos().eigen().allFinite() ||
-                !beam->GetX0().GetRot().eigen().allFinite() ||
-                (beam->GetX0().GetRot().GetConjugate() * beam->GetRot()).GetRotVec().Length() > 1e-12)
+                !beam->GetX0().GetRot().eigen().allFinite() || (beam->GetX0().GetRot().GetConjugate() * beam->GetRot()).GetRotVec().Length() > 1e-12)
                 throw std::invalid_argument("FFRF source node " + std::to_string(i) + " is not at a finite reference pose");
             position_error[i] = (beam->GetPos() - beam->GetX0().GetPos()).eigen().stableNorm();
             result.reference_positions.row(i) = beam->GetX0().GetPos().eigen().transpose();
@@ -356,8 +355,7 @@ ChFfrfReductionResult ChFfrfReduction::BuildImpl(const fea::ChMesh& mesh,
     const double length = ReferenceLength(result.reference_positions);
     for (int i = 0; i < n; ++i)
         if (!(position_error[i] <= 1e-12 * length))
-            throw std::invalid_argument("FFRF source node " + std::to_string(i) + " position differs from reference" +
-                                        MeasuredLimit(position_error[i], 1e-12 * length));
+            throw std::invalid_argument("FFRF source node " + std::to_string(i) + " position differs from reference" + MeasuredLimit(position_error[i], 1e-12 * length));
     unsigned int element_index = 0;
     for (auto& element : mesh.GetElements()) {
         const std::string label = "FFRF element " + std::to_string(element_index);
@@ -425,11 +423,9 @@ ChFfrfReductionResult ChFfrfReduction::BuildImpl(const fea::ChMesh& mesh,
                 // Chrono's rotational velocity entries use node axes; the reduced elastic rotations use common axes.
                 transform.block<3, 3>(6 * i + 3, 6 * i + 3) = node->GetRotMat().transpose();
                 const double coupling = me.block<3, 3>(6 * i, 6 * i + 3).norm();
-                const double coupling_limit = 1e-12 * std::sqrt(me.block<3, 3>(6 * i, 6 * i).norm()) *
-                                              std::sqrt(me.block<3, 3>(6 * i + 3, 6 * i + 3).norm());
+                const double coupling_limit = 1e-12 * std::sqrt(me.block<3, 3>(6 * i, 6 * i).norm()) * std::sqrt(me.block<3, 3>(6 * i + 3, 6 * i + 3).norm());
                 if (!(coupling <= coupling_limit))
-                    throw std::invalid_argument(label + " local node " + std::to_string(i) +
-                                                " has translation-rotation mass coupling (offset mass center)" +
+                    throw std::invalid_argument(label + " local node " + std::to_string(i) + " has translation-rotation mass coupling (offset mass center)" +
                                                 MeasuredLimit(coupling, coupling_limit));
             }
             ke = (transform.transpose() * ke * transform).eval();
@@ -448,8 +444,7 @@ ChFfrfReductionResult ChFfrfReduction::BuildImpl(const fea::ChMesh& mesh,
         const double rigid_error = (scaled_ke * scaled_rigid).norm();
         const double rigid_limit = 1e-10 * scaled_ke.norm() * scaled_rigid.norm();
         if (!(rigid_error <= rigid_limit))
-            throw std::invalid_argument(label + " stiffness does not annihilate all six rigid motions" +
-                                        MeasuredLimit(rigid_error, rigid_limit));
+            throw std::invalid_argument(label + " stiffness does not annihilate all six rigid motions" + MeasuredLimit(rigid_error, rigid_limit));
         for (int i = 0; i < int(element->GetNumNodes()); ++i) {
             for (int j = 0; j < int(element->GetNumNodes()); ++j) {
                 int row = result.node_dof_offsets[index.at(element->GetNode(i).get())];
@@ -621,8 +616,7 @@ ChFfrfReductionResult ChFfrfReduction::BuildFromMatrices(const ChMatrixDynamic<>
     const double rigid_error = (K * rigid).norm();
     const double rigid_limit = 1e-10 * K.norm() * rigid.norm();
     if (!(rigid_error <= rigid_limit))
-        throw std::invalid_argument("FFRF stiffness does not annihilate all six rigid motions of the node table" +
-                                    MeasuredLimit(rigid_error, rigid_limit));
+        throw std::invalid_argument("FFRF stiffness does not annihilate all six rigid motions of the node table" + MeasuredLimit(rigid_error, rigid_limit));
     ChFfrfReductionResult result;
     result.reference_positions = positions;
     result.reference_rotations.resize(n, QUNIT);
@@ -645,11 +639,7 @@ ChFfrfReductionResult ChFfrfReduction::BuildFromMatrices(const ChMatrixDynamic<>
     return Reduce(std::move(result), num_modes, gravity_shapes, false, length);
 }
 
-ChFfrfReductionResult ChFfrfReduction::Reduce(ChFfrfReductionResult result,
-                                             unsigned int num_modes,
-                                             bool gravity_shapes,
-                                             bool boundary_rotations,
-                                             double length) {
+ChFfrfReductionResult ChFfrfReduction::Reduce(ChFfrfReductionResult result, unsigned int num_modes, bool gravity_shapes, bool boundary_rotations, double length) {
     const int n = int(result.reference_positions.rows());
     const int nv = int(result.node_dof_offsets.back());
     const int boundary_stride = boundary_rotations ? 6 : 3;
@@ -665,8 +655,7 @@ ChFfrfReductionResult ChFfrfReduction::Reduce(ChFfrfReductionResult result,
         const double error = (scaled - ChSparseMatrix(scaled.transpose())).norm();
         const double limit = 1e-12 * scaled.norm();
         if (!(error <= limit))
-            throw std::invalid_argument(std::string("FFRF assembled reference ") + name + " is nonsymmetric" +
-                                        MeasuredLimit(error, limit));
+            throw std::invalid_argument(std::string("FFRF assembled reference ") + name + " is nonsymmetric" + MeasuredLimit(error, limit));
     };
     check_symmetry(result.M, "mass");
     check_symmetry(result.K, "stiffness");
@@ -696,8 +685,8 @@ ChFfrfReductionResult ChFfrfReduction::Reduce(ChFfrfReductionResult result,
                         for (int y = 0; y < 3; ++y) {
                             const double error = std::abs(result.M.coeff(ri + x, rj + y) - (x == y ? scalar : 0));
                             if (!(error <= mass_tolerance))
-                                throw std::invalid_argument("FFRF node pair (" + std::to_string(i) + ", " + std::to_string(j) +
-                                                            ") has anisotropic translational mass" + MeasuredLimit(error, mass_tolerance));
+                                throw std::invalid_argument("FFRF node pair (" + std::to_string(i) + ", " + std::to_string(j) + ") has anisotropic translational mass" +
+                                                            MeasuredLimit(error, mass_tolerance));
                         }
                 }
                 if (a == 0 && b == 0)
@@ -705,8 +694,8 @@ ChFfrfReductionResult ChFfrfReduction::Reduce(ChFfrfReductionResult result,
             } else if (a < 3 || b < 3) {
                 const double error = std::abs(it.value()) * inverse_scale[row] * inverse_scale[it.col()];
                 if (!(error <= mass_tolerance))
-                    throw std::invalid_argument("FFRF node pair (" + std::to_string(i) + ", " + std::to_string(j) +
-                                                ") has translation-rotation mass coupling" + MeasuredLimit(error, mass_tolerance));
+                    throw std::invalid_argument("FFRF node pair (" + std::to_string(i) + ", " + std::to_string(j) + ") has translation-rotation mass coupling" +
+                                                MeasuredLimit(error, mass_tolerance));
             }
         }
     {
@@ -867,8 +856,7 @@ ChFfrfReductionResult ChFfrfReduction::Reduce(ChFfrfReductionResult result,
         model.boundary_reference.row(i) = result.reference_positions.row(result.boundary_indices[i]);
         ubar.block(boundary_stride * i, 0, boundary_stride, 6) = u0.block(result.node_dof_offsets[result.boundary_indices[i]], 0, boundary_stride, 6);
     }
-    const double rigid_residual = ScaledRigidBasis(result.Psi * ubar - u0, inverse_scale, length).norm() /
-                                  ScaledRigidBasis(u0, inverse_scale, length).norm();
+    const double rigid_residual = ScaledRigidBasis(result.Psi * ubar - u0, inverse_scale, length).norm() / ScaledRigidBasis(u0, inverse_scale, length).norm();
     // The static shapes reproduce rigid motion only to the accuracy of the fixed-interface solve, whose condition
     // number grows quickly with mesh refinement between boundary nodes (about N^4 for a beam).
     if (!(rigid_residual <= 1e-8))

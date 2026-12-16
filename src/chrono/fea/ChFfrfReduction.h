@@ -145,8 +145,9 @@ struct ChApi ChFfrfReductionResult {
     /// The full M and K are not written; a component read back has them empty. Numbers are written as they are, in the
     /// units of the model.
     void WriteFile(const std::string& file) const;
-    /// Read a component written by WriteFile. ChFfrfBody, the boundary-node factories and Recover then work exactly as
-    /// with the in-memory result; inconsistent dimensions or indices are rejected.
+    /// Read a component written by WriteFile.
+    /// ChFfrfBody and Recover then work exactly as with the in-memory result; inconsistent dimensions or indices are
+    /// rejected.
     static ChFfrfReductionResult ReadFile(const std::string& file);
 };
 
@@ -215,11 +216,7 @@ class ChApi ChFfrfReduction {
                                            bool gravity_shapes,
                                            bool boundary_rotations = false);
     /// Shared reduction of assembled operators; result holds M, K, node data and boundary indices on entry.
-    static ChFfrfReductionResult Reduce(ChFfrfReductionResult result,
-                                        unsigned int num_modes,
-                                        bool gravity_shapes,
-                                        bool boundary_rotations,
-                                        double length);
+    static ChFfrfReductionResult Reduce(ChFfrfReductionResult result, unsigned int num_modes, bool gravity_shapes, bool boundary_rotations, double length);
 };
 
 /// @} fea_ffrf

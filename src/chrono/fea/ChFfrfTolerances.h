@@ -9,6 +9,12 @@
 // http://projectchrono.org/license-chrono.txt.
 //
 // =============================================================================
+// Authors: Dan Negrut
+// =============================================================================
+//
+// Internal helpers for the tolerance checks of ChFfrfReduction and ChFfrfBody.
+//
+// =============================================================================
 
 #ifndef CH_FFRF_TOLERANCES_H
 #define CH_FFRF_TOLERANCES_H

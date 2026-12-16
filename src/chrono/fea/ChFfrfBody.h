@@ -139,9 +139,7 @@ class ChApi ChFfrfBody : public ChPhysicsItem {
     /// models are bound when the system first initializes; for a surface added to a body already in an initialized
     /// system with a collision system, call ChCollisionSystem::BindItem with this body. A mass-independent force law is
     /// required (see the class notes).
-    std::shared_ptr<ChContactSurfaceNodeCloud> AddContactNodeCloud(std::shared_ptr<ChContactMaterial> material,
-                                                                   double radius,
-                                                                   const std::vector<unsigned int>& node_indices = {});
+    std::shared_ptr<ChContactSurfaceNodeCloud> AddContactNodeCloud(std::shared_ptr<ChContactMaterial> material, double radius, const std::vector<unsigned int>& node_indices = {});
     /// Current speed in solver order (nv entries), for diagnostics.
     /// Boundary node speeds (absolute translational velocity, node-axis angular velocity for rotational nodes), then
     /// frame translation (absolute), frame rotation (frame basis), and the modal-tail rates.
@@ -224,14 +222,14 @@ class ChApi ChFfrfBody : public ChPhysicsItem {
     std::vector<std::shared_ptr<fea::ChNodeFEAxyz>> m_nodes;
     std::vector<std::shared_ptr<fea::ChNodeFEAxyzrot>> m_rot_nodes;
     std::vector<std::shared_ptr<fea::ChNodeFEAbase>> m_boundary;
-    std::vector<double> m_contact_radii;  // largest contact sphere radius of each boundary node, 0 without contact
+    std::vector<double> m_contact_radii;           // largest contact sphere radius of each boundary node, 0 without contact
     std::shared_ptr<fea::ChMesh> m_boundary_mesh;  // private element-free mesh of the boundary nodes, in no assembly
     // Coordinate counts, with the symbols of the Evaluation documentation.
-    int m_num_coords_elastic;   // nq, complete elastic coordinates
-    int m_num_coords_modal;     // nd = nq - nb, modal tail (fixed-interface modes, then gravity shapes)
-    int m_num_coords_boundary;  // nb, boundary node coordinates retained in q
-    int m_num_coords_vel;       // nv = nb + 6 + nd, velocity-level coordinates in solver order
-    int m_num_coords_per_node;  // 3 for xyz boundary nodes, 6 for xyzrot
+    int m_num_coords_elastic;       // nq, complete elastic coordinates
+    int m_num_coords_modal;         // nd = nq - nb, modal tail (fixed-interface modes, then gravity shapes)
+    int m_num_coords_boundary;      // nb, boundary node coordinates retained in q
+    int m_num_coords_vel;           // nv = nb + 6 + nd, velocity-level coordinates in solver order
+    int m_num_coords_per_node;      // 3 for xyz boundary nodes, 6 for xyzrot
     int m_num_coords_pos_boundary;  // position-level coordinates of the boundary nodes (3 per xyz node, 7 per xyzrot)
     // Reference mass and radius of gyration about the mass center, from the rigid block of M0 for all input models.
     double m_mass, m_length;

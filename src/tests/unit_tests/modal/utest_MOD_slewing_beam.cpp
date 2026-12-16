@@ -207,8 +207,7 @@ Channels Simulate(Model model) {
                 part->SetInternalNodesUpdate(true);
                 part->SetUseStaticCorrection(false);
                 part->SetModalAutomaticGravity(false);
-                part->SetReductionType(model == Model::HERTING ? ChCmsAssembly::ReductionType::HERTING
-                                                               : ChCmsAssembly::ReductionType::CRAIG_BAMPTON);
+                part->SetReductionType(model == Model::HERTING ? ChCmsAssembly::ReductionType::HERTING : ChCmsAssembly::ReductionType::CRAIG_BAMPTON);
                 sys.Add(part);
                 auto interior = MakeMesh();
                 auto boundary = MakeMesh();
@@ -276,8 +275,7 @@ const Channels& Reference() {
 }
 
 // Largest |model - reference| over the samples at or after `start`, relative to the largest |reference| there.
-double Error(const std::vector<double>& model, const std::vector<double>& reference, const std::vector<double>& time,
-             double start) {
+double Error(const std::vector<double>& model, const std::vector<double>& reference, const std::vector<double>& time, double start) {
     double difference = 0, peak = 0;
     for (size_t k = 0; k < time.size(); ++k) {
         if (time[k] < start - 1e-9)
@@ -314,8 +312,7 @@ void CheckAgainstFullFE(Model model, const std::string& name) {
         const double steady = Error(check.model, check.reference, fe.time, kSpinup);
         const double tol_whole = std::max(kToleranceFloor, 5 * check.uncertainty.whole);
         const double tol_steady = std::max(kToleranceFloor, 5 * check.uncertainty.steady);
-        std::cout << name << " " << check.channel << ": error whole " << whole << " (tolerance " << tol_whole
-                  << "), steady " << steady << " (tolerance " << tol_steady
+        std::cout << name << " " << check.channel << ": error whole " << whole << " (tolerance " << tol_whole << "), steady " << steady << " (tolerance " << tol_steady
                   << (check.gate_steady ? ")" : ", reported only)") << std::endl;
         EXPECT_LE(whole, tol_whole) << name << " " << check.channel << ", whole run";
         if (check.gate_steady)
@@ -324,8 +321,8 @@ void CheckAgainstFullFE(Model model, const std::string& name) {
     double out_of_plane = 0;
     for (double v : c.uz)
         out_of_plane = std::max(out_of_plane, std::abs(v));
-    std::cout << name << " largest out-of-plane tip displacement " << out_of_plane << "; steps at the Newton limit "
-              << c.terminated_steps << " (full FE " << fe.terminated_steps << ")" << std::endl;
+    std::cout << name << " largest out-of-plane tip displacement " << out_of_plane << "; steps at the Newton limit " << c.terminated_steps << " (full FE " << fe.terminated_steps
+              << ")" << std::endl;
     EXPECT_LT(out_of_plane, kOutOfPlaneLimit) << name;
 }
 

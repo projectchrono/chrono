@@ -1570,10 +1570,9 @@ void CheckCutSectionLoads(const ChVector3d& cut_load) {
     double moment_jump = (cut_faces[0].torque - cut_faces[1].torque).Length(), raw_moment_jump = (raw_cut_moments[0] - raw_cut_moments[1]).Length();
     EXPECT_LT(boundary_moment, 0.05 * raw_boundary_moment);
     EXPECT_LT(moment_jump, 0.02 * raw_moment_jump);
-    std::cout << "cut load (" << cut_load << ") N: elastic rotation at the cut up to " << twist << " rad; relative moment error at boundary faces "
-              << boundary_moment << " (uncorrected " << raw_boundary_moment << "), at interior faces " << interior << "; axial force "
-              << boundary_axial << ", transverse force " << transverse << "; cut moment jump " << moment_jump << " N m (uncorrected "
-              << raw_moment_jump << "), axial jump less the cut load " << axial_jump << " N\n";
+    std::cout << "cut load (" << cut_load << ") N: elastic rotation at the cut up to " << twist << " rad; relative moment error at boundary faces " << boundary_moment
+              << " (uncorrected " << raw_boundary_moment << "), at interior faces " << interior << "; axial force " << boundary_axial << ", transverse force " << transverse
+              << "; cut moment jump " << moment_jump << " N m (uncorrected " << raw_moment_jump << "), axial jump less the cut load " << axial_jump << " N\n";
 }
 }  // namespace
 
@@ -1971,8 +1970,8 @@ TEST(ChFfrf, RedundantClampAccelerationsOrExplicitFailure) {
         const double load = single.Tip()->GetForce().Length();  // tip load; its moment arm is the 2 m length
         const double force = (first.force + other.force - reference.force).Length() / load;
         const double torque = (first.torque + other.torque - reference.torque).Length() / (2 * load);
-        std::cout << name << ", duplicate clamp: exit flag " << int(flag) << ", relative acceleration difference " << difference << ", summed clamp reaction force "
-                  << force << " and torque " << torque << " (relative to the tip load); single clamp force " << reference.force.Length() << " N" << std::endl;
+        std::cout << name << ", duplicate clamp: exit flag " << int(flag) << ", relative acceleration difference " << difference << ", summed clamp reaction force " << force
+                  << " and torque " << torque << " (relative to the tip load); single clamp force " << reference.force.Length() << " N" << std::endl;
         if (flag == AssemblyAnalysis::ExitFlag::SUCCESS) {
             EXPECT_LT(difference, 1e-8) << name;
             EXPECT_LT(force, 1e-8) << name;
@@ -2059,8 +2058,8 @@ TEST(ChFfrf, AssemblyBiasIntervalTimeUnitAndOrigin) {
         const ChVector3d hub = beam.Hub()->GetAngAccParent();
         const double hub_error = (hub.z() - alpha) / alpha, hub_off_axis = std::hypot(hub.x(), hub.y()) / alpha;
         const double tip_error = (beam.Tip()->GetPosDt2() / (time_unit * time_unit) - tip).Length() / tip.Length();
-        std::cout << "time unit " << time_unit << " s, origin " << origin << " time units: hub angular acceleration relative error " << hub_error << " (off axis "
-                  << hub_off_axis << "), tip acceleration relative difference from seconds at origin 0 " << tip_error << std::endl;
+        std::cout << "time unit " << time_unit << " s, origin " << origin << " time units: hub angular acceleration relative error " << hub_error << " (off axis " << hub_off_axis
+                  << "), tip acceleration relative difference from seconds at origin 0 " << tip_error << std::endl;
         EXPECT_LT(std::abs(hub_error), 1e-6) << "time unit " << time_unit << ", origin " << origin;
         EXPECT_LT(hub_off_axis, 1e-6) << "time unit " << time_unit << ", origin " << origin;
         EXPECT_LT(tip_error, 1e-6) << "time unit " << time_unit << ", origin " << origin;
