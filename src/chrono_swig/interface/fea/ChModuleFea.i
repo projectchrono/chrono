@@ -58,6 +58,7 @@
 #include "chrono/fea/ChNodeFEAxyzDD.h"
 #include "chrono/fea/ChNodeFEAxyzDDD.h"
 #include "chrono/fea/ChContinuumMaterial.h"
+#include "chrono/fea/ChMaterialFEA.h"
 #include "chrono/fea/ChElementBase.h"
 #include "chrono/fea/ChElementGeneric.h"
 #include "chrono/fea/ChElementSpring.h"
@@ -104,6 +105,8 @@
 #include "chrono/physics/ChLoaderUV.h"
 #include "chrono/physics/ChLoaderUVW.h"
 #include "chrono/fea/ChLoadsBeam.h"
+#include "chrono/fea/ChLoaderGravity.h"
+#include "chrono/fea/ChLoaderPressure.h"
 #include "chrono/fea/ChLinkNodeSlopeFrame.h"
 #include "chrono/fea/ChLinkNodeFrame.h"
 #include "chrono/fea/ChLinkNodeNode.h"
@@ -238,6 +241,7 @@ using namespace chrono::fea;
 %shared_ptr(chrono::fea::ChInertiaCosseratSimple)
 %shared_ptr(chrono::fea::ChInertiaCosseratAdvanced)
 %shared_ptr(chrono::fea::ChInertiaCosseratMassref)
+%shared_ptr(chrono::fea::ChMaterialFEA)
 %shared_ptr(chrono::fea::ChMaterialBeamANCF)
 %shared_ptr(chrono::fea::ChElementBeam)
 %shared_ptr(chrono::fea::ChElementBeamEuler)
@@ -328,6 +332,8 @@ using namespace chrono::fea;
 %shared_ptr(chrono::fea::ChLoadBeamWrench)
 %shared_ptr(chrono::fea::ChLoaderBeamWrenchDistributed)
 %shared_ptr(chrono::fea::ChLoadBeamWrenchDistributed)
+%shared_ptr(chrono::fea::ChLoaderGravity)
+%shared_ptr(chrono::fea::ChLoaderPressure)
 %shared_ptr(chrono::fea::ChExtruderBeamEuler)
 %shared_ptr(chrono::fea::ChExtruderBeamIGA)
 %shared_ptr(chrono::fea::ChLoadNodeXYZRot)
@@ -399,6 +405,7 @@ using namespace chrono::fea;
 %include "../../../chrono/physics/ChContactable.h"  
 
 %include "../../../chrono/fea/ChContinuumMaterial.h"
+%include "../../../chrono/fea/ChMaterialFEA.h"
 
 // TODO: if eigen::ref can be wrapped, unignore these,
 %ignore chrono::fea::ChNodeFEAbase::ComputeKRMmatricesGlobal;
@@ -484,6 +491,8 @@ using namespace chrono::fea;
 %include "../../../chrono/fea/ChLinkNodeFrame.h"
 %include "../../../chrono/fea/ChLinkNodeNode.h"
 %include "../../../chrono/fea/ChLoadsBeam.h"
+%include "../../../chrono/fea/ChLoaderGravity.h"
+%include "../../../chrono/fea/ChLoaderPressure.h"
 %include "../../../chrono/fea/ChBuilderBeam.h"
 %include "../../../chrono/fea/ChMeshFileLoader.h"
 %include "../../../chrono/fea/ChLoadsNodeXYZRot.h"

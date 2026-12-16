@@ -84,12 +84,6 @@ def main():
     # -----------------------------------------------------------------
     # Create a filter graph for post-processing the data from the lidar
     # -----------------------------------------------------------------
-    if noise_model == "CONST_NORMAL_XYZI":
-        lidar.PushFilter(sens.ChFilterLidarNoiseXYZI(0.01, 0.001, 0.001, 0.01))
-    elif noise_model == "NONE":
-        # Don't add any noise models
-        pass
-
     if vis:
         # Visualize the raw lidar data
         lidar.PushFilter(sens.ChFilterVisualize(
@@ -100,6 +94,13 @@ def main():
 
     # Convert Depth,Intensity data to XYZI point cloud data
     lidar.PushFilter(sens.ChFilterPCfromDepth())
+
+    # Add a noise model to the XYZI point cloud data
+    if noise_model == "CONST_NORMAL_XYZI":
+        lidar.PushFilter(sens.ChFilterLidarNoiseXYZI(0.01, 0.001, 0.001, 0.01))
+    elif noise_model == "NONE":
+        # Don't add any noise models
+        pass
 
     if vis:
         # Visualize the point cloud
@@ -155,7 +156,6 @@ def main():
 
 
 # Noise model attached to the sensor
-# TODO: Noise models haven't been implemented in python
 # noise_model="CONST_NORMAL_XYZI"   # Gaussian noise with constant mean and standard deviation
 noise_model = "NONE"                  # No noise model
 

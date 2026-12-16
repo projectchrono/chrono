@@ -88,7 +88,7 @@ load_container.Add(distr_wrench_load)
 # Example 3:
 
 # Add gravity (constant volumetric load)
-gravity_loader = chrono.ChLoaderGravity(elementA)
+gravity_loader = fea.ChLoaderGravity(elementA)
 gravity_load = chrono.ChLoad(gravity_loader)
 load_container.Add(gravity_load)
 
