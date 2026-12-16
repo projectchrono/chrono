@@ -107,6 +107,9 @@ def test_contact_forces(method):
 
     sys.SetCollisionSystemType(chrono.ChCollisionSystem.Type_MULTICORE)
 
+    # Set number of threads
+    sys.SetNumThreads(1)
+
     gravity = -9.81
     sys.SetGravitationalAcceleration(chrono.ChVector3d(0, 0, gravity))
     sys.GetSettings().solver.tolerance = 1e-5

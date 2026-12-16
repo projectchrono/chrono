@@ -101,6 +101,9 @@ ContactForceTest::ContactForceTest() : sys(nullptr) {
     // Set associated collision detection system
     sys->SetCollisionSystemType(ChCollisionSystem::Type::MULTICORE);
 
+    // Set number of threads
+    sys->SetNumThreads(1);
+
     // Set other sys properties
     double gravity = -9.81;
     sys->SetGravitationalAcceleration(ChVector3d(0, 0, gravity));

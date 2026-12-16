@@ -106,6 +106,11 @@ class RotMotors_MCORE : public RotMotors {
                   << " | speed: " << opts.speed << std::endl;
         system = new ChSystemMulticoreNSC();
         system->SetGravitationalAcceleration(ChVector3d(0, 0, -9.81));
+
+        // Set number of threads
+        system->SetNumThreads(1);
+
+        // Edit system settings
         system->GetSettings()->solver.tolerance = 1e-5;
         system->ChangeSolverType(SolverType::BB);
 
