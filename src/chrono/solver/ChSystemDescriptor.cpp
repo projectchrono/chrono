@@ -453,7 +453,9 @@ void ChSystemDescriptor::SchurComplementUpdateConstraints(bool average) {
     double g_friction[3];
     unsigned int ic_friction = 0;
 
-    for (unsigned int ic = 0; ic < n_c; ic++) {
+    // Loop over the whole list: n_c counts only the active constraints, so stopping at n_c would leave
+    // the last active constraints with a stale g_i whenever inactive ones are present in the list.
+    for (unsigned int ic = 0; ic < (unsigned int)m_constraints.size(); ic++) {
         auto constr = m_constraints[ic];
         constr->UpdateAuxiliary();
 
