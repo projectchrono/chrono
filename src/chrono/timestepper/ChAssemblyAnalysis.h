@@ -67,8 +67,8 @@ enum class ExitFlag {
 /// in them. ChSystem::DoAssembly() therefore uses this form only for systems with unilateral constraints; otherwise it
 /// requests the acceleration level separately, after the other levels, so that the accelerations come directly from
 /// the acceleration-level equations (see below). Accurate accelerations need an accurate solver: a direct solver
-/// (SPARSE_LU, SPARSE_QR), MINRES or GMRES, or, if unilateral constraints require a VI solver,
-/// BARZILAIBORWEIN. The default PSOR solver can leave large acceleration errors
+/// (SPARSE_LU, SPARSE_QR) or MINRES, or, if unilateral constraints require a VI solver,
+/// BARZILAIBORWEIN with enough iterations. The default PSOR solver can leave large acceleration errors
 /// near singular configurations (several m/s^2 for a slider-crank modeled in SI units, at a dead center), APGD
 /// and PJACOBI even in regular ones. ChSystem::DoAssembly() checks the residual of the acceleration-level solve,
 /// relative to the terms of each constraint equation, and returns ExitFlag::ACCELERATION_INACCURATE if it is too large
