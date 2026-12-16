@@ -905,8 +905,8 @@ ChFfrfReductionResult UnitScaleModel(double length_factor) {
     sys.SetNumThreads(1);
     auto mesh = chrono_types::make_shared<ChMesh>();
     std::vector<std::shared_ptr<Node>> nodes;
-    const std::vector<ChVector3d> positions = beam ? std::vector<ChVector3d>{{0, 0, 0}, {0.5, 0, 0}, {1, 0, 0}}
-                                                 : std::vector<ChVector3d>{{0, 0, 0}, {0.8, 0, 0}, {0, 0.6, 0}, {0.1, 0.2, 0.4}};
+    const std::vector<ChVector3d> positions =
+        beam ? std::vector<ChVector3d>{{0, 0, 0}, {0.5, 0, 0}, {1, 0, 0}} : std::vector<ChVector3d>{{0, 0, 0}, {0.8, 0, 0}, {0, 0.6, 0}, {0.1, 0.2, 0.4}, {0.7, 0.5, 0.35}};
     // A lightweight, compliant material limits roundoff in the HHT force residual.
     const double modulus = 70e3 / length_factor;
     const double density = (2.7 / length_factor) / (length_factor * length_factor);
@@ -935,10 +935,14 @@ ChFfrfReductionResult UnitScaleModel(double length_factor) {
         material->SetYoungModulus(modulus);
         material->SetPoissonRatio(0.3);
         material->SetDensity(density);
-        auto element = chrono_types::make_shared<ChElementTetraCorot_4>();
-        element->SetNodes(nodes[0], nodes[1], nodes[2], nodes[3]);
-        element->SetMaterial(material);
-        mesh->AddElement(element);
+        // With one element, the two modes retained for its free node have the same frequency: their basis, and with it the
+        // reduced matrices compared in CheckUnitScale, would be arbitrary.
+        for (int i = 0; i < 2; ++i) {
+            auto element = chrono_types::make_shared<ChElementTetraCorot_4>();
+            element->SetNodes(nodes[i], nodes[i + 1], nodes[i + 2], nodes[i + 3]);
+            element->SetMaterial(material);
+            mesh->AddElement(element);
+        }
     }
     for (const auto& node : nodes)
         mesh->AddNode(node);
@@ -1063,8 +1067,8 @@ void CheckUnitScale() {
     check_operator(si.model.Mbar, mm.model.Mbar, si.boundary_indices.size());
     check_operator(si.model.Kbar, mm.model.Kbar, si.boundary_indices.size());
     check_operator(si.model.Rbar, mm.model.Rbar, si.boundary_indices.size());
-    std::cout << "Unit scales, " << (std::is_same_v<Node, ChNodeFEAxyzrot> ? "beam" : "tetrahedron")
-              << ", maximum relative difference in frequency " << frequency_error << " and operators " << operator_error << '\n';
+    std::cout << "Unit scales, " << (std::is_same_v<Node, ChNodeFEAxyzrot> ? "beam" : "tetrahedra") << ", maximum relative difference in frequency " << frequency_error
+              << " and operators " << operator_error << '\n';
     // Explicit type: with auto the vectors would have a template-dependent type, and segment<3> would need the template
     // keyword (GCC rejects the call without it).
     const std::vector<Vec> si_positions = UnitScaleTrajectory<Node>(si, 1);
@@ -1090,7 +1094,7 @@ TEST(ChFfrf, ConsistentUnitScales) {
         EXPECT_NO_THROW(CheckUnitScale<ChNodeFEAxyzrot>());
     }
     {
-        SCOPED_TRACE("Tetrahedron, xyz boundaries");
+        SCOPED_TRACE("Two tetrahedra, xyz boundaries");
         EXPECT_NO_THROW(CheckUnitScale<ChNodeFEAxyz>());
     }
 }
