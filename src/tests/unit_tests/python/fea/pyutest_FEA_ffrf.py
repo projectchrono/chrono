@@ -172,5 +172,41 @@ def test_component_file_and_history(tmp_path):
     assert float(row.split(",")[1]) == pytest.approx(LENGTH / 2)
 
 
+def test_contact_with_the_mass_independent_law():
+    # A beam dropped on two contact spheres at its end nodes settles where each contact carries half of its weight.
+    stiffness, radius = 1e4, 0.02
+    sys = chrono.ChSystemSMC()
+    sys.SetNumThreads(1)
+    sys.SetGravitationalAcceleration(chrono.ChVector3d(0, 0, -GRAVITY))
+    sys.SetSolver(chrono.ChSolverSparseQR())
+    sys.SetTimestepperType(chrono.ChTimestepper.Type_HHT)
+    sys.SetCollisionSystemType(chrono.ChCollisionSystem.Type_BULLET)
+    law = chrono.ChContactForcePhysicalSMC(chrono.ChContactForcePhysicalSMC.Law_Hooke)
+    sys.SetContactForceTorqueAlgorithm(law)
+    chrono.ChSystemSMC().SetContactForceTorqueAlgorithm(law)  # systems copy the law, so it can be used again
+    del law
+    gc.collect()
+
+    material = chrono.ChContactMaterialSMC()
+    material.SetKn(stiffness)
+    material.SetGn(200)
+    material.SetKt(0)
+    material.SetGt(0)
+    floor = chrono.ChBodyEasyBox(10, 10, 0.2, 1000, False, True, material)
+    floor.SetFixed(True)
+    floor.SetPos(chrono.ChVector3d(0, 0, -0.1))
+    sys.Add(floor)
+    body = fea.ChFfrfBody(reduce_beam().model)
+    body.AddContactNodeCloud(material, radius)
+    sys.Add(body)
+    body.Initialize(chrono.ChFramed(chrono.ChVector3d(0, 0, radius), chrono.QUNIT))
+    for _ in range(400):
+        assert sys.DoStepDynamics(STEP)
+    assert sys.GetNumContacts() == 2
+    penetration = 7800 * 0.02 * 0.01 * LENGTH * GRAVITY / (2 * stiffness)
+    for node in body.GetBoundaryNodesXYZrot():
+        assert radius - node.GetPos().z == pytest.approx(penetration, rel=1e-3)
+
+
 if __name__ == "__main__":
     pytest.main([__file__])

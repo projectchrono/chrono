@@ -3,12 +3,11 @@
 //   ChFfrf.i
 //
 //   Floating frame of reference (FFRF) bodies and reduction, included by ChModuleFea.i.
-//   Mesh reduction, boundary factories, online body and copied diagnostics,
-//   recovery of node poses, beam wrenches and solid stresses, component I/O,
-//   VTK and CSV history. Raw element operators are outside this workflow.
-//   BuildFromMatrices, the full M and K and ChFfrfNastranLoader need
-//   sparse-matrix conversion. Installing ChContactForcePhysicalSMC transfers
-//   a unique pointer; not wrapped yet.
+//   Mesh reduction, online body and copied diagnostics, recovery of node poses,
+//   beam wrenches and solid stresses, component I/O, VTK and CSV history. Raw
+//   element operators are outside this workflow. BuildFromMatrices, the full M
+//   and K and ChFfrfNastranLoader need sparse-matrix conversion. The contact law
+//   for boundary nodes, ChContactForcePhysicalSMC, is in the core module.
 //
 ///////////////////////////////////////////////////
 
