@@ -3104,6 +3104,11 @@ void ChCmsAssembly::LoadKRMMatrices(double Kfactor, double Rfactor, double Mfact
 // -----------------------------------------------------------------------------
 //  STREAMING - FILE HANDLING
 
+CH_ENUM_MAPPER_BEGIN(ChCmsAssembly_ReductionType_mapper, ChCmsAssembly::ReductionType)
+CH_ENUM_VAL(HERTING)
+CH_ENUM_VAL(CRAIG_BAMPTON)
+CH_ENUM_MAPPER_END(ChCmsAssembly_ReductionType_mapper)
+
 void ChCmsAssembly::ArchiveOut(ChArchiveOut& archive_out) {
     // version number
     archive_out.VersionWrite<ChCmsAssembly>();
@@ -3113,16 +3118,17 @@ void ChCmsAssembly::ArchiveOut(ChArchiveOut& archive_out) {
 
     // serialize all member data:
 
+    archive_out << CHNVP(ChCmsAssembly_ReductionType_mapper(m_modal_reduction_type), "m_modal_reduction_type");
+    archive_out << CHNVP(m_is_model_reduced, "m_is_model_reduced");
+    archive_out << CHNVP(m_internal_nodes_update, "m_internal_nodes_update");
+    archive_out << CHNVP(m_num_coords_static_correction, "m_num_coords_static_correction");
+    archive_out << CHNVP(m_modal_automatic_gravity, "m_modal_automatic_gravity");
     archive_out << CHNVP(m_internal_bodies, "internal_bodies");
     archive_out << CHNVP(m_internal_links, "internal_links");
 #ifdef CHRONO_FEA
     archive_out << CHNVP(m_internal_meshes, "internal_meshes");
 #endif
     archive_out << CHNVP(m_internal_other_items, "internal_other_physics_items");
-    archive_out << CHNVP(m_modal_reduction_type, "m_modal_reduction_type");
-    archive_out << CHNVP(m_is_model_reduced, "m_is_model_reduced");
-    archive_out << CHNVP(m_internal_nodes_update, "m_internal_nodes_update");
-    archive_out << CHNVP(m_modal_automatic_gravity, "m_modal_automatic_gravity");
     archive_out << CHNVP(m_modal_q, "modal_q");
     archive_out << CHNVP(m_modal_q_dt, "modal_q_dt");
     archive_out << CHNVP(m_modal_q_dtdt, "modal_q_dtdt");
@@ -3138,34 +3144,44 @@ void ChCmsAssembly::ArchiveIn(ChArchiveIn& archive_in) {
 
     // stream in all member data:
 
-    // trick needed because the "AddIntenal...()" functions are required
+    bool is_model_reduced = false;
+    archive_in >> CHNVP(ChCmsAssembly_ReductionType_mapper(m_modal_reduction_type), "m_modal_reduction_type");
+    archive_in >> CHNVP(is_model_reduced, "m_is_model_reduced");
+    archive_in >> CHNVP(m_internal_nodes_update, "m_internal_nodes_update");
+    archive_in >> CHNVP(m_num_coords_static_correction, "m_num_coords_static_correction");
+    archive_in >> CHNVP(m_modal_automatic_gravity, "m_modal_automatic_gravity");
+    if (is_model_reduced)
+        throw std::runtime_error(
+            "ChCmsAssembly::ArchiveIn: the archived assembly is reduced, and the archive does not hold its reduced model. Use SaveReducedModel and LoadReducedModel.");
+
+    // trick needed because the "AddInternal...()" functions are required
     std::vector<std::shared_ptr<ChBody>> tempbodies;
     archive_in >> CHNVP(tempbodies, "internal_bodies");
-    RemoveAllBodies();
+    RemoveAllInternalBodies();
     for (auto& body : tempbodies)
         AddInternalBody(body);
-    std::vector<std::shared_ptr<ChLink>> templinks;
+    std::vector<std::shared_ptr<ChLinkBase>> templinks;
     archive_in >> CHNVP(templinks, "internal_links");
-    RemoveAllLinks();
+    RemoveAllInternalLinks();
     for (auto& link : templinks)
         AddInternalLink(link);
 #ifdef CHRONO_FEA
     std::vector<std::shared_ptr<ChMesh>> tempmeshes;
-    archive_in >> CHNVP(tempmeshes, "internal_mesh");
-    RemoveAllMeshes();
+    archive_in >> CHNVP(tempmeshes, "internal_meshes");
+    RemoveAllInternalMeshes();
     for (auto& mesh : tempmeshes)
         AddInternalMesh(mesh);
+    for (const auto& mesh : GetMeshes()) {
+        if (mesh->GetNumNodes() == 0)
+            throw std::runtime_error("ChCmsAssembly::ArchiveIn: an FEA mesh has no nodes. Archives do not hold the nodes and elements of FEA meshes.");
+    }
 #endif
     std::vector<std::shared_ptr<ChPhysicsItem>> tempotherphysics;
     archive_in >> CHNVP(tempotherphysics, "internal_other_physics_items");
-    RemoveAllOtherPhysicsItems();
+    RemoveAllInternalOtherPhysicsItems();
     for (auto& mphys : tempotherphysics)
         AddInternalOtherPhysicsItem(mphys);
 
-    archive_in >> CHNVP(m_modal_reduction_type, "m_modal_reduction_type");
-    archive_in >> CHNVP(m_is_model_reduced, "m_is_model_reduced");
-    archive_in >> CHNVP(m_internal_nodes_update, "m_internal_nodes_update");
-    archive_in >> CHNVP(m_modal_automatic_gravity, "m_modal_automatic_gravity");
     archive_in >> CHNVP(m_modal_q, "modal_q");
     archive_in >> CHNVP(m_modal_q_dt, "modal_q_dt");
     archive_in >> CHNVP(m_modal_q_dtdt, "modal_q_dtdt");

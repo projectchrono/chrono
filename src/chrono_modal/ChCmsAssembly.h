@@ -503,12 +503,15 @@ class ChApiModal ChCmsAssembly : public ChAssembly {
     // SERIALIZATION
 
     /// Method to allow serialization of transient data to archives.
+    /// Only an assembly that is not reduced and has no FEA meshes can be loaded again (ArchiveIn throws otherwise).
+    /// To save and load a reduced model, use SaveReducedModel and LoadReducedModel.
     virtual void ArchiveOut(ChArchiveOut& archive_out) override;
 
     /// Method to allow deserialization of transient data from archives.
     virtual void ArchiveIn(ChArchiveIn& archive_in) override;
 
     /// Load a reduced model from the given archive.
+    /// The assembly must have the same items as the one whose reduced model was saved, added in the same order.
     virtual bool LoadReducedModel(ChArchiveIn& archive_in);
 
     /// Save the reduced model to the given archive.
