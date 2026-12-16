@@ -54,6 +54,9 @@
 
 // This is needed because a std::vector<ChQuaternion<double>
 // might be used  somewhere, and we want to use it via python:
+// An indexed quaternion borrows a vector element (including in an FFRF
+// component). Keep the vector and its parent alive while it is referenced.
+%pythonappend std::vector<chrono::ChQuaternion<double>>::__getitem__ %{ val._ch_parent = self %}
 %template(vector_ChQuaterniond) std::vector< chrono::ChQuaternion<double> >;
 %template(vector_ChQuaternionf) std::vector< chrono::ChQuaternion<float> >;
 

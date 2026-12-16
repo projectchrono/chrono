@@ -9,6 +9,12 @@
 
 %shared_ptr(chrono::ChFrame<double>)
 
+#ifdef SWIGPYTHON
+// A pose recovered in Python may be a temporary. Keep its storage alive
+// when the caller saves its position or orientation.
+%pythonappend chrono::ChFrame<double>::GetPos %{ val._ch_parent = self %}
+%pythonappend chrono::ChFrame<double>::GetRot %{ val._ch_parent = self %}
+#endif
 %template(ChFramed) chrono::ChFrame<double>; 
 // %template(ChFramef) chrono::ChFrame<float>; 
 

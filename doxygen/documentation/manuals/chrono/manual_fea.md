@@ -22,6 +22,7 @@ Of course linearized small-displacement analysis is supported too, as a subcase.
 Detailed documentation on nodes and elements can be found in these pages:
 * @subpage manual_fea_nodes
 * @subpage manual_fea_elements
+* @subpage manual_fea_ffrf
 
 
 

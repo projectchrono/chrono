@@ -58,8 +58,14 @@
 
 %template(vector_ChLoadable) std::vector<std::shared_ptr<chrono::ChLoadable>>;
 
+#ifndef SWIGPYTHON
+// Python custom loads can supply their analytical tangent. The default
+// implementation in ChLoadCustom still serves loads using finite differences.
+// SWIG applies an %ignore on a base class method to the derived classes as well,
+// so both lines must be left out for Python.
 %ignore chrono::ChLoadBase::ComputeJacobian;
 %ignore chrono::ChLoadCustom::ComputeJacobian;
+#endif
 %ignore chrono::ChLoadCustom::Clone;
 %ignore chrono::ChLoadCustomMultiple::ComputeJacobian;
 
