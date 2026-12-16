@@ -190,6 +190,7 @@ class ChApi ChLinkTSDA : public ChLink {
     );
 
     /// Method to allow serialization of transient data to archives.
+    /// The force functor and the ODE, which are objects of user-defined classes, are not saved.
     virtual void ArchiveOut(ChArchiveOut& archive_out) override;
 
     /// Method to allow deserialization of transient data from archives.
