@@ -72,18 +72,20 @@ class ChApi ChFunction {
     virtual double GetVal(double x) const = 0;
 
     /// Return the first derivative of the function.
-    /// Default implementation computes a numerical differentiation.
-    /// Inherited classes may override this method with a more efficient implementation (e.g. analytical solution).
+    /// The default implementation is a finite difference of the values at \a x and at two points ahead of it, over an
+    /// interval of 4e-6 in the unit of \a x (longer for very large \a x).
+    /// Inherited classes should override this function if the derivative is known. This matters most for a function that
+    /// imposes a motion, since the accelerations are obtained from differences of its first derivative.
     virtual double GetDer(double x) const;
 
     /// Return the second derivative of the function.
-    /// Default implementation computes a numerical differentiation.
-    /// Inherited classes may override this method with a more efficient implementation (e.g. analytical solution).
+    /// The default implementation is a finite difference of the first derivative, as in GetDer(). It is less accurate if
+    /// the first derivative is itself a finite difference.
     virtual double GetDer2(double x) const;
 
     /// Return the third derivative of the function.
-    /// Default implementation computes a numerical differentiation.
-    /// Inherited classes may override this method with a more efficient implementation (e.g. analytical solution).
+    /// The default implementation is a finite difference of the second derivative, as in GetDer(). It is accurate only if
+    /// GetDer() or GetDer2() is overridden.
     virtual double GetDer3(double x) const;
 
     /// Return the Nth derivative of the function (up to 3rd derivative).
