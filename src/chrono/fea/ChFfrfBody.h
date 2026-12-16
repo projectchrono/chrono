@@ -161,8 +161,14 @@ class ChApi ChFfrfBody : public ChPhysicsItem {
     void Setup() override;
     /// Update this body and its boundary mesh.
     void Update(double time, UpdateFlags update_flags) override;
-    /// System checkpoints cannot reconstruct this item's reduced data and boundary references.
-    bool SupportsCheckpoint() const override { return false; }
+    /// Return true if the boundary nodes support checkpoints.
+    /// The state of the body is all in the system state vectors, and the boundary nodes save their own internal state. A
+    /// checkpoint does not hold the reduced model: load it into a system with bodies created from the same models.
+    bool SupportsCheckpoint() const override;
+    /// Save the internal state of the boundary nodes.
+    void SaveInternalState(ChCheckpointWriter& writer) const override;
+    /// Load the internal state of the boundary nodes.
+    void LoadInternalState(ChCheckpointReader& reader) override;
     /// Zero the speeds and accelerations of the boundary nodes, the frame and the modal tail.
     void ForceToRest() override;
     /// Bounding box of the boundary nodes at their current positions, enlarged by their contact spheres, if any.

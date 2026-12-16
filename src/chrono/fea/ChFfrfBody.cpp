@@ -327,6 +327,20 @@ void ChFfrfBody::ForceToRest() {
     m_acceleration.setZero();
 }
 
+bool ChFfrfBody::SupportsCheckpoint() const {
+    return m_boundary_mesh->SupportsCheckpoint();
+}
+
+void ChFfrfBody::SaveInternalState(ChCheckpointWriter& writer) const {
+    ChPhysicsItem::SaveInternalState(writer);
+    m_boundary_mesh->SaveInternalState(writer);
+}
+
+void ChFfrfBody::LoadInternalState(ChCheckpointReader& reader) {
+    ChPhysicsItem::LoadInternalState(reader);
+    m_boundary_mesh->LoadInternalState(reader);
+}
+
 void ChFfrfBody::ArchiveOut(ChArchiveOut&) {
     throw std::logic_error("FFRF serialization would omit reduced data and boundary references");
 }

@@ -69,7 +69,9 @@
 %ignore chrono::fea::ChFfrfBody::Clone;
 %ignore chrono::fea::ChFfrfBody::ArchiveOut;
 %ignore chrono::fea::ChFfrfBody::ArchiveIn;
-// Solver interface overrides: the ChPhysicsItem wrappers of the core module already dispatch to them.
+// Checkpoint and solver interface overrides: the ChPhysicsItem wrappers of the core module already dispatch to them.
+%ignore chrono::fea::ChFfrfBody::SaveInternalState;
+%ignore chrono::fea::ChFfrfBody::LoadInternalState;
 %ignore chrono::fea::ChFfrfBody::IntStateGather;
 %ignore chrono::fea::ChFfrfBody::IntStateScatter;
 %ignore chrono::fea::ChFfrfBody::IntStateGatherAcceleration;

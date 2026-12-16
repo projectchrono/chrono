@@ -1313,19 +1313,6 @@ TEST(ChFfrf, SourceMeshAddedAfterSystemInitialization) {
     EXPECT_THROW(source.Reduce(), std::invalid_argument);
 }
 
-TEST(ChFfrf, RejectSystemCheckpoint) {
-    const auto data = Block(2);
-    ChSystemNSC sys;
-    Configure(sys);
-    auto body = AddBody(sys, data);
-    body->Initialize(ChFrame<>(data.reference_center, QUNIT));
-
-    EXPECT_FALSE(body->SupportsCheckpoint());
-    EXPECT_FALSE(sys.SupportsCheckpoint());
-    ChCheckpointASCII checkpoint(ChCheckpoint::Type::SYSTEM);
-    EXPECT_THROW(checkpoint.Save(&sys), std::runtime_error);
-}
-
 // History CSV: plain column names (no units: the writer does not know the model's unit system) and one finite row.
 TEST(ChFfrf, HistoryWriterColumns) {
     const auto folder = Temporary() / "history";
@@ -2077,5 +2064,108 @@ TEST(ChFfrf, AssemblyBiasIntervalTimeUnitAndOrigin) {
         EXPECT_LT(std::abs(hub_error), 1e-6) << "time unit " << time_unit << ", origin " << origin;
         EXPECT_LT(hub_off_axis, 1e-6) << "time unit " << time_unit << ", origin " << origin;
         EXPECT_LT(tip_error, 1e-6) << "time unit " << time_unit << ", origin " << origin;
+    }
+}
+
+namespace {
+// Norm of the difference between the positions, velocities, accelerations and reactions of two systems.
+double StateDifference(ChSystem& a, ChSystem& b) {
+    auto gather = [](ChSystem& sys) {
+        ChState x(sys.GetNumCoordsPosLevel(), &sys);
+        ChStateDelta v(sys.GetNumCoordsVelLevel(), &sys);
+        double time;
+        sys.StateGather(x, v, time);
+        const Vec acceleration = GatherAccelerations(sys), reactions = GatherReactions(sys);
+        Vec all(x.size() + v.size() + acceleration.size() + reactions.size());
+        all << x, v, acceleration, reactions;
+        return all;
+    };
+    return (gather(a) - gather(b)).norm();
+}
+
+// Advance `run`, save a checkpoint and load it into `restart`, a system built in the same way and in another state; then
+// advance both. The two runs must agree exactly.
+void CheckRestart(ChSystem& run, ChSystem& restart, ChCheckpoint::Type type, const std::string& name) {
+    const std::string file = (Temporary() / name).string();
+    auto items = [](ChSystem& sys) {
+        ChAssembly::Components components;
+        components.items = sys.GetOtherPhysicsItems();
+        return components;
+    };
+    auto advance = [](ChSystem& sys) {
+        for (int i = 0; i < 40; ++i)
+            ASSERT_TRUE(sys.DoStepDynamics(1e-3));
+    };
+    EXPECT_GT(StateDifference(run, restart), 0);
+    advance(run);
+    ASSERT_TRUE(run.SupportsCheckpoint());
+    ChCheckpointASCII output(type), input(type);
+    if (type == ChCheckpoint::Type::SYSTEM)
+        output.Save(&run);
+    else
+        output.Save(run.GetChTime(), items(run));
+    output.WriteFile(file);
+    input.ReadFile(file);
+    if (type == ChCheckpoint::Type::SYSTEM) {
+        input.Load(&restart);
+    } else {
+        auto components = items(restart);
+        double time;
+        input.Load(time, components);
+        restart.SetChTime(time);
+    }
+    EXPECT_EQ(StateDifference(run, restart), 0);
+    advance(run);
+    const double drift = StateDifference(run, restart);  // the change of the state since the checkpoint
+    advance(restart);
+    std::cout << name << ": change of state since the checkpoint " << drift << ", difference after the restart " << StateDifference(run, restart) << std::endl;
+    EXPECT_GT(drift, 1e-4);
+    EXPECT_EQ(StateDifference(run, restart), 0);
+}
+}  // namespace
+
+// A run restarted from a checkpoint continues exactly as the original run.
+TEST(ChFfrf, CheckpointRestart) {
+    const ChFrame<> placement(ChVector3d(0.2, -0.1, 0.4), QuatFromAngleZ(0.4) * QuatFromAngleX(0.3));
+    {
+        SCOPED_TRACE("two linked, spinning bodies with xyzrot boundaries, HHT");
+        FreeChain run(placement, ChVector3d(0.5, 0.2, -0.1), ChVector3d(0.3, -0.2, 2.0), {0, 1}), restart(placement, VNULL, VNULL, {0, 1});
+        for (auto* sys : {&run.sys, &restart.sys})
+            std::static_pointer_cast<ChTimestepperHHT>(sys->GetTimestepper())->SetAbsTolerances(1e-5);  // as for TwoBodyCantilever
+        AssembleInitialState(run.sys);
+        CheckRestart(run.sys, restart.sys, ChCheckpoint::Type::SYSTEM, "chain.txt");
+    }
+    const auto data = Block(2);
+    // COMPONENT checkpoints do not hold the history of the integrator, so use one that has none.
+    for (auto type : {ChCheckpoint::Type::SYSTEM, ChCheckpoint::Type::COMPONENT}) {
+        SCOPED_TRACE("body with xyz boundaries, linearized implicit Euler");
+        ChSystemNSC run, restart;
+        for (auto* sys : {&run, &restart}) {
+            Configure(*sys);
+            sys->SetTimestepperType(ChTimestepper::Type::EULER_IMPLICIT_LINEARIZED);
+        }
+        AddBody(run, data)->Initialize(placement, ChVector3d(0.5, 0.2, -0.1), ChVector3d(0.3, -0.2, 0.4));
+        AddBody(restart, data)->Initialize(ChFrame<>());
+        CheckRestart(run, restart, type, type == ChCheckpoint::Type::SYSTEM ? "block_system.txt" : "block_component.txt");
+    }
+    {
+        SCOPED_TRACE("body dropped on SMC contacts, HHT");
+        ChSystemSMC run, restart;
+        for (auto* sys : {&run, &restart}) {
+            auto material = ContactScene(*sys);
+            sys->SetGravitationalAcceleration(ChVector3d(0, 0, -9.81));
+            sys->SetTimestepperType(ChTimestepper::Type::HHT);
+            auto hht = std::static_pointer_cast<ChTimestepperHHT>(sys->GetTimestepper());
+            hht->SetStepControl(false);
+            hht->SetMaxIters(50);
+            hht->SetAbsTolerances(1e-4);
+            auto body = chrono_types::make_shared<ChFfrfBody>(data.model);
+            body->AddContactNodeCloud(material, 0.01);
+            sys->Add(body);
+            const double height = sys == &run ? 0.084 : 1.0;  // the lower contact spheres of `run` start 1 mm in the floor
+            body->Initialize(ChFrame<>(data.reference_center + ChVector3d(0, 0, height), QUNIT));
+        }
+        CheckRestart(run, restart, ChCheckpoint::Type::SYSTEM, "contact.txt");
+        EXPECT_GT(run.GetNumContacts(), 0u);
     }
 }
