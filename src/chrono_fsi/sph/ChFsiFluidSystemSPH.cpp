@@ -591,6 +591,13 @@ ChFsiFluidSystemSPH::SoilProperties::SoilProperties()
       mcc_lambda(0),
       mcc_v_lambda(2.0) {}
 
+void ChFsiFluidSystemSPH::SetCRMWorlds(const SphWorldPlan& plan) {
+    ChAssertAlways(!m_is_initialized);
+    if (!m_data_mgr->sphMarkers_H->posRadH.empty())
+        throw std::invalid_argument("Set terrain through the CRM batch instead of adding markers to the fluid system");
+    m_data_mgr->world_plan = plan;
+}
+
 void ChFsiFluidSystemSPH::SetCrmSPH(const SoilProperties& mat_props) {
     ChAssertAlways(!m_is_initialized);
     m_paramsH->physics_problem = PhysicsProblem::CRM;
@@ -3173,6 +3180,14 @@ bool ChFsiFluidSystemSPH::GetUseVariableTimeStep() const {
 
 size_t ChFsiFluidSystemSPH::GetNumFluidMarkers() const {
     return m_data_mgr->countersH->numFluidMarkers;
+}
+
+size_t ChFsiFluidSystemSPH::GetNumExtendedMarkers() const {
+    return m_data_mgr->countersH->numExtendedParticles;
+}
+
+size_t ChFsiFluidSystemSPH::GetEstimatedDeviceBytes() const {
+    return m_data_mgr->GetCurrentGPUMemoryUsage();
 }
 
 size_t ChFsiFluidSystemSPH::GetNumRigidBodyMarkers() const {
