@@ -20,9 +20,14 @@
 namespace chrono {
 namespace fea {
 
+void ChElementGeneric::Update() {
+    m_forces_up_to_date = false;
+}
+
 void ChElementGeneric::EleIntLoadResidual_F(ChVectorDynamic<>& R, const double c) {
     ChVectorDynamic<> Fi(GetNumCoordsPosLevel());
     ComputeInternalForces(Fi);
+    m_forces_up_to_date = true;
     Fi *= c;
 
     //// Attention: this is called from within a parallel OMP for loop.
@@ -136,7 +141,22 @@ void ChElementGeneric::InjectKRMMatrices(ChSystemDescriptor& descriptor) {
 }
 
 void ChElementGeneric::LoadKRMMatrices(double Kfactor, double Rfactor, double Mfactor) {
-    ComputeKRMmatricesGlobal(Kmatr.GetMatrix(), Kfactor, Rfactor, Mfactor);
+    ChMatrixDynamic<>& H = Kmatr.GetMatrix();
+
+    if (Kfactor == 0 && Rfactor == 0) {
+        ComputeMmatrixGlobal(H);
+        H *= Mfactor;
+        return;
+    }
+
+    // The time integrators and static analyses load the internal forces before the matrices, but other analyses may not
+    if (!m_forces_up_to_date) {
+        ChVectorDynamic<> Fi(GetNumCoordsPosLevel());
+        ComputeInternalForces(Fi);
+        m_forces_up_to_date = true;
+    }
+
+    ComputeKRMmatricesGlobal(H, Kfactor, Rfactor, Mfactor);
 }
 
 void ChElementGeneric::VariablesFbLoadInternalForces(double factor) {

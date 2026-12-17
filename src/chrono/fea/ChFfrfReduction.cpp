@@ -404,12 +404,13 @@ ChFfrfReductionResult ChFfrfReduction::BuildImpl(const fea::ChMesh& mesh,
                 frame_node->SetAngVelLocal(VNULL);
             }
         }
+        // The internal forces come first, because the stiffness of some elements uses quantities from their calculation.
+        ChVectorDynamic<> reference_force(ne);
+        element->ComputeInternalForces(reference_force);
         element->ComputeKRMmatricesGlobal(ke, 1, 0, 0);
         element->ComputeKRMmatricesGlobal(me, 0, 0, 1);
         if (!ke.allFinite() || !me.allFinite())
             throw std::invalid_argument(label + " has nonfinite operators");
-        ChVectorDynamic<> reference_force(ne);
-        element->ComputeInternalForces(reference_force);
         const double force_error = reference_force.cwiseProduct(inverse_scale).norm();
         const double force_limit = 1e-10 * (inverse_scale.asDiagonal() * ke * inverse_scale.asDiagonal()).norm() * element_length;
         if (!(force_error <= force_limit))

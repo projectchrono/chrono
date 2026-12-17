@@ -36,6 +36,7 @@
 #endif
 #include "chrono/fea/ChBuilderBeam.h"
 #include "chrono/fea/ChElementBeamEuler.h"
+#include "chrono/fea/ChElementHexaANCF_3813.h"
 #include "chrono/fea/ChElementHexaCorot_8.h"
 #include "chrono/fea/ChElementTetraCorot_4.h"
 #include "chrono/fea/ChLinkNodeFrame.h"
@@ -51,10 +52,12 @@
 #include "chrono/physics/ChBodyEasy.h"
 #include "chrono/physics/ChSystemNSC.h"
 #include "chrono/physics/ChLoadContainer.h"
+#include "chrono/physics/ChModalAnalysisUndamped.h"
 #include "chrono/fea/ChLoadsNodeXYZRot.h"
 #include "chrono/fea/ChContactSurfaceNodeCloud.h"
 #include "chrono/serialization/ChArchiveJSON.h"
 #include "chrono/solver/ChDirectSolverLS.h"
+#include "chrono/solver/ChGeneralizedEigenSolverSym.h"
 #include "chrono/timestepper/ChTimestepperHHT.h"
 #include "chrono/fea/ChFfrfBody.h"
 #include "chrono/fea/ChFfrfHistoryWriter.h"
@@ -1235,6 +1238,58 @@ TEST(ChFfrf, RepeatedFixedInterfaceModes) {
         EXPECT_EQ(num_wrong, 0);
         EXPECT_GT(values[num_retained], (1 + 1e-6) * values[num_retained - 1]);  // all modes of the cutoff frequency
     }
+}
+
+TEST(ChFfrf, ElementsWithStiffnessFromForces) {
+    // The stiffness matrix of an enhanced assumed strain brick comes from the calculation of its internal forces. A bar of
+    // such bricks must be reduced with the right stiffness although these forces were not calculated before: its fixed-interface
+    // eigenvalues are those of a modal analysis of the bar with the boundary nodes fixed.
+    ChSystemNSC source;
+    auto mesh = chrono_types::make_shared<ChMesh>();
+    mesh->SetAutomaticGravity(false);
+    auto material = chrono_types::make_shared<ChContinuumElastic>(70e9, 0.3, 2700);
+    const int num_elements = 6;
+    const double size = 0.1;
+    std::vector<std::shared_ptr<ChNodeFEAxyz>> nodes;
+    const double y[] = {0, size, size, 0}, z[] = {0, 0, size, size};
+    for (int i = 0; i <= num_elements; ++i)
+        for (int j = 0; j < 4; ++j) {
+            nodes.push_back(chrono_types::make_shared<ChNodeFEAxyz>(ChVector3d(i * size, y[j], z[j])));
+            nodes.back()->SetMass(0);
+            mesh->AddNode(nodes.back());
+        }
+    for (int i = 0; i < num_elements; ++i) {
+        auto e = chrono_types::make_shared<ChElementHexaANCF_3813>();
+        const int a = 4 * i, b = a + 4;
+        e->SetNodes(nodes[a], nodes[b], nodes[b + 1], nodes[a + 1], nodes[a + 3], nodes[b + 3], nodes[b + 2], nodes[a + 2]);
+        e->SetInertFlexVec(size * ChVectorN<double, 3>::Ones());
+        e->SetMaterial(material);
+        e->SetElemNum(i);
+        e->SetMooneyRivlin(false);
+        e->SetStockAlpha(0, 0, 0, 0, 0, 0, 0, 0, 0);
+        mesh->AddElement(e);
+    }
+    source.Add(mesh);
+    source.Setup();
+    source.Update(UpdateFlags::UPDATE_ALL_NO_VISUAL);
+
+    std::vector<std::shared_ptr<ChNodeFEAxyz>> boundary(nodes.begin(), nodes.begin() + 4);
+    boundary.insert(boundary.end(), nodes.end() - 4, nodes.end());
+    ChFfrfReductionResult data;
+    ASSERT_NO_THROW(data = ChFfrfReduction::Build(*mesh, boundary, 6, false));
+
+    for (auto& node : boundary)
+        node->SetFixed(true);
+    source.Setup();
+    source.Update(UpdateFlags::UPDATE_ALL_NO_VISUAL);
+    const int num_modes = data.num_dynamic_modes;
+    ChModalAnalysisUndamped<ChGeneralizedEigenSolverLanczos> modal_solver(num_modes);
+    ChMatrixDynamic<double> eigvects;
+    ChVectorDynamic<double> eigvals;
+    ChVectorDynamic<double> freq;
+    ASSERT_EQ(modal_solver.Solve(source.GetAssembly(), eigvects, eigvals, freq), num_modes);
+    for (int i = 0; i < num_modes; ++i)
+        EXPECT_NEAR(data.fixed_interface_eigenvalues[i], std::pow(CH_2PI * freq(i), 2), 1e-6 * data.fixed_interface_eigenvalues[i]) << "mode " << i;
 }
 
 TEST(ChFfrf, MatrixInputAgainstMeshReduction) {

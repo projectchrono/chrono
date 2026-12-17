@@ -286,6 +286,8 @@ The table is sorted by old class name, then by old function name. All eigenvalue
 
 + The modal analysis throws `std::runtime_error` if the eigenvalue solver returns an inaccurate mode, one whose eigenvalue differs from the Rayleigh quotient of its eigenvector by more than 100 times the solver tolerance (on the scale of the eigenvalues found). At a base frequency too close to zero for a free structure, the Lanczos solver returned spurious modes without any error. For a free structure, use a base frequency between about a hundredth of the first elastic frequency and that frequency.
 
++ A modal analysis right after the setup of the system is now correct also with the shells `ChElementShellReissner4` and `ChElementShellANCF_3423` and with the bricks `ChElementHexaANCF_3813` and `ChElementHexaANCF_3813_9`; the same holds for the modal reduction of Reissner shells and for `ChSystem::GetStiffnessMatrix()`. The stiffness matrices of these elements were zero or undefined until their internal forces had been calculated once, so the analysis failed or returned wrong frequencies without any error.
+
 + The modal analysis classes no longer call `Setup()` on the analyzed assembly. The variable and constraint offsets that the analysis changes are recomputed by the system at its next solve.
 
 + `ChModalDampingFactorAssembly` was removed. It was never validated, and it could not work as written: it combined eigenvectors of the damped state-space problem with the reduced mass matrix, whose dimensions differ.
