@@ -425,7 +425,8 @@ int SolveEigenProblem(EigSolverType& eig_solver,
             msg << "SolveEigenProblem: inaccurate mode with eigenvalue " << lambda << ", found around the shift " << shift
                 << ": its eigenvalue and the Rayleigh quotient of its eigenvector differ by " << mismatch << " of the eigenvalue scale, more than " << mismatch_tol
                 << ". The shift may be too close to a singular point of the problem (in a modal analysis of a free "
-                   "structure, use a base frequency of at least about a hundredth of the first elastic frequency).";
+                   "structure, use a base frequency of at least about a hundredth of the first elastic frequency)"
+                << (Eigen::NumTraits<ScalarType>::IsComplex ? "." : ", or the matrices may not be symmetric, as this eigenvalue solver requires.");
             throw std::runtime_error(msg.str());
         }
     };

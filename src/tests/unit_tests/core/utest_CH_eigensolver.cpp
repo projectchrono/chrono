@@ -1133,6 +1133,26 @@ TEST(ChModalAnalysisUndamped, small_problem_with_constraints_ChGeneralizedEigenS
     }
 }
 
+TEST(ChModalAnalysisUndamped, unsymmetric_matrices_throw_ChGeneralizedEigenSolverLanczos) {
+    // The Lanczos solver reads one half of each matrix. If the stiffness matrix is not symmetric, the modes do not match the
+    // full matrix, and the analysis must throw and name the cause.
+    ChSystemNSC sys;
+    auto assembly = BuildClampedBeam(sys);
+    ChSparseMatrix K, R, M, Cq;
+    generateKRMCqFromAssembly(assembly, K, R, M, Cq);
+    K.coeffRef(1, 5) += 0.5 * K.coeff(1, 1);  // forces due to a rotation, without the moments due to a displacement
+    ChModalAnalysisUndamped<ChGeneralizedEigenSolverLanczos> modal_solver(6);
+    ChMatrixDynamic<double> eigvects;
+    ChVectorDynamic<double> eigvals;
+    ChVectorDynamic<double> freq;
+    try {
+        modal_solver.Solve(K, M, Cq, eigvects, eigvals, freq);
+        FAIL() << "No exception";
+    } catch (const std::runtime_error& error) {
+        EXPECT_NE(std::string(error.what()).find("symmetric"), std::string::npos) << error.what();
+    }
+}
+
 TEST(ChModalAnalysisUndamped, single_mode_ChGeneralizedEigenSolverLanczos) {
     // A body of mass 2 on a prismatic joint, held by a bushing of stiffness 8: one mode, with the angular frequency 2. A
     // request of more modes must return this one only.

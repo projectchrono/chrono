@@ -92,6 +92,8 @@ class ChApiModal ChCmsAssembly : public ChAssembly {
 
     /// Perform modal reduction on this modal assembly, from the current "full" ("boundary"+"internal") assembly.
     /// - An undamped modal analysis will be done on the full assembly, followed by a modal reduction transformation.
+    ///   Use ChGeneralizedEigenSolverLanczos for the analysis if the mass and stiffness matrices are symmetric, as those
+    ///   of an undeformed assembly are (except with curved IGA beams), and ChGeneralizedEigenSolverKrylovSchur otherwise.
     /// - The "boundary" nodes will be retained.
     /// - The "internal" nodes will be replaced by n_modes modal coordinates.
     template <typename EigensolverType>
@@ -785,8 +787,14 @@ bool ChCmsAssembly::ComputeModesExternalData(const ChSparseMatrix& full_M,
     // - Must work with large dimension and sparse matrices only
     // - Must work also in free-free cases, with 6 rigid body modes at 0 frequency.
 
+    // An eigenvalue solver for symmetric matrices returns real modes.
+
     m_timer_modal_solver_call.start();
-    modal_solver.Solve(full_K, full_M, full_Cq, m_modal_eigvect, m_modal_eigvals, m_modal_freq);
+    ChMatrixDynamic<typename EigensolverType::ScalarType> eigvects;
+    ChVectorDynamic<typename EigensolverType::ScalarType> eigvals;
+    modal_solver.Solve(full_K, full_M, full_Cq, eigvects, eigvals, m_modal_freq);
+    m_modal_eigvect = eigvects.template cast<std::complex<double>>();
+    m_modal_eigvals = eigvals.template cast<std::complex<double>>();
     m_timer_modal_solver_call.stop();
 
     return true;

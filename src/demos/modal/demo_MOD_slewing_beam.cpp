@@ -40,7 +40,7 @@
 #include "chrono/fea/ChMesh.h"
 #include "chrono_modal/ChCmsAssembly.h"
 #include "chrono/physics/ChModalAnalysisUndamped.h"
-#include "chrono/solver/ChGeneralizedEigenSolver.h"
+#include "chrono/solver/ChGeneralizedEigenSolverSym.h"
 
 #include "chrono/solver/ChDirectSolverLS.h"
 #ifdef CHRONO_PARDISO_MKL
@@ -73,7 +73,8 @@ void RunSlewingBeam(bool do_modal_reduction, ChCmsAssembly::ReductionType reduct
 
     // Parameters
     double beam_L = 8.0;
-    int n_parts = 1;
+    // The deformation of each reduced part is linear: a single part cannot represent the centrifugal stiffening of the beam.
+    int n_parts = 4;
     int n_totalelements = n_parts * 10;
 
     // damping coefficients
@@ -229,11 +230,11 @@ void RunSlewingBeam(bool do_modal_reduction, ChCmsAssembly::ReductionType reduct
 
     // Do modal reduction for all modal assemblies
     if (do_modal_reduction) {
-        auto eigen_solver = chrono_types::make_shared<ChGeneralizedEigenSolverKrylovSchur>();
-
-        // The success of eigen solve is sensitive to the frequency shift (1e-4). If the eigen solver fails, try to
-        // tune the shift value.
-        ChModalAnalysisUndamped<ChGeneralizedEigenSolverKrylovSchur> modal_solver(12, 1e-4, true, false, eigen_solver);
+        // The matrices of the undeformed assemblies are symmetric, so use the Lanczos eigenvalue solver.
+        // The assemblies are free in the Herting reduction: the base frequency (here 0.5) must not be lower than about a
+        // hundredth of their first elastic frequency, nor higher than that frequency.
+        auto eigen_solver = chrono_types::make_shared<ChGeneralizedEigenSolverLanczos>();
+        ChModalAnalysisUndamped<ChGeneralizedEigenSolverLanczos> modal_solver(12, 0.5, true, false, eigen_solver);
         auto damping_beam = ChCmsDampingRayleigh(damping_alpha, damping_beta);
 
         for (int i_part = 0; i_part < n_parts; i_part++) {
