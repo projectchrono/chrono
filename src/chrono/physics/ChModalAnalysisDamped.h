@@ -32,13 +32,17 @@ namespace chrono {
 
 /// Modal analysis of damped systems of the form (-w^2*M + i*w*R + K)*x = 0  s.t. Cq*x = 0.
 /// with complex w (where w.length() = undamped nat.freq)
-/// Each oscillating mode is returned once, by its eigenvalue with positive imaginary part.
+/// Each oscillating mode is returned once, by its eigenvalue with positive imaginary part. The rigid-body modes of a free
+/// structure or mechanism have a zero eigenvalue and, as all modes of a repeated eigenvalue, linearly independent
+/// eigenvectors. If the damping resists a rigid-body motion, as with damping proportional to the mass, its decay rate is the
+/// eigenvalue of a further mode. The base frequency may have any value, including zero for a free structure.
+/// With damping proportional to the stiffness, R = beta*K, the modes of high frequency are overdamped and crowd around the
+/// eigenvalue -1/beta: the analysis returns fewer modes than requested if the request reaches that far.
 class ChApi ChModalAnalysisDamped : public ChModalAnalysis {
   public:
     /// Creates a modal analysis for the damped case.
     /// \a n_lower_modes number of lowest modes to be found.
-    /// \a base_freq frequency around which the modes will be found; for a free structure, use a value below the first
-    /// elastic frequency and not lower than about a hundredth of it.
+    /// \a base_freq frequency around which the modes will be found (any value, also zero for a free structure).
     /// \a scaleCq if true, the Cq matrix is scaled to improve conditioning.
     /// \a verbose if true, additional information is printed during the solution process.
     /// \a solver the inner eigensolver to be used.
@@ -86,9 +90,6 @@ class ChApi ChModalAnalysisDamped : public ChModalAnalysis {
     std::shared_ptr<ChGeneralizedEigenSolver> GetEigenSolver() const { return m_solver; }
 
   protected:
-    /// Return the shift for the modes near the given frequency: lightly damped modes have eigenvalues near i 2 pi f.
-    static std::complex<double> GetShift(double freq) { return std::complex<double>(0, CH_2PI * freq); }
-
     std::shared_ptr<ChGeneralizedEigenSolver> m_solver;
 };
 

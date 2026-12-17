@@ -30,8 +30,8 @@ namespace chrono {
 /// Contrary to eigensolvers, these classes deals directly with Chrono data structures, creating the appropriate setup
 /// for running the inner eigensolver.
 /// Multiple requests spanning different frequency ranges can be specified.
-/// If the eigensolver returns an inaccurate mode, as at a base frequency too close to zero for a free structure, the
-/// analysis throws std::runtime_error (see SolveEigenProblem).
+/// If the eigensolver returns an inaccurate mode, as in the undamped analysis of a free structure at a base frequency too
+/// close to zero, the analysis throws std::runtime_error.
 class ChApi ChModalAnalysis {
   public:
     /// Request of a number of modes around a frequency.
@@ -42,8 +42,8 @@ class ChApi ChModalAnalysis {
 
     /// Creates a modal analysis.
     /// \a n_lower_modes number of lowest modes to be found.
-    /// \a base_freq frequency around which the modes will be found; for a free structure, use a value below the first
-    /// elastic frequency and not lower than about a hundredth of it.
+    /// \a base_freq frequency around which the modes will be found; for the undamped analysis of a free structure, use a
+    /// value below the first elastic frequency and not lower than about a hundredth of it.
     /// \a scaleCq if true, the Cq matrix is scaled to improve conditioning.
     /// \a verbose if true, additional information is printed during the solution process.
     ChModalAnalysis(int n_lower_modes, double base_freq, bool scaleCq, bool verbose)

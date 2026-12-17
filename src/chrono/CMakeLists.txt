@@ -1165,6 +1165,7 @@ set(Chrono_solver_SOURCES
     solver/ChGeneralizedEigenSolverSym.cpp
     solver/ChGeneralizedEigenSolver.cpp
     solver/ChKrylovSchurEig.cpp
+    solver/ChRigidBodyModes.cpp
     )
 set(Chrono_solver_HEADERS
     solver/ChSystemDescriptor.h
@@ -1189,6 +1190,7 @@ set(Chrono_solver_HEADERS
     solver/ChGeneralizedEigenSolverSym.h
     solver/ChGeneralizedEigenSolver.h
     solver/ChKrylovSchurEig.h
+    solver/ChRigidBodyModes.h
     )
 source_group(solver FILES ${Chrono_solver_SOURCES} ${Chrono_solver_HEADERS})
 

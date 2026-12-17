@@ -30,6 +30,7 @@
 #include "chrono/solver/ChGeneralizedEigenSolverSym.h"
 #include "chrono/solver/ChGeneralizedEigenSolverBase.h"
 #include "chrono/solver/ChKrylovSchurEig.h"
+#include "chrono/solver/ChRigidBodyModes.h"
 #include "chrono/physics/ChModalAnalysisUndamped.h"
 #include "chrono/physics/ChModalAnalysisDamped.h"
 
@@ -40,6 +41,7 @@
 #include <Eigen/Eigenvalues>
 
 #include <algorithm>
+#include <functional>
 #include <iomanip>
 #include <list>
 #include <numeric>
@@ -1085,6 +1087,30 @@ TEST(ChModalAnalysisUndamped, small_problem_ChGeneralizedEigenSolverKrylovSchur)
     CheckSmallProblem<ChGeneralizedEigenSolverKrylovSchur>();
 }
 
+// A steel Euler beam along x (length 1, square section of width 0.01), clamped to the ground by num_links links, the first
+// one at its first node and the second one at its last node or, if 'redundant', at the same node.
+std::shared_ptr<ChAssembly> BuildBeamWithLinks(ChSystem& sys, int num_elements, int num_links, bool redundant = false) {
+    auto assembly = chrono_types::make_shared<ChAssembly>();
+    sys.Add(assembly);
+    auto mesh = chrono_types::make_shared<ChMesh>();
+    mesh->SetAutomaticGravity(false);
+    assembly->Add(mesh);
+    auto section = chrono_types::make_shared<ChBeamSectionEulerEasyRectangular>(0.01, 0.01, 2e11, 8e10, 7800);
+    ChBuilderBeamEuler builder;
+    builder.BuildBeam(mesh, section, num_elements, ChVector3d(0, 0, 0), ChVector3d(1, 0, 0), ChVector3d(0, 1, 0));
+    auto ground = chrono_types::make_shared<ChBody>();
+    ground->SetFixed(true);
+    assembly->Add(ground);
+    for (int i = 0; i < num_links; i++) {
+        auto link = chrono_types::make_shared<ChLinkMateFix>();
+        link->Initialize(i == 0 || redundant ? builder.GetLastBeamNodes().front() : builder.GetLastBeamNodes().back(), ground);
+        assembly->Add(link);
+    }
+    sys.Setup();
+    sys.Update(UpdateFlags::UPDATE_ALL);
+    return assembly;
+}
+
 template <typename EigsolverType>
 void CheckSmallProblemWithConstraints() {
     // Steel Euler beams along x (length 1, square section of width 0.01) clamped to the ground by links at one or both ends.
@@ -1094,26 +1120,7 @@ void CheckSmallProblemWithConstraints() {
     for (int num_elements : {2, 3, 5, 8}) {
         for (int num_links : {1, 2}) {
             ChSystemNSC sys;
-            auto assembly = chrono_types::make_shared<ChAssembly>();
-            sys.Add(assembly);
-            auto mesh = chrono_types::make_shared<ChMesh>();
-            mesh->SetAutomaticGravity(false);
-            assembly->Add(mesh);
-            auto section = chrono_types::make_shared<ChBeamSectionEulerEasyRectangular>(0.01, 0.01, 2e11, 8e10, 7800);
-            ChBuilderBeamEuler builder;
-            builder.BuildBeam(mesh, section, num_elements, ChVector3d(0, 0, 0), ChVector3d(1, 0, 0), ChVector3d(0, 1, 0));
-            auto ground = chrono_types::make_shared<ChBody>();
-            ground->SetFixed(true);
-            assembly->Add(ground);
-            std::vector<std::shared_ptr<ChNodeFEAxyzrot>> ends = {builder.GetLastBeamNodes().front(), builder.GetLastBeamNodes().back()};
-            for (int i = 0; i < num_links; i++) {
-                auto link = chrono_types::make_shared<ChLinkMateFix>();
-                link->Initialize(ends[i], ground);
-                assembly->Add(link);
-            }
-            sys.Setup();
-            sys.Update(UpdateFlags::UPDATE_ALL);
-
+            auto assembly = BuildBeamWithLinks(sys, num_elements, num_links);
             ChVectorDynamic<double> freq_ref = DenseFrequencies(assembly);
             const int num_modes = static_cast<int>(freq_ref.size());
             ASSERT_EQ(num_modes, 6 * (num_elements + 1 - num_links));
@@ -1352,6 +1359,626 @@ TEST(ChModalAnalysisUndamped, free_beam_orientations_ChGeneralizedEigenSolverKry
     CheckFreeBeamOrientations<ChGeneralizedEigenSolverKrylovSchur>();
 }
 
+// ---- Damped analysis ----
+
+// Eigenvalues of all modes of a damped system, one for each conjugate pair, from a dense solve in the modal coordinates of
+// the system without damping and on the null space of the constraint Jacobian. The first num_rigid ones, zero, are those of
+// the rigid-body modes.
+std::vector<std::complex<double>> DenseDampedModes(const ChSparseMatrix& K, const ChSparseMatrix& R, const ChSparseMatrix& M, const ChSparseMatrix& Cq, int num_rigid) {
+    Eigen::MatrixXd Z = Eigen::MatrixXd::Identity(K.rows(), K.rows());
+    if (Cq.rows() > 0)
+        Z = Eigen::MatrixXd(Cq).fullPivLu().kernel();
+    Eigen::GeneralizedSelfAdjointEigenSolver<Eigen::MatrixXd> undamped(Z.transpose() * (K * Z), Z.transpose() * (M * Z));
+    const Eigen::MatrixXd V = Z * undamped.eigenvectors();
+    const int n = static_cast<int>(V.cols());
+
+    // first-order form for the modal coordinates q, with the states [s*q; q'], where s is the frequency of each mode
+    const double w1 = std::sqrt(undamped.eigenvalues()(num_rigid));
+    Eigen::MatrixXd A = Eigen::MatrixXd::Zero(2 * n, 2 * n);
+    for (int i = 0; i < n; i++) {
+        const double w = i < num_rigid ? 0 : std::sqrt(undamped.eigenvalues()(i));
+        const double s = std::max(w, 0.1 * w1);
+        A(i, n + i) = s;
+        A(n + i, i) = -w * w / s;
+    }
+    A.bottomRightCorner(n, n) = -V.transpose() * (R * V);
+    const Eigen::VectorXcd eigvals = Eigen::EigenSolver<Eigen::MatrixXd>(A, false).eigenvalues();
+
+    // rounding errors can split a repeated real eigenvalue into a conjugate pair; both members are then modes
+    std::vector<std::complex<double>> modes(num_rigid, 0.0);
+    for (int i = 0; i < eigvals.size(); i++) {
+        if (std::abs(eigvals(i)) > 1e-5 * w1 && eigvals(i).imag() > -1e-7 * w1)
+            modes.push_back(eigvals(i));
+    }
+    return modes;
+}
+
+// Check the eigenvalues found by a damped analysis around a base frequency against those of all modes of the system: they
+// must be the num_requested ones closest to the base frequency (all of them if the system has fewer), each of them once.
+void CheckClosestModes(const ChVectorDynamic<std::complex<double>>& eigvals, std::vector<std::complex<double>> all_modes, int num_requested, double base_freq) {
+    const std::complex<double> base(0, CH_2PI * base_freq);
+    auto closer = [base](std::complex<double> a, std::complex<double> b) { return std::abs(a - base) < std::abs(b - base); };
+    std::vector<std::complex<double>> found(eigvals.data(), eigvals.data() + eigvals.size());
+    std::sort(found.begin(), found.end(), closer);
+    std::sort(all_modes.begin(), all_modes.end(), closer);
+    ASSERT_EQ(found.size(), std::min<size_t>(num_requested, all_modes.size()));
+    std::vector<std::complex<double>> remaining = all_modes;
+    int num_wrong = 0;
+    for (size_t i = 0; i < found.size(); i++) {
+        const double tol = 3e-6 * (std::abs(all_modes[i]) + std::abs(all_modes[i] - base));
+        auto closest =
+            std::min_element(remaining.begin(), remaining.end(), [&](std::complex<double> a, std::complex<double> b) { return std::abs(a - found[i]) < std::abs(b - found[i]); });
+        if (!(std::abs(*closest - found[i]) <= tol) || !(std::abs(std::abs(found[i] - base) - std::abs(all_modes[i] - base)) <= tol))
+            num_wrong++;
+        remaining.erase(closest);
+    }
+    EXPECT_EQ(num_wrong, 0);
+}
+
+// Solve a damped analysis given by its matrices, and check its modes against those of a dense solve.
+void CheckDampedAnalysis(const ChModalAnalysisDamped& modal_solver,
+                         const ChSparseMatrix& K,
+                         const ChSparseMatrix& R,
+                         const ChSparseMatrix& M,
+                         const ChSparseMatrix& Cq,
+                         const std::vector<std::complex<double>>& all_modes) {
+    ChMatrixDynamic<std::complex<double>> eigvects;
+    ChVectorDynamic<std::complex<double>> eigvals;
+    ChVectorDynamic<double> freq;
+    ChVectorDynamic<double> damping_ratios;
+    int num_modes = -1;
+    try {
+        num_modes = modal_solver.Solve(K, R, M, Cq, eigvects, eigvals, freq, damping_ratios);
+    } catch (const std::exception& error) {
+        ADD_FAILURE() << "exception: " << error.what();
+        return;
+    }
+    ASSERT_EQ(eigvals.size(), num_modes);
+    ASSERT_EQ(eigvects.cols(), num_modes);
+    ASSERT_EQ(freq.size(), num_modes);
+    ASSERT_EQ(damping_ratios.size(), num_modes);
+    CheckClosestModes(eigvals, all_modes, modal_solver.GetFrequencySpans()[0].num_modes, modal_solver.GetFrequencySpans()[0].freq);
+    for (int i = 0; i < num_modes; i++) {
+        EXPECT_DOUBLE_EQ(freq(i), std::abs(eigvals(i)) / CH_2PI);
+        EXPECT_NEAR(damping_ratios(i) * std::abs(eigvals(i)), -eigvals(i).real(), 1e-12 * std::abs(eigvals(i)));
+        EXPECT_LE(damping_ratios(i), 1.0 + 1e-12);
+        EXPECT_NEAR(eigvects.col(i).norm(), 1, 1e-12);
+    }
+}
+
+// Kinds of damping for a system whose first elastic angular frequency is w1: none, proportional to the stiffness, also
+// proportional to the mass (so that rigid-body motion is damped), and dampers between four coordinates and the ground.
+const int num_damping_kinds = 4;
+ChSparseMatrix DampingMatrix(int kind, const ChSparseMatrix& K, const ChSparseMatrix& M, double w1) {
+    const int n = static_cast<int>(K.rows());
+    ChSparseMatrix R(n, n);
+    if (kind == 1)
+        R = K * (0.04 / w1);
+    if (kind == 2)
+        R = K * (0.02 / w1) + M * (0.02 * w1);
+    if (kind == 3) {
+        for (int i = 0; i < 4; i++)
+            R.insert((i * n) / 4 + i % 3, (i * n) / 4 + i % 3) = 0.3 * (i + 1) * w1 * M.diagonal().sum() / n;
+        R.makeCompressed();
+    }
+    return R;
+}
+
+TEST(ChModalAnalysisDamped, free_structures) {
+    // Zero is a repeated eigenvalue of a free structure, and a defective one if the damping does not resist rigid-body motion:
+    // the worst case for a Krylov method. In every orientation, with every kind of damping, the analysis of a free beam must
+    // return the modes closest to the base frequency. Among them are the six rigid-body modes and, for a square section, both
+    // modes of a bending frequency.
+    for (double wz : {0.02, 0.03}) {
+        for (int k = 0; k < 3; k++) {
+            ChSystemNSC sys;
+            auto assembly = BuildFreeBeam(sys, 0.02, wz, QuatFromAngleZ(0.3 + 0.7 * k) * QuatFromAngleY(0.2 + 0.4 * k) * QuatFromAngleX(0.5 * k));
+            ChSparseMatrix K, R, M, Cq;
+            generateKRMCqFromAssembly(assembly, K, R, M, Cq);
+            const double f1 = DenseFrequencies(assembly)(6);
+            for (int kind = 0; kind < num_damping_kinds; kind++) {
+                R = DampingMatrix(kind, K, M, CH_2PI * f1);
+                const auto all_modes = DenseDampedModes(K, R, M, Cq, 6);
+                for (double ratio : {0.02, 0.5}) {
+                    for (int num_modes : {6, 12, 20}) {
+                        SCOPED_TRACE("section width " + std::to_string(wz) + ", orientation " + std::to_string(k) + ", damping " + std::to_string(kind) + ", base frequency " +
+                                     std::to_string(ratio) + " of the first elastic one, " + std::to_string(num_modes) + " modes");
+                        CheckDampedAnalysis(ChModalAnalysisDamped(num_modes, ratio * f1), K, R, M, Cq, all_modes);
+                    }
+                }
+            }
+        }
+    }
+}
+
+TEST(ChModalAnalysisDamped, any_base_frequency) {
+    // The base frequency may have any value, also where the matrix of the eigenvalue problem is singular: at zero for a free
+    // structure, and at a natural frequency without damping.
+    for (bool free : {true, false}) {
+        ChSystemNSC sys;
+        auto assembly = free ? BuildFreeBeam(sys, 0.02, 0.03, QuatFromAngleZ(0.3) * QuatFromAngleY(0.2)) : BuildClampedBeam(sys);
+        ChSparseMatrix K, R, M, Cq;
+        generateKRMCqFromAssembly(assembly, K, R, M, Cq);
+        const int num_rigid = free ? 6 : 0;
+        const ChVectorDynamic<double> freq_ref = DenseFrequencies(assembly);
+        const double f1 = freq_ref(num_rigid);
+        const double f4 = freq_ref(num_rigid + 3);
+        for (int kind : {0, 2}) {
+            R = DampingMatrix(kind, K, M, CH_2PI * f1);
+            const auto all_modes = DenseDampedModes(K, R, M, Cq, num_rigid);
+            for (double base_freq : {0.0, 1e-12 * f1, 1e-6 * f1, 1e-4 * f1, 1e-2 * f1, f1, (1 + 1e-12) * f1, (1 + 1e-6) * f1, f4, (1 + 1e-9) * f4, 20 * f1}) {
+                for (int num_modes : {1, 5, 10}) {
+                    SCOPED_TRACE((free ? "free beam" : "clamped beam") + std::string(", damping ") + std::to_string(kind) + ", base frequency " + std::to_string(base_freq / f1) +
+                                 " of the first elastic one, " + std::to_string(num_modes) + " modes");
+                    CheckDampedAnalysis(ChModalAnalysisDamped(num_modes, base_freq), K, R, M, Cq, all_modes);
+                }
+            }
+        }
+    }
+}
+
+TEST(ChModalAnalysisDamped, small_problem_with_constraints) {
+    // Short beams clamped by links: the constraints are a large part of the problem. Every number of modes must give those
+    // closest to the base frequency; a request of more modes than the beam has must give all of them, and no others.
+    for (int num_elements : {2, 3, 6}) {
+        for (int num_links : {1, 2}) {
+            ChSystemNSC sys;
+            auto assembly = BuildBeamWithLinks(sys, num_elements, num_links);
+            ChSparseMatrix K, R, M, Cq;
+            generateKRMCqFromAssembly(assembly, K, R, M, Cq);
+            const double f1 = DenseFrequencies(assembly)(0);
+            for (int kind = 0; kind < num_damping_kinds; kind++) {
+                R = DampingMatrix(kind, K, M, CH_2PI * f1);
+                const auto all_modes = DenseDampedModes(K, R, M, Cq, 0);
+                for (int num_modes = 1; num_modes <= static_cast<int>(all_modes.size()) + 3; num_modes++) {
+                    SCOPED_TRACE(std::to_string(num_elements) + " elements, " + std::to_string(num_links) + " links, damping " + std::to_string(kind) + ", " +
+                                 std::to_string(num_modes) + " modes");
+                    CheckDampedAnalysis(ChModalAnalysisDamped(num_modes, 0.5 * f1), K, R, M, Cq, all_modes);
+                }
+            }
+        }
+    }
+}
+
+TEST(ChModalAnalysisDamped, redundant_constraints) {
+    // A beam clamped twice at the same end, by two equal links, has the modes of the beam clamped once. The direct solver of
+    // the eigenvalue solver may be an LU or a QR factorization. The Lagrange multipliers are not unique, but they must satisfy
+    // the equations of the system.
+    ChSystemNSC sys_single;
+    auto assembly_single = BuildBeamWithLinks(sys_single, 8, 1);
+    ChSparseMatrix K, R, M, Cq;
+    generateKRMCqFromAssembly(assembly_single, K, R, M, Cq);
+    const double f1 = DenseFrequencies(assembly_single)(0);
+    const auto all_modes = DenseDampedModes(K, DampingMatrix(1, K, M, CH_2PI * f1), M, Cq, 0);
+
+    ChSystemNSC sys;
+    auto assembly = BuildBeamWithLinks(sys, 8, 2, true);
+    generateKRMCqFromAssembly(assembly, K, R, M, Cq);
+    R = DampingMatrix(1, K, M, CH_2PI * f1);
+    std::vector<std::shared_ptr<ChDirectSolverLScomplex>> linear_solvers = {chrono_types::make_shared<ChSolverSparseComplexLU>(),
+                                                                            chrono_types::make_shared<ChSolverSparseComplexQR>()};
+    for (const auto& linear_solver : linear_solvers) {
+        for (int num_modes : {1, 4, 10, 30}) {
+            SCOPED_TRACE(std::to_string(num_modes) + " modes, " + (linear_solver == linear_solvers[0] ? "LU" : "QR"));
+            ChModalAnalysisDamped modal_solver(num_modes, 0.5 * f1, true, false, chrono_types::make_shared<ChGeneralizedEigenSolverKrylovSchur>(linear_solver));
+            CheckDampedAnalysis(modal_solver, K, R, M, Cq, all_modes);
+        }
+    }
+}
+
+TEST(ChModalAnalysisDamped, eigenvectors_with_velocities_and_multipliers) {
+    // Two free beams joined by a link, 12 constraints in all with the redundant ones of a second link. The complete eigenvectors
+    // [u; lambda*u; mu] of all modes found, the six rigid-body modes included, must have unit norm and satisfy the equations
+    // (lambda^2*M + lambda*R + K)*u + Cq'*mu = 0 and Cq*u = 0, whether the constraints are scaled or not.
+    ChSystemNSC sys;
+    auto assembly = chrono_types::make_shared<ChAssembly>();
+    sys.Add(assembly);
+    auto mesh = chrono_types::make_shared<ChMesh>();
+    mesh->SetAutomaticGravity(false);
+    assembly->Add(mesh);
+    auto section = chrono_types::make_shared<ChBeamSectionEulerEasyRectangular>(0.02, 0.03, 2e11, 8e10, 7800);
+    ChBuilderBeamEuler builder_A;
+    builder_A.BuildBeam(mesh, section, 6, ChVector3d(0, 0, 0), ChVector3d(1, 0, 0), ChVector3d(0, 1, 0));
+    ChBuilderBeamEuler builder_B;
+    builder_B.BuildBeam(mesh, section, 4, ChVector3d(1, 0, 0), ChVector3d(1, 0.5, 0.2), ChVector3d(1, 0, 0));
+    for (int i = 0; i < 2; i++) {
+        auto link = chrono_types::make_shared<ChLinkMateFix>();
+        link->Initialize(builder_A.GetLastBeamNodes().back(), builder_B.GetLastBeamNodes().front());
+        assembly->Add(link);
+    }
+    sys.Setup();
+    sys.Update(UpdateFlags::UPDATE_ALL);
+
+    ChSparseMatrix K, R, M, Cq;
+    generateKRMCqFromAssembly(assembly, K, R, M, Cq);
+    const int n = static_cast<int>(K.rows());
+    const int m = static_cast<int>(Cq.rows());
+    ASSERT_EQ(m, 12);
+    const double f1 = DenseFrequencies(assembly)(6);
+    R = DampingMatrix(2, K, M, CH_2PI * f1);
+    for (bool scale : {true, false}) {
+        ChModalAnalysisDamped modal_solver(20, 0.1 * f1, scale);
+        modal_solver.SetClipPositionCoords(false);
+        ChMatrixDynamic<std::complex<double>> eigvects;
+        ChVectorDynamic<std::complex<double>> eigvals;
+        ChVectorDynamic<double> freq;
+        ChVectorDynamic<double> damping_ratios;
+        ASSERT_EQ(modal_solver.Solve(K, R, M, Cq, eigvects, eigvals, freq, damping_ratios), 20);
+        ASSERT_EQ(eigvects.rows(), 2 * n + m);
+        CheckClosestModes(eigvals, DenseDampedModes(K, R, M, Cq, 6), 20, 0.1 * f1);
+        for (int i = 0; i < 20; i++) {
+            SCOPED_TRACE("mode " + std::to_string(i));
+            const ChVectorDynamic<std::complex<double>> u = eigvects.col(i).head(n);
+            const ChVectorDynamic<std::complex<double>> v = eigvects.col(i).segment(n, n);
+            const ChVectorDynamic<std::complex<double>> mu = eigvects.col(i).tail(m);
+            EXPECT_NEAR(eigvects.col(i).norm(), 1, 1e-12);
+            EXPECT_LT((v - eigvals(i) * u).norm(), 1e-12 * (v.norm() + u.norm()));
+            EXPECT_LT((Cq * u).norm(), 1e-9 * u.norm());
+            EXPECT_LT((K * u + R * v + eigvals(i) * (M * v) + Cq.transpose() * mu).norm(), 1e-6 * K.norm() * u.norm());
+        }
+    }
+}
+
+TEST(ChModalAnalysisDamped, time_units) {
+    // Other units of time change the magnitudes of the matrices, and the eigenvalues by the same factor: the modes found must
+    // be the same.
+    ChSystemNSC sys;
+    auto assembly = BuildFreeBeam(sys, 0.02, 0.02, QuatFromAngleZ(0.3) * QuatFromAngleY(0.2));
+    ChSparseMatrix K, R, M, Cq;
+    generateKRMCqFromAssembly(assembly, K, R, M, Cq);
+    const double f1 = DenseFrequencies(assembly)(6);
+    for (int kind = 0; kind < num_damping_kinds; kind++) {
+        R = DampingMatrix(kind, K, M, CH_2PI * f1);
+        const auto all_modes = DenseDampedModes(K, R, M, Cq, 6);
+        for (double unit : {1e-6, 1e-3, 1.0, 1e3, 1e6}) {
+            const ChSparseMatrix K_unit = K * (unit * unit);
+            const ChSparseMatrix R_unit = R * unit;
+            std::vector<std::complex<double>> all_modes_unit;
+            for (const auto& lambda : all_modes)
+                all_modes_unit.push_back(lambda * unit);
+            for (double ratio : {0.0, 0.1, 0.5}) {
+                for (int num_modes : {8, 14}) {
+                    SCOPED_TRACE("time unit " + std::to_string(unit) + ", damping " + std::to_string(kind) + ", base frequency " + std::to_string(ratio) +
+                                 " of the first elastic one, " + std::to_string(num_modes) + " modes");
+                    CheckDampedAnalysis(ChModalAnalysisDamped(num_modes, ratio * f1 * unit), K_unit, R_unit, M, Cq, all_modes_unit);
+                }
+            }
+        }
+    }
+}
+
+// Four rigid bodies and a free beam without connections, except for a revolute joint between two of the bodies: 25 rigid-body
+// modes.
+std::shared_ptr<ChAssembly> BuildFreeParts(ChSystem& sys) {
+    auto assembly = chrono_types::make_shared<ChAssembly>();
+    sys.Add(assembly);
+    std::vector<std::shared_ptr<ChBody>> bodies;
+    for (int i = 0; i < 4; i++) {
+        auto body = chrono_types::make_shared<ChBodyEasyBox>(1, 0.5, 0.2, 1000);
+        body->SetPos(ChVector3d(2 * i, 1, 0.3 * i));
+        body->SetRot(QuatFromAngleZ(0.5 * i) * QuatFromAngleX(0.3 * i));
+        assembly->Add(body);
+        bodies.push_back(body);
+    }
+    auto joint = chrono_types::make_shared<ChLinkMateRevolute>();
+    joint->Initialize(bodies[0], bodies[1], ChFrame<>(ChVector3d(1, 1, 0.15), QuatFromAngleX(0.4)));
+    assembly->Add(joint);
+    auto mesh = chrono_types::make_shared<ChMesh>();
+    mesh->SetAutomaticGravity(false);
+    assembly->Add(mesh);
+    auto section = chrono_types::make_shared<ChBeamSectionEulerEasyRectangular>(0.02, 0.03, 2e11, 8e10, 7800);
+    ChBuilderBeamEuler builder;
+    builder.BuildBeam(mesh, section, 10, ChVector3d(0, 0, 0), ChVector3d(0.9, 0.3, 0.3), ChVector3d(0, 1, 0));
+    sys.Setup();
+    sys.Update(UpdateFlags::UPDATE_ALL);
+    return assembly;
+}
+
+TEST(ChModalAnalysisDamped, many_rigid_body_modes) {
+    // All 25 rigid-body modes of a system of free parts must be found, and the elastic modes of the beam among them.
+    ChSystemNSC sys;
+    auto assembly = BuildFreeParts(sys);
+    ChSparseMatrix K, R, M, Cq;
+    generateKRMCqFromAssembly(assembly, K, R, M, Cq);
+    const double f1 = DenseFrequencies(assembly)(25);
+    for (int kind = 0; kind < num_damping_kinds; kind++) {
+        R = DampingMatrix(kind, K, M, CH_2PI * f1);
+        const auto all_modes = DenseDampedModes(K, R, M, Cq, 25);
+        for (double ratio : {0.0, 0.1, 0.6}) {
+            for (int num_modes : {10, 25, 30, 45}) {
+                SCOPED_TRACE("damping " + std::to_string(kind) + ", base frequency " + std::to_string(ratio) + " of the first elastic one, " + std::to_string(num_modes) +
+                             " modes");
+                CheckDampedAnalysis(ChModalAnalysisDamped(num_modes, ratio * f1), K, R, M, Cq, all_modes);
+            }
+        }
+    }
+
+    // without stiffness: the four bodies alone, at rest or slowed down by viscous forces
+    ChSparseMatrix K_bodies(24, 24);
+    const ChSparseMatrix M_bodies = M.topLeftCorner(24, 24);
+    const ChSparseMatrix Cq_bodies = Cq.leftCols(24);
+    for (double damping : {0.0, 0.5}) {
+        const ChSparseMatrix R_bodies = M_bodies * damping;
+        std::vector<std::complex<double>> all_modes_bodies(19, 0.0);
+        if (damping > 0)
+            all_modes_bodies.insert(all_modes_bodies.end(), 19, -damping);
+        for (double base_freq : {0.0, 1.0}) {
+            for (int num_modes : {5, 19, 40}) {
+                SCOPED_TRACE("no stiffness, damping " + std::to_string(damping) + ", base frequency " + std::to_string(base_freq) + ", " + std::to_string(num_modes) + " modes");
+                CheckDampedAnalysis(ChModalAnalysisDamped(num_modes, base_freq), K_bodies, R_bodies, M_bodies, Cq_bodies, all_modes_bodies);
+            }
+        }
+    }
+}
+
+TEST(ChModalAnalysisDamped, massless_coordinates) {
+    // An Euler beam without rotary inertia: its rotations about the two transverse axes have no mass, so the problem has
+    // fewer modes than half of its states. With damping proportional to the mass, R = a*M, the eigenvalues follow from the
+    // angular frequencies w of the undamped beam: lambda^2 + a*lambda + w^2 = 0. A request of more modes than the beam has
+    // must give all of them, and no others.
+    for (bool clamped : {true, false}) {
+        ChSystemNSC sys;
+        auto assembly = chrono_types::make_shared<ChAssembly>();
+        sys.Add(assembly);
+        auto mesh = chrono_types::make_shared<ChMesh>();
+        mesh->SetAutomaticGravity(false);
+        assembly->Add(mesh);
+        auto section = chrono_types::make_shared<ChBeamSectionEulerEasyRectangular>(0.02, 0.03, 2e11, 8e10, 7800);
+        section->SetArtificialJyyJzzFactor(0);
+        ChBuilderBeamEuler builder;
+        builder.BuildBeam(mesh, section, 8, ChVector3d(0, 0, 0), ChVector3d(1, 0, 0), ChVector3d(0, 1, 0));
+        builder.GetLastBeamNodes().front()->SetFixed(clamped);
+        sys.Setup();
+        sys.Update(UpdateFlags::UPDATE_ALL);
+        ChSparseMatrix K, R, M, Cq;
+        generateKRMCqFromAssembly(assembly, K, R, M, Cq);
+        const int n = static_cast<int>(K.rows());
+        int num_massless = 0;
+        for (int i = 0; i < n; i++)
+            num_massless += M.coeff(i, i) == 0;
+        ASSERT_EQ(num_massless, n / 3);
+
+        // M*v = t*(K + s*M)*v with t = 1 / (w^2 + s), or zero for coordinates without mass
+        const double s = 1e4;
+        Eigen::GeneralizedSelfAdjointEigenSolver<Eigen::MatrixXd> undamped(Eigen::MatrixXd(M), Eigen::MatrixXd(K + s * M));
+        const int num_rigid = clamped ? 0 : 6;
+        std::vector<double> w(num_rigid, 0.0);
+        for (int i = n - 1 - num_rigid; i >= num_massless; i--)
+            w.push_back(std::sqrt(1 / undamped.eigenvalues()(i) - s));
+        const double w1 = w[num_rigid];
+
+        for (double a : {0.0, 0.1 * w1}) {
+            std::vector<std::complex<double>> all_modes;
+            for (double wi : w) {
+                all_modes.push_back(wi > 0 ? std::complex<double>(-a / 2, std::sqrt(wi * wi - a * a / 4)) : 0.0);
+                if (wi == 0 && a > 0)
+                    all_modes.push_back(-a);
+            }
+            for (int num_modes : {1, 4, 10, 20, n, 2 * n}) {
+                SCOPED_TRACE((clamped ? "clamped beam" : "free beam") + std::string(", damping rate ") + std::to_string(a) + ", " + std::to_string(num_modes) + " modes");
+                CheckDampedAnalysis(ChModalAnalysisDamped(num_modes, 0.3 * w1 / CH_2PI), K, M * a, M, Cq, all_modes);
+            }
+        }
+    }
+}
+
+TEST(ChModalAnalysisDamped, spinning_disks) {
+    // Gyroscopic forces of spinning disks on a free beam: an unsymmetric damping matrix. If the disks spin in opposite
+    // directions, their angular momenta cancel, and a steady rotation of the beam with a steady deformation is possible: zero is
+    // then a defective eigenvalue although the gyroscopic forces of a rigid-body rotation are not zero. Each rigid-body mode
+    // must be returned once.
+    ChSystemNSC sys;
+    auto assembly = BuildFreeBeam(sys, 0.02, 0.03);
+    ChSparseMatrix K, R, M, Cq;
+    generateKRMCqFromAssembly(assembly, K, R, M, Cq);
+    const double f1 = DenseFrequencies(assembly)(6);
+    for (double direction : {1.0, -1.0}) {
+        ChSparseMatrix G(K.rows(), K.rows());
+        for (int node : {2, 7}) {
+            const double h = 0.02 * (node == 2 ? 1 : direction);  // angular momentum along the axis of the beam
+            G.insert(6 * node + 4, 6 * node + 5) = h;
+            G.insert(6 * node + 5, 6 * node + 4) = -h;
+        }
+        G.makeCompressed();
+        const auto all_modes = DenseDampedModes(K, G, M, Cq, 6);
+        for (double ratio : {0.0, 0.1, 0.5}) {
+            for (int num_modes : {6, 10, 16}) {
+                SCOPED_TRACE((direction > 0 ? "same direction" : "opposite directions") + std::string(", base frequency ") + std::to_string(ratio) + " of the first elastic one, " +
+                             std::to_string(num_modes) + " modes");
+                CheckDampedAnalysis(ChModalAnalysisDamped(num_modes, ratio * f1), K, G, M, Cq, all_modes);
+            }
+        }
+    }
+}
+
+TEST(ChModalAnalysisDamped, overdamped_modes) {
+    // With damping proportional to the stiffness, R = b*K, the eigenvalues follow from the undamped angular frequencies w:
+    // lambda^2 + b*w^2*lambda + w^2 = 0. The modes of high frequency are overdamped, and one eigenvalue of each lies close to
+    // -1/b, where the iteration cannot tell them apart. A request that reaches that far must return the modes before, the
+    // closest ones to the base frequency, and no wrong ones.
+    ChSystemNSC sys;
+    auto assembly = chrono_types::make_shared<ChAssembly>();
+    sys.Add(assembly);
+    auto mesh = chrono_types::make_shared<ChMesh>();
+    mesh->SetAutomaticGravity(false);
+    assembly->Add(mesh);
+    ChBuilderBeamEuler builder;
+    builder.BuildBeam(mesh, chrono_types::make_shared<ChBeamSectionEulerEasyRectangular>(0.02, 0.03, 2e11, 8e10, 7800), 50, ChVector3d(0, 0, 0), ChVector3d(1, 0, 0),
+                      ChVector3d(0, 1, 0));
+    builder.GetLastBeamNodes().front()->SetFixed(true);
+    sys.Setup();
+    sys.Update(UpdateFlags::UPDATE_ALL);
+    ChSparseMatrix K, R, M, Cq;
+    generateKRMCqFromAssembly(assembly, K, R, M, Cq);
+    const ChVectorDynamic<double> freq_ref = DenseFrequencies(assembly);
+    const double w1 = CH_2PI * freq_ref(0);
+    const double b = 0.04 / w1;
+    std::vector<std::complex<double>> all_modes;
+    int num_before = 0;  // number of modes closer to zero than 0.9/b
+    for (int i = 0; i < freq_ref.size(); i++) {
+        const double w = CH_2PI * freq_ref(i);
+        const double zeta = b * w / 2;
+        if (zeta < 1) {
+            all_modes.push_back(w * std::complex<double>(-zeta, std::sqrt(1 - zeta * zeta)));
+        } else {
+            all_modes.push_back(-w * (zeta + std::sqrt(zeta * zeta - 1)));
+            all_modes.push_back(w * w / all_modes.back());
+        }
+        num_before += w < 0.9 / b;
+    }
+    R = K * b;
+
+    ChModalAnalysisDamped modal_solver(16, 1e-3);
+    ChMatrixDynamic<std::complex<double>> eigvects;
+    ChVectorDynamic<std::complex<double>> eigvals;
+    ChVectorDynamic<double> freq;
+    ChVectorDynamic<double> damping_ratios;
+    const int num_modes = modal_solver.Solve(K, R, M, Cq, eigvects, eigvals, freq, damping_ratios);
+    std::cout << "overdamped modes: " << num_modes << " modes returned of 16, " << num_before << " before 0.9/b" << std::endl;
+    EXPECT_GE(num_modes, num_before);
+    CheckClosestModes(eigvals, all_modes, num_modes, 1e-3);
+}
+
+TEST(ChModalAnalysisDamped, overlapping_requests) {
+    // Around 1, seven modes of the free beam with a square section are its six rigid-body modes and one of the two bending modes
+    // of the first frequency (about 97). Around 150, the closest four modes are both modes of the first two bending
+    // frequencies. Together, these are ten modes, and each must be returned once.
+    ChSystemNSC sys;
+    auto assembly = BuildFreeBeam(sys, 0.02, 0.02);
+    for (bool reverse : {false, true}) {
+        std::vector<ChModalAnalysis::ChFreqSpan> spans = {{7, 1.0}, {4, 150.0}};
+        if (reverse)
+            std::swap(spans[0], spans[1]);
+        ChModalAnalysisDamped modal_solver(spans);
+        ChMatrixDynamic<std::complex<double>> eigvects;
+        ChVectorDynamic<std::complex<double>> eigvals;
+        ChVectorDynamic<double> freq;
+        ChVectorDynamic<double> damping_ratios;
+        ASSERT_EQ(modal_solver.Solve(*assembly, eigvects, eigvals, freq, damping_ratios), 10);
+        const ChVectorDynamic<double> freq_ref = DenseFrequencies(assembly);
+        for (int i = 0; i < 10; i++)
+            EXPECT_NEAR(freq(i), i < 6 ? 0 : freq_ref(i), 1e-6 * freq_ref(6)) << "mode " << i;
+        EXPECT_EQ(NumIndependentModes(eigvects), 10);
+    }
+}
+
+TEST(ChModalAnalysisDamped, no_motion) {
+    // Neither a system without moving parts nor a body fixed to the ground by a link has modes.
+    ChSystemNSC sys;
+    auto ground = chrono_types::make_shared<ChBody>();
+    ground->SetFixed(true);
+    sys.Add(ground);
+    ChModalAnalysisDamped modal_solver(5, 1.0);
+    ChMatrixDynamic<std::complex<double>> eigvects;
+    ChVectorDynamic<std::complex<double>> eigvals;
+    ChVectorDynamic<double> freq;
+    ChVectorDynamic<double> damping_ratios;
+    for (bool with_body : {false, true}) {
+        if (with_body) {
+            auto body = chrono_types::make_shared<ChBody>();
+            sys.Add(body);
+            auto link = chrono_types::make_shared<ChLinkMateFix>();
+            link->Initialize(body, ground);
+            sys.Add(link);
+        }
+        sys.Setup();
+        sys.Update(UpdateFlags::UPDATE_ALL);
+        EXPECT_EQ(modal_solver.Solve(sys.GetAssembly(), eigvects, eigvals, freq, damping_ratios), 0);
+        EXPECT_EQ(eigvals.size(), 0);
+        EXPECT_EQ(freq.size(), 0);
+    }
+}
+
+// ---- Rigid-body modes ----
+
+// Check the rigid-body modes of a system: their number, that they are independent and free of elastic forces and constraint
+// violations, and the first elastic angular frequency, which must be accurate to a few percent.
+void CheckRigidBodyModes(const ChSparseMatrix& K, const ChSparseMatrix& M, const ChSparseMatrix& Cq, int num_rigid, double w1) {
+    ChRigidBodyModes rigid_body;
+    ASSERT_NO_THROW(rigid_body.Find(M, K, Cq));
+    ASSERT_EQ(rigid_body.GetNumModes(), num_rigid);
+    for (int i = 0; i < num_rigid; i++) {
+        const ChVectorDynamic<double> p = rigid_body.GetModes().col(i);
+        EXPECT_LE(std::abs(p.dot(K * p)), 2 * rigid_body.GetRoundingError() * p.dot(M * p));
+        EXPECT_LE((Cq * p).norm(), 1e-10 * p.norm());
+    }
+    if (num_rigid > 0)
+        EXPECT_EQ(NumIndependentModes(rigid_body.GetModes()), num_rigid);
+    ASSERT_GT(static_cast<int>(rigid_body.GetFrequencies().size()), num_rigid);
+    for (int i = 0; i < num_rigid; i++)
+        EXPECT_EQ(rigid_body.GetFrequencies()[i], 0);
+    EXPECT_NEAR(rigid_body.GetFrequencies()[num_rigid], w1, 0.05 * w1);
+}
+
+TEST(ChRigidBodyModes, structures_and_units) {
+    // A free beam has six rigid-body modes, a clamped one none, and the system of free parts 25, more than the vectors that
+    // the iteration starts with. This must not depend on the units of mass, length and time.
+    struct Structure {
+        std::string name;
+        std::function<std::shared_ptr<ChAssembly>(ChSystem&)> build;
+        int num_rigid;
+    };
+    const std::vector<Structure> structures = {{"free beam", [](ChSystem& sys) { return BuildFreeBeam(sys, 0.02, 0.03); }, 6},
+                                               {"free beam, turned", [](ChSystem& sys) { return BuildFreeBeam(sys, 0.02, 0.02, QuatFromAngleZ(0.7) * QuatFromAngleY(-0.4)); }, 6},
+                                               {"clamped beam", [](ChSystem& sys) { return BuildClampedBeam(sys); }, 0},
+                                               {"beam with links", [](ChSystem& sys) { return BuildBeamWithLinks(sys, 5, 1); }, 0},
+                                               {"free parts", [](ChSystem& sys) { return BuildFreeParts(sys); }, 25}};
+    for (const auto& structure : structures) {
+        ChSystemNSC sys;
+        auto assembly = structure.build(sys);
+        ChSparseMatrix K, R, M, Cq;
+        generateKRMCqFromAssembly(assembly, K, R, M, Cq);
+        const double w1 = CH_2PI * DenseFrequencies(assembly)(structure.num_rigid);
+        for (double mass : {1e-6, 1.0, 1e6}) {
+            for (double length : {1e-3, 1.0, 1e3}) {
+                for (double time : {1e-6, 1.0, 1e6}) {
+                    SCOPED_TRACE(structure.name + ", units " + std::to_string(mass) + ", " + std::to_string(length) + ", " + std::to_string(time));
+                    ChVectorDynamic<double> d = ChVectorDynamic<double>::Ones(K.rows());  // three translations and three rotations per body or node
+                    for (int i = 0; i < d.size(); i++)
+                        d(i) = i % 6 < 3 ? length : 1;
+                    ChSparseMatrix K_units = d.asDiagonal() * K * d.asDiagonal();
+                    ChSparseMatrix M_units = d.asDiagonal() * M * d.asDiagonal();
+                    const ChSparseMatrix Cq_units = Cq * d.asDiagonal();
+                    K_units *= mass * time * time;
+                    M_units *= mass;
+                    CheckRigidBodyModes(K_units, M_units, Cq_units, structure.num_rigid, w1 * time);
+                }
+            }
+        }
+    }
+}
+
+TEST(ChRigidBodyModes, stiff_light_part) {
+    // A tiny mass on a spring much stiffer than the rest of a free beam: the iteration then starts far from the lowest
+    // frequencies, and its vectors turn into rigid-body modes one after the other. It must not stop before it has all six.
+    for (int k = 0; k < 10; k++) {
+        ChSystemNSC sys;
+        auto assembly = BuildFreeBeam(sys, 0.02, 0.03, QuatFromAngleZ(0.3 + 0.7 * k) * QuatFromAngleY(0.2 + 0.4 * k) * QuatFromAngleX(0.5 * k));
+        ChSparseMatrix K, R, M, Cq;
+        generateKRMCqFromAssembly(assembly, K, R, M, Cq);
+        const double w1 = CH_2PI * DenseFrequencies(assembly)(6);
+        const int n = static_cast<int>(K.rows());
+        for (double stiffness : {1e2, 1e4, 1e6}) {
+            for (int coordinate : {0, 12}) {
+                SCOPED_TRACE("orientation " + std::to_string(k) + ", stiffness " + std::to_string(stiffness) + ", coordinate " + std::to_string(coordinate));
+                const double spring = stiffness * K.diagonal().maxCoeff();
+                ChSparseMatrix K_spring = K;
+                ChSparseMatrix M_spring = M;
+                K_spring.conservativeResize(n + 1, n + 1);
+                M_spring.conservativeResize(n + 1, n + 1);
+                K_spring.coeffRef(coordinate, coordinate) += spring;
+                K_spring.coeffRef(n, n) = spring;
+                K_spring.coeffRef(coordinate, n) = -spring;
+                K_spring.coeffRef(n, coordinate) = -spring;
+                M_spring.coeffRef(n, n) = 1e-9 * M.diagonal().sum();
+                CheckRigidBodyModes(K_spring, M_spring, ChSparseMatrix(0, n + 1), 6, w1);
+            }
+        }
+    }
+}
+
+// ---- Eigenvalue solvers ----
+
 TEST(ChGeneralizedEigenSolverKrylovSchur, conjugate_pairs) {
     // A real matrix with the eigenvalues 2 + d i and 2 - d i, from a block on the diagonal, and 10, 11, ..., 27. The two modes
     // closest to 1 are the conjugate pair, represented by 2 + d i, and 10. But if d is as small as an error of the solver, the
@@ -1472,6 +2099,80 @@ TEST(ChKrylovSchurEig, repeated_eigenvalues) {
                 EXPECT_LT((Av - eigvals(i) * v).norm(), 1e-5 * v.norm());
             }
             EXPECT_EQ(NumIndependentModes(eigvects), num_eigs);
+        }
+    }
+}
+
+TEST(ChKrylovSchurEig, invariant_subspace) {
+    // Eigenvectors that are known can be left out, here those of the eigenvalue 9 (two copies) and one of two copies of 7, given
+    // by vectors that are neither orthogonal nor of unit length. For every number of eigenvalues, the method must find the
+    // largest ones of the others, with eigenvectors independent of those left out.
+    const std::vector<double> exact = {9, 9, 8, 7, 7, 6, 5, 5, 5, 4, 3, 2, 1};
+    const std::vector<double> others = {8, 7, 6, 5, 5, 5, 4, 3, 2, 1};
+    const int n = static_cast<int>(exact.size());
+    const int num_others = static_cast<int>(others.size());
+    DiagonalOperator op(exact);
+    ChMatrixDynamic<std::complex<double>> S = ChMatrixDynamic<std::complex<double>>::Zero(n, 3);
+    S(0, 0) = 2;
+    S(0, 1) = 1;
+    S(1, 1) = std::complex<double>(0, 1);
+    S(3, 2) = 3;
+    S(4, 2) = 4;
+    ChVectorDynamic<std::complex<double>> v0 = ChVectorDynamic<std::complex<double>>::Ones(n);
+    ChKrylovSchurEig solver;
+    solver.SetInvariantSubspace(S);
+    ChMatrixDynamic<std::complex<double>> eigvects;
+    ChVectorDynamic<std::complex<double>> eigvals;
+    EXPECT_THROW(solver.Solve(op, v0, 5, num_others + 1, eigvects, eigvals), std::invalid_argument);
+    for (int num_eigs = 1; num_eigs <= num_others; num_eigs++) {
+        SCOPED_TRACE(std::to_string(num_eigs) + " eigenvalues");
+        ASSERT_TRUE(solver.Solve(op, v0, num_eigs, std::min(num_eigs + 4, num_others), eigvects, eigvals));
+        ASSERT_EQ(eigvals.size(), num_eigs);
+        for (int i = 0; i < num_eigs; i++) {
+            EXPECT_LT(std::abs(eigvals(i) - others[i]), 1e-6 * others[i]);
+            ChVectorDynamic<std::complex<double>> v = eigvects.col(i);
+            ChVectorDynamic<std::complex<double>> Av(n);
+            op.Apply(v, Av);
+            EXPECT_LT((Av - eigvals(i) * v).norm(), 1e-5 * v.norm());
+        }
+        ChMatrixDynamic<std::complex<double>> all(n, 3 + num_eigs);
+        all << S, eigvects;
+        EXPECT_EQ(NumIndependentModes(all), 3 + num_eigs);
+    }
+}
+
+TEST(ChKrylovSchurEig, wanted_magnitude) {
+    // All eigenvalues down to a magnitude, whatever their number: the first search is for three of them, and the limit, a third
+    // of the largest eigenvalue found, is known only then. They are 30, 29, ..., 10, and 15 is repeated four times.
+    std::vector<double> exact(30);
+    std::iota(exact.begin(), exact.end(), 1.0);
+    exact.insert(exact.end(), {15, 15, 15});
+    const int n = static_cast<int>(exact.size());
+    std::sort(exact.begin(), exact.end(), std::greater<double>());
+    DiagonalOperator op(exact);
+    ChVectorDynamic<std::complex<double>> v0 = ChVectorDynamic<std::complex<double>>::Ones(n);
+    ChKrylovSchurEig solver;
+    ChMatrixDynamic<std::complex<double>> eigvects;
+    ChVectorDynamic<std::complex<double>> eigvals;
+    auto wanted = [](const ChVectorDynamic<std::complex<double>>& found) { return found.size() < 3 ? 0.0 : std::abs(found(0)) / 3; };
+    ASSERT_TRUE(solver.Solve(op, v0, 3, 8, wanted, eigvects, eigvals));
+    ASSERT_GE(eigvals.size(), 24);
+    ASSERT_EQ(eigvects.cols(), eigvals.size());
+    for (int i = 0; i < 24; i++)
+        EXPECT_LT(std::abs(eigvals(i) - exact[i]), 1e-6 * exact[i]);
+    EXPECT_EQ(NumIndependentModes(eigvects), eigvals.size());
+    EXPECT_NEAR(solver.GetCompleteMagnitude(), 10, 1e-4);
+
+    // stopped before, the method has all eigenvalues above the magnitude that it returns
+    for (int max_iterations = 0; max_iterations < 6; max_iterations++) {
+        solver.SetMaxIterations(max_iterations);
+        if (solver.Solve(op, v0, 3, 8, wanted, eigvects, eigvals))
+            break;
+        EXPECT_TRUE(max_iterations > 0 || eigvals.size() == 0);
+        EXPECT_GT(solver.GetCompleteMagnitude(), 10);
+        for (int i = 0; i < n && exact[i] > solver.GetCompleteMagnitude(); i++) {
+            ASSERT_LT(i, eigvals.size());
+            EXPECT_LT(std::abs(eigvals(i) - exact[i]), 1e-6 * exact[i]);
         }
     }
 }

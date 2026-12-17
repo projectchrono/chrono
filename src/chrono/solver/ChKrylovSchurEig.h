@@ -19,6 +19,7 @@
 #define CH_KRYLOV_SCHUR_EIG_H
 
 #include <complex>
+#include <functional>
 #include <memory>
 
 #include "chrono/core/ChApiCE.h"
@@ -74,6 +75,51 @@ class ChApi ChKrylovSchurEig {
         std::shared_ptr<ChDirectSolverLScomplex> m_linear_solver;        ///< factorization of As - sigma*Bs
     };
 
+    /// Shift-and-invert operator of a quadratic eigenvalue problem with constraints and a complex shift.
+    /// The problem is (lambda^2*M + lambda*R + K)*u + Cq'*mu = 0 with Cq*u = 0, as for the damped modes of a system with
+    /// constraints. The operator works on the states x = [u; w] with w = lambda*u/g, and has the eigenvalues
+    /// 1/(lambda - sigma) for the shift sigma. The scale g should have the order of magnitude of the wanted eigenvalues, so
+    /// that u and w have similar magnitudes. Each product solves a linear system with the matrix
+    /// [sigma^2*M + sigma*R + K, Cq'; Cq, 0], which the constructor factorizes once.
+    class ChApi QuadraticShiftInvertOperator : public Operator {
+      public:
+        /// Construct the operator and factorize its matrix with the given direct solver.
+        /// Throws std::invalid_argument if the factorization fails, as when sigma is an eigenvalue or almost one.
+        QuadraticShiftInvertOperator(const ChSparseMatrix& M,                                ///< mass matrix
+                                     const ChSparseMatrix& R,                                ///< damping matrix
+                                     const ChSparseMatrix& K,                                ///< stiffness matrix
+                                     const ChSparseMatrix& Cq,                               ///< constraint Jacobian
+                                     std::complex<double> sigma,                             ///< shift
+                                     double g,                                               ///< scale of the velocities
+                                     std::shared_ptr<ChDirectSolverLScomplex> linear_solver  ///< direct solver
+        );
+
+        /// Compute the product y = A*x.
+        virtual void Apply(const ChVectorDynamic<std::complex<double>>& x, ChVectorDynamic<std::complex<double>>& y) override;
+
+        /// Compute the Lagrange multipliers mu that belong to an eigenvalue lambda and the positions u of its eigenvector.
+        ChVectorDynamic<std::complex<double>> GetMultipliers(std::complex<double> lambda, const ChVectorDynamic<std::complex<double>>& u);
+
+      private:
+        /// Solve the linear system for a right-hand side with the given forces, zero for the constraints.
+        const ChVectorDynamic<std::complex<double>>& SolveSystem(const ChVectorDynamic<std::complex<double>>& forces);
+
+        using ComplexMatrix = Eigen::SparseMatrix<std::complex<double>, Eigen::RowMajor>;
+
+        ComplexMatrix m_M;                                         ///< mass matrix, in complex form
+        ComplexMatrix m_R;                                         ///< damping matrix, in complex form
+        std::complex<double> m_sigma;                              ///< shift
+        double m_g;                                                ///< scale of the velocities
+        double m_constraint_scale;                                 ///< factor of the constraints in the linear system
+        ChVectorDynamic<std::complex<double>> m_rhs;               ///< right-hand side of the linear system
+        std::shared_ptr<ChDirectSolverLScomplex> m_linear_solver;  ///< factorization of the matrix
+    };
+
+    /// Function that tells which eigenvalues are wanted.
+    /// It receives the eigenvalues found so far, by decreasing magnitude (none if no eigenvalue has converged), and returns the
+    /// magnitude down to which all eigenvalues are wanted (zero if more must be found in any case).
+    using WantedMagnitude = std::function<double(const ChVectorDynamic<std::complex<double>>& eigvals)>;
+
     ChKrylovSchurEig();
 
     /// Set the maximum number of iterations (restarts) of the method (default: 500).
@@ -82,6 +128,11 @@ class ChApi ChKrylovSchurEig {
 
     /// Set the convergence tolerance, relative to the magnitude of each eigenvalue (default: 1e-6).
     void SetTolerance(double tolerance) { m_tolerance = tolerance; }
+
+    /// Leave an invariant subspace of the operator out of the computation (default: none).
+    /// The columns of S span the subspace, for example eigenvectors that are known from elsewhere; they need not be
+    /// orthonormal. Solve() then finds eigenvalues other than those of this subspace.
+    void SetInvariantSubspace(const ChMatrixDynamic<std::complex<double>>& S) { m_invariant_subspace = S; }
 
     /// Compute the eigenvalues of largest magnitude of the operator, and their eigenvectors.
     /// The size of the problem is the size of v0. Only the converged eigenpairs are returned, GetNumConverged() of them
@@ -97,11 +148,31 @@ class ChApi ChKrylovSchurEig {
                ChVectorDynamic<std::complex<double>>& eigvals    ///< eigenvalues (resized)
     );
 
+    /// Compute all wanted eigenvalues of the operator, where those found decide which ones are wanted.
+    /// The method first finds the num_eigs eigenvalues of largest magnitude, then further ones until it has all eigenvalues
+    /// down to the magnitude that the function 'wanted' returns. All converged eigenpairs are returned, by decreasing
+    /// magnitude, also those beyond the wanted ones. Returns true if all wanted eigenvalues were found, or if the operator has
+    /// no further nonzero eigenvalues; otherwise, all those above GetCompleteMagnitude() were found. The subspace size does not
+    /// include the subspace left out (see SetInvariantSubspace).
+    bool Solve(Operator& op,                                     ///< operator A
+               const ChVectorDynamic<std::complex<double>>& v0,  ///< start vector of the Krylov subspace (e.g., random)
+               int num_eigs,                                     ///< number of eigenvalues to find first
+               int subspace_size,                                ///< largest dimension of the first Krylov subspace
+               const WantedMagnitude& wanted,                    ///< magnitude down to which eigenvalues are wanted
+               ChMatrixDynamic<std::complex<double>>& eigvects,  ///< eigenvectors, as columns (resized)
+               ChVectorDynamic<std::complex<double>>& eigvals    ///< eigenvalues (resized)
+    );
+
     /// Get the number of converged eigenvalues in the last call to Solve().
     int GetNumConverged() const { return m_num_converged; }
 
     /// Get the number of iterations (restarts) used in the last call to Solve().
     int GetNumIterations() const { return m_num_iterations; }
+
+    /// Get the magnitude above which the last call to Solve() found all eigenvalues.
+    /// If the method did not converge, as for many eigenvalues close to each other, this is the largest magnitude of an
+    /// eigenvalue that it may have missed (infinite if it made no iteration).
+    double GetCompleteMagnitude() const { return m_complete_magnitude; }
 
     /// Get the number of eigenvalues that the first search missed in the last call to Solve().
     /// They are copies of repeated eigenvalues, found by the search in further subspaces.
@@ -113,6 +184,10 @@ class ChApi ChKrylovSchurEig {
     int m_num_converged;   ///< number of converged eigenvalues in the last call to Solve()
     int m_num_iterations;  ///< number of iterations in the last call to Solve()
     int m_num_missed;      ///< number of eigenvalues missed by the first search in the last call to Solve()
+
+    double m_complete_magnitude;  ///< magnitude above which the last call to Solve() found all eigenvalues
+
+    ChMatrixDynamic<std::complex<double>> m_invariant_subspace;  ///< subspace left out of the computation, as columns
 };
 
 /// @} chrono_solver

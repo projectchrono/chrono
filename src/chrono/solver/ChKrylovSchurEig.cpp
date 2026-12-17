@@ -17,9 +17,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <random>
 #include <stdexcept>
-#include <utility>
 #include <vector>
 
 #include <Eigen/Core>
@@ -45,6 +45,82 @@ ChKrylovSchurEig::ShiftInvertOperator::ShiftInvertOperator(const ChSparseMatrix&
 void ChKrylovSchurEig::ShiftInvertOperator::Apply(const ChVectorDynamic<std::complex<double>>& x, ChVectorDynamic<std::complex<double>>& y) {
     m_linear_solver->Solve(m_B * x);
     y = m_linear_solver->x();
+}
+
+// -----------------------------------------------------------------------------
+
+ChKrylovSchurEig::QuadraticShiftInvertOperator::QuadraticShiftInvertOperator(const ChSparseMatrix& M,
+                                                                             const ChSparseMatrix& R,
+                                                                             const ChSparseMatrix& K,
+                                                                             const ChSparseMatrix& Cq,
+                                                                             std::complex<double> sigma,
+                                                                             double g,
+                                                                             std::shared_ptr<ChDirectSolverLScomplex> linear_solver)
+    : m_M(M.cast<std::complex<double>>()),
+      m_R(R.cast<std::complex<double>>()),
+      m_sigma(sigma),
+      m_g(g),
+      m_constraint_scale(1),
+      m_rhs(M.rows() + Cq.rows()),
+      m_linear_solver(linear_solver) {
+    const int n = static_cast<int>(M.rows());
+    const int m = static_cast<int>(Cq.rows());
+    std::vector<Eigen::Triplet<std::complex<double>>> entries;
+    entries.reserve(M.nonZeros() + R.nonZeros() + K.nonZeros() + 2 * Cq.nonZeros());
+    ChVectorDynamic<std::complex<double>> diagonal = ChVectorDynamic<std::complex<double>>::Zero(n);
+    auto add = [&](const ChSparseMatrix& S, std::complex<double> factor) {
+        for (int i = 0; i < S.outerSize(); i++) {
+            for (ChSparseMatrix::InnerIterator it(S, i); it; ++it) {
+                const std::complex<double> value = factor * it.value();
+                entries.emplace_back(static_cast<int>(it.row()), static_cast<int>(it.col()), value);
+                if (it.row() == it.col())
+                    diagonal(it.row()) += value;
+            }
+        }
+    };
+    add(M, sigma * sigma);
+    add(R, sigma);
+    add(K, 1.0);
+
+    // the constraints, scaled to the size of the other entries
+    const double size = n > 0 ? diagonal.cwiseAbs().mean() : 0;
+    if (size > 0)
+        m_constraint_scale = size;
+    for (int i = 0; i < Cq.outerSize(); i++) {
+        for (ChSparseMatrix::InnerIterator it(Cq, i); it; ++it) {
+            const double value = m_constraint_scale * it.value();
+            entries.emplace_back(n + static_cast<int>(it.row()), static_cast<int>(it.col()), value);
+            entries.emplace_back(static_cast<int>(it.col()), n + static_cast<int>(it.row()), value);
+        }
+        entries.emplace_back(n + i, n + i, -1e-14 * m_constraint_scale);  // keeps the matrix regular if the constraints are redundant
+    }
+
+    m_linear_solver->A().resize(n + m, n + m);
+    m_linear_solver->A().setFromTriplets(entries.begin(), entries.end());
+    if (!m_linear_solver->Setup())  // factorize
+        throw std::invalid_argument("ChKrylovSchurEig: factorization failed with the given shift");
+}
+
+const ChVectorDynamic<std::complex<double>>& ChKrylovSchurEig::QuadraticShiftInvertOperator::SolveSystem(const ChVectorDynamic<std::complex<double>>& forces) {
+    m_rhs.setZero();
+    m_rhs.head(forces.size()) = forces;
+    m_linear_solver->Solve(m_rhs);
+    return m_linear_solver->x();
+}
+
+void ChKrylovSchurEig::QuadraticShiftInvertOperator::Apply(const ChVectorDynamic<std::complex<double>>& x, ChVectorDynamic<std::complex<double>>& y) {
+    // For x = [a; b], the state y = [u; w] with (A - sigma*B)*y = B*x, written as one equation for u
+    const Eigen::Index n = m_M.rows();
+    const ChVectorDynamic<std::complex<double>> a = x.head(n);
+    const ChVectorDynamic<std::complex<double>> b = x.tail(n);
+    y.head(n) = SolveSystem(-(m_M * (m_g * b + m_sigma * a) + m_R * a)).head(n);
+    y.tail(n) = (a + m_sigma * y.head(n)) / m_g;
+}
+
+ChVectorDynamic<std::complex<double>> ChKrylovSchurEig::QuadraticShiftInvertOperator::GetMultipliers(std::complex<double> lambda, const ChVectorDynamic<std::complex<double>>& u) {
+    // Q(lambda)*u + Cq'*mu = 0 and Cq*u = 0, with Q(lambda) = lambda^2*M + lambda*R + K, written with the matrix Q(sigma)
+    const ChVectorDynamic<std::complex<double>> forces = (m_sigma * m_sigma - lambda * lambda) * (m_M * u) + (m_sigma - lambda) * (m_R * u);
+    return m_constraint_scale * SolveSystem(forces).tail(m_rhs.size() - u.size());
 }
 
 // -----------------------------------------------------------------------------
@@ -86,8 +162,35 @@ class KrylovSchurDecomposition {
   public:
     // Decomposition of order zero, with room for the given order.
     KrylovSchurDecomposition(ChKrylovSchurEig::Operator& op, int size, int max_order, double tolerance)
-        : m_op(op), m_size(size), m_tolerance(tolerance), m_order(0), m_num_locked(0), m_norm(0), m_invariant(false) {
+        : m_op(op), m_size(size), m_tolerance(tolerance), m_order(0), m_num_locked(0), m_norm(0), m_invariant(true) {
         Reserve(max_order);
+    }
+
+    // Lock an invariant subspace of the operator, spanned by the columns of S, before anything else.
+    // Its basis is refined by subspace iteration while that reduces its error (it does not if the operator has larger
+    // eigenvalues elsewhere), and then rotated to make the Rayleigh quotient triangular.
+    void LockSubspace(const KrylovMatrix& S) {
+        const int k = static_cast<int>(S.cols());
+        KrylovMatrix Q = Orthonormalize(S);
+        double smallest_error = std::numeric_limits<double>::infinity();
+        for (int step = 0; step < 4; step++) {
+            KrylovMatrix AQ(m_size, k);
+            for (int i = 0; i < k; i++)
+                AQ.col(i) = Apply(Q.col(i));
+            const KrylovMatrix H = Q.adjoint() * AQ;
+            const double error = (AQ - Q * H).norm();
+            if (!(error < smallest_error))
+                break;
+            smallest_error = error;
+            Eigen::ComplexSchur<KrylovMatrix> schur(H, true);
+            m_Q.leftCols(k) = Q * schur.matrixU();
+            m_H.topLeftCorner(k, k) = schur.matrixT().triangularView<Eigen::Upper>();
+            if (error <= 0.01 * m_tolerance * m_H.diagonal().head(k).cwiseAbs().minCoeff())
+                break;
+            Q = Orthonormalize(AQ);
+        }
+        m_num_locked = k;
+        m_order = k;
     }
 
     // Start a new Krylov subspace, orthogonal to the locked vectors.
@@ -116,7 +219,8 @@ class KrylovSchurDecomposition {
     // One iteration towards num_eigs locked eigenvalues.
     // The decomposition is expanded to order subspace_size by Arnoldi steps, the Rayleigh quotient of the part that is not
     // locked brought to Schur form with its Ritz values by decreasing magnitude, and the decomposition truncated to the
-    // wanted Ritz values and num_extra more, which speed up the convergence. Ritz pairs that have converged are locked.
+    // wanted Ritz values and num_extra more, which speed up the convergence. Ritz pairs that have converged are locked; if
+    // the subspace is invariant, these are all of them.
     void Iterate(int num_eigs, int num_extra, int subspace_size) {
         Reserve(subspace_size);
         Expand(subspace_size);
@@ -128,7 +232,7 @@ class KrylovSchurDecomposition {
         Eigen::ComplexSchur<KrylovMatrix> schur(m_H.block(p, p, num_active, num_active), true);
         KrylovMatrix U = schur.matrixU();
         KrylovMatrix T = schur.matrixT().triangularView<Eigen::Upper>();
-        const int num_kept = std::min(num_active, num_eigs - p + num_extra);
+        const int num_kept = m_invariant ? num_active : std::min(num_active, num_eigs - p + num_extra);
         for (int j = 0; j < num_kept; j++) {
             Eigen::Index largest = 0;
             T.diagonal().tail(num_active - j).cwiseAbs().maxCoeff(&largest);
@@ -149,6 +253,8 @@ class KrylovSchurDecomposition {
         // locking of the leading Ritz pairs that have converged, in order: |b_i| < max(||H||_F * epsilon, tol * |lambda_i|)
         const double epsilon = 2e-16;
         const double smallest = epsilon * m_H.topLeftCorner(k + 1, k).norm();
+        if (m_invariant)
+            m_num_locked = k;
         while (m_num_locked < std::min(num_eigs, k) && std::abs(m_H(k, m_num_locked)) <= std::max(smallest, m_tolerance * std::abs(m_H(m_num_locked, m_num_locked))))
             m_num_locked++;
     }
@@ -156,7 +262,19 @@ class KrylovSchurDecomposition {
     // Number of locked eigenvalues.
     int GetNumLocked() const { return m_num_locked; }
 
-    // True if the Krylov subspace is an invariant subspace of the operator: it contains no further eigenvectors.
+    // Order of the decomposition.
+    int GetOrder() const { return m_order; }
+
+    // Largest magnitude of an eigenvalue that the Krylov subspace contains approximately, but that has not converged.
+    // This is the magnitude of the first Ritz value that is not locked, plus its residual; infinite if there is none.
+    double GetUnconvergedMagnitude() const {
+        if (m_order == m_num_locked)
+            return std::numeric_limits<double>::infinity();
+        return std::abs(m_H(m_num_locked, m_num_locked)) + std::abs(m_H(m_order, m_num_locked));
+    }
+
+    // True if the basis spans an invariant subspace of the operator: to find further eigenvalues, a new Krylov subspace must
+    // be started.
     bool IsInvariant() const { return m_invariant; }
 
     // The i-th locked eigenvalue.
@@ -192,6 +310,9 @@ class KrylovSchurDecomposition {
             m_H.conservativeResizeLike(KrylovMatrix::Zero(order + 1, order));
         }
     }
+
+    // Orthonormal basis of the columns of X.
+    static KrylovMatrix Orthonormalize(const KrylovMatrix& X) { return Eigen::HouseholderQR<KrylovMatrix>(X).householderQ() * KrylovMatrix::Identity(X.rows(), X.cols()); }
 
     // Product of the operator with a unit vector.
     KrylovVector Apply(const KrylovVector& x) {
@@ -247,7 +368,8 @@ class KrylovSchurDecomposition {
 
 // -----------------------------------------------------------------------------
 
-ChKrylovSchurEig::ChKrylovSchurEig() : m_max_iterations(500), m_tolerance(1e-6), m_num_converged(0), m_num_iterations(0), m_num_missed(0) {}
+ChKrylovSchurEig::ChKrylovSchurEig()
+    : m_max_iterations(500), m_tolerance(1e-6), m_num_converged(0), m_num_iterations(0), m_num_missed(0), m_complete_magnitude(std::numeric_limits<double>::infinity()) {}
 
 bool ChKrylovSchurEig::Solve(Operator& op,
                              const ChVectorDynamic<std::complex<double>>& v0,
@@ -255,9 +377,29 @@ bool ChKrylovSchurEig::Solve(Operator& op,
                              int subspace_size,
                              ChMatrixDynamic<std::complex<double>>& eigvects,
                              ChVectorDynamic<std::complex<double>>& eigvals) {
+    // wanted: the num_eigs eigenvalues of largest magnitude
+    auto wanted = [num_eigs](const ChVectorDynamic<std::complex<double>>& found) { return found.size() < num_eigs ? 0.0 : std::abs(found(num_eigs - 1)); };
+    Solve(op, v0, num_eigs, subspace_size, wanted, eigvects, eigvals);
+    if (m_num_converged > num_eigs) {
+        m_num_converged = num_eigs;
+        eigvals.conservativeResize(num_eigs);
+        eigvects.conservativeResize(Eigen::NoChange, num_eigs);
+    }
+    return m_num_converged == num_eigs;
+}
+
+bool ChKrylovSchurEig::Solve(Operator& op,
+                             const ChVectorDynamic<std::complex<double>>& v0,
+                             int num_eigs,
+                             int subspace_size,
+                             const WantedMagnitude& wanted,
+                             ChMatrixDynamic<std::complex<double>>& eigvects,
+                             ChVectorDynamic<std::complex<double>>& eigvals) {
     // Each restart must have room beyond the wanted Ritz pairs, unless the subspace is the whole space.
     const int size = static_cast<int>(v0.size());
-    if (num_eigs < 1 || num_eigs > subspace_size || subspace_size > size || (num_eigs == subspace_size && subspace_size < size))
+    const int num_left_out = static_cast<int>(m_invariant_subspace.cols());
+    const int num_free = size - num_left_out;
+    if (num_eigs < 1 || num_eigs > subspace_size || subspace_size > num_free || (num_eigs == subspace_size && subspace_size < num_free))
         throw std::invalid_argument("ChKrylovSchurEig: the sizes must satisfy 1 <= num_eigs < subspace_size <= problem size, or be all equal");
 
     // Start vectors after the first one: random, always the same ones.
@@ -272,62 +414,98 @@ bool ChKrylovSchurEig::Solve(Operator& op,
         return v;
     };
 
-    KrylovSchurDecomposition decomposition(op, size, subspace_size, m_tolerance);
+    KrylovSchurDecomposition decomposition(op, size, num_left_out + subspace_size, m_tolerance);
+    if (num_left_out > 0)
+        decomposition.LockSubspace(m_invariant_subspace);
     m_num_iterations = 0;
     m_num_missed = 0;
 
-    // Search until num_locked eigenvalues are locked. Returns false if it ends before: too many iterations, or no further
-    // nonzero eigenvalues. If the Krylov subspace becomes invariant before, the search goes on from another start vector.
-    auto search = [&](int num_locked, int num_extra, int max_order) {
+    // Search until num_locked eigenvalues are locked, with a Krylov subspace of at most max_order vectors (the locked ones
+    // included). The search can end before: it does not converge, or there are no further nonzero eigenvalues. If the
+    // Krylov subspace becomes invariant, the search goes on from another start vector.
+    enum class SearchResult { CONVERGED, NOT_CONVERGED, NO_MORE };
+    auto search = [&](int num_locked, int max_order) {
+        const int num_extra = (3 * (max_order - num_locked)) / 10;
         int num_stalled = 0;
         while (decomposition.GetNumLocked() < num_locked) {
             if (m_num_iterations >= m_max_iterations || num_stalled >= max_stalled_iterations)
-                return false;
+                return SearchResult::NOT_CONVERGED;
+            if (decomposition.IsInvariant() && !decomposition.Start(random_vector()))
+                return SearchResult::NO_MORE;
             const int num_before = decomposition.GetNumLocked();
             decomposition.Iterate(num_locked, num_extra, max_order);
             m_num_iterations++;
             num_stalled = decomposition.GetNumLocked() > num_before ? 0 : num_stalled + 1;
-            if (decomposition.IsInvariant() && decomposition.GetNumLocked() < num_locked && !decomposition.Start(random_vector()))
-                return false;
         }
-        return true;
+        return SearchResult::CONVERGED;
     };
 
-    const int num_extra = (3 * (subspace_size - num_eigs)) / 10;
-    const bool converged = decomposition.Start(v0) && search(num_eigs, num_extra, subspace_size);
-
-    // The magnitudes of the locked eigenvalues, with their positions, by decreasing magnitude.
-    auto locked_eigenvalues = [&decomposition]() {
-        std::vector<std::pair<double, int>> magnitudes;
-        for (int i = 0; i < decomposition.GetNumLocked(); i++)
-            magnitudes.push_back({std::abs(decomposition.GetEigenvalue(i)), i});
-        std::stable_sort(magnitudes.begin(), magnitudes.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
-        return magnitudes;
+    // The eigenvalues found, by decreasing magnitude, and their positions in the decomposition.
+    std::vector<int> order;
+    ChVectorDynamic<std::complex<double>> found;
+    auto update_found = [&]() {
+        order.clear();
+        for (int i = num_left_out; i < decomposition.GetNumLocked(); i++)
+            order.push_back(i);
+        std::stable_sort(order.begin(), order.end(),
+                         [&decomposition](int a, int b) { return std::abs(decomposition.GetEigenvalue(a)) > std::abs(decomposition.GetEigenvalue(b)); });
+        found.resize(order.size());
+        for (size_t i = 0; i < order.size(); i++)
+            found(i) = decomposition.GetEigenvalue(order[i]);
     };
 
-    // Look for eigenvalues that the search missed, copies of repeated ones: from another start vector, orthogonal to all
-    // eigenvectors found, find the next one. While it is larger than the smallest of the num_eigs largest ones, it was missed.
-    while (converged && m_num_missed < num_eigs && decomposition.GetNumLocked() < size) {
-        const double smallest = locked_eigenvalues()[num_eigs - 1].first;
+    // The first search, and further ones until all eigenvalues down to the wanted magnitude are found
+    SearchResult result = SearchResult::NO_MORE;
+    if (decomposition.Start(v0))
+        result = search(num_left_out + num_eigs, num_left_out + subspace_size);
+    update_found();
+    while (result == SearchResult::CONVERGED && std::abs(found(found.size() - 1)) > wanted(found)) {
         const int num_locked = decomposition.GetNumLocked();
-        const int order = std::min(num_locked + 20, size);
-        if (!decomposition.Start(random_vector()) || !search(num_locked + 1, std::min(8, std::max(0, order - num_locked - 2)), order))
+        if (num_locked == size)
             break;
-        if (!(std::abs(decomposition.GetEigenvalue(num_locked)) > (1 + 1e-6) * smallest))
-            break;
-        m_num_missed++;
+        const int max_order = std::min(std::max(num_locked + std::max(num_eigs / 2, 30), decomposition.GetOrder() + 10), size);
+        result = search(std::min(num_locked + std::max(num_eigs / 4, 4), max_order), max_order);
+        update_found();
     }
 
-    auto magnitudes = locked_eigenvalues();
-    m_num_converged = std::min(num_eigs, static_cast<int>(magnitudes.size()));
-    eigvals.resize(m_num_converged);
-    eigvects.resize(size, m_num_converged);
-    for (int i = 0; i < m_num_converged; i++) {
-        eigvals(i) = decomposition.GetEigenvalue(magnitudes[i].second);
-        eigvects.col(i) = decomposition.GetEigenvector(magnitudes[i].second);
+    // If the search did not converge, it found the eigenvalues above those that its subspace only approximates
+    const double unconverged = result == SearchResult::NOT_CONVERGED ? decomposition.GetUnconvergedMagnitude() : 0;
+
+    // Look for eigenvalues that were missed, copies of repeated ones: from another start vector, orthogonal to all
+    // eigenvectors found, find the next one. If it is larger than the magnitude down to which all should have been found, it
+    // was missed, and others may be.
+    m_complete_magnitude = 0;
+    while (result != SearchResult::NO_MORE) {
+        m_complete_magnitude = std::max(wanted(found), unconverged);
+        const int num_locked = decomposition.GetNumLocked();
+        if (num_locked == size || !decomposition.Start(random_vector()))
+            break;
+        const SearchResult check = search(num_locked + 1, std::min(num_locked + 20, size));
+        if (check == SearchResult::NOT_CONVERGED) {
+            if (decomposition.GetOrder() > num_locked && decomposition.GetUnconvergedMagnitude() > (1 + 1e-6) * m_complete_magnitude) {
+                m_complete_magnitude = decomposition.GetUnconvergedMagnitude();
+                result = SearchResult::NOT_CONVERGED;
+            }
+            break;
+        }
+        int num_missed = 0;
+        for (int i = num_locked; i < decomposition.GetNumLocked(); i++) {
+            if (std::abs(decomposition.GetEigenvalue(i)) > (1 + 1e-6) * m_complete_magnitude)
+                num_missed++;
+        }
+        update_found();
+        if (num_missed == 0)
+            break;
+        m_num_missed += num_missed;
     }
 
-    return converged;
+    eigvals = found;
+    eigvects.resize(size, found.size());
+    for (size_t i = 0; i < order.size(); i++)
+        eigvects.col(i) = decomposition.GetEigenvector(order[i]);
+    m_num_converged = static_cast<int>(found.size());
+
+    return result != SearchResult::NOT_CONVERGED;
 }
 
 }  // end namespace chrono
