@@ -43,7 +43,9 @@ namespace chrono {
 ///   request; repeated eigenvalues keep all their modes, such as the rigid-body modes of a free structure;
 /// - with complex eigenvalues (real problems solved by an unsymmetric solver), the conjugate of a kept eigenpair is
 ///   dropped, the pair being represented by its eigenvalue with positive imaginary part; twice the number of modes is
-///   then requested from the solver, since both members of a pair are often found.
+///   then requested from the solver, since both members of a pair are often found. An imaginary part of less than 1e-3 of
+///   the distance from the shift counts as zero: rounding errors split repeated real eigenvalues into such pairs, and
+///   both members are then kept.
 /// Overlapping requests may therefore return fewer modes than requested in total. With 'eigvects_clipping_length' > 0,
 /// only that many leading rows of the eigenvectors are returned (and compared).
 /// Each returned mode must be accurate: its eigenvalue must match the Rayleigh quotient (v^H A v) / (v^H B v) of its
@@ -535,6 +537,11 @@ int SolveEigenProblem(EigSolverType& eig_solver,
             return (Q * coeffs - v).norm() <= eigvect_tol * v.norm();
         };
 
+        // True if lambda is complex, so that its eigenpair and the conjugate one are the same mode. A small imaginary part is an
+        // error: rounding errors split a repeated real eigenvalue, such as zero for the rigid-body modes of a free structure,
+        // into conjugate pairs, and the two eigenvectors of such a pair are different modes.
+        auto has_conjugate = [&](const ScalarType& lambda, const ScalarType& shift) { return std::abs(std::imag(lambda)) > eigval_tol * std::abs(lambda - shift); };
+
         // If (lambda, v) has positive imaginary part and its conjugate is among the kept eigenpairs with the given indices
         // (those with eigenvalues close to lambda or to its conjugate), keep (lambda, v) in its place, so that a complex
         // pair is always represented by its member with positive imaginary part.
@@ -562,19 +569,23 @@ int SolveEigenProblem(EigSolverType& eig_solver,
                 ScalarType lambda = req.eigvals(i);
                 ChVectorDynamic<ScalarType> v = req.eigvects.col(i).topRows(num_rows);
                 if (uniquify) {
+                    const bool complex_pair = has_conjugate(lambda, req.shift);
                     // the same mode as a kept eigenpair (found again by an overlapping request, or returned twice for a
                     // defective eigenvalue, such as zero for a rigid-body mode in the damped problem)
                     auto indices = close_eigvals(lambda);
                     if (in_span(v, indices)) {
-                        keep_positive_member(lambda, v, indices);
+                        if (complex_pair)
+                            keep_positive_member(lambda, v, indices);
                         continue;
                     }
                     // the conjugate of a kept eigenpair
                     if constexpr (is_complex) {
-                        auto indices_conj = close_eigvals(std::conj(lambda));
-                        if (in_span(v.conjugate(), indices_conj)) {
-                            keep_positive_member(lambda, v, indices_conj);
-                            continue;
+                        if (complex_pair) {
+                            auto indices_conj = close_eigvals(std::conj(lambda));
+                            if (in_span(v.conjugate(), indices_conj)) {
+                                keep_positive_member(lambda, v, indices_conj);
+                                continue;
+                            }
                         }
                     }
                 }

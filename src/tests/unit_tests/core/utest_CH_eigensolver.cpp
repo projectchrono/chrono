@@ -833,9 +833,10 @@ TEST(ChModalAnalysisDamped, ChGeneralizedEigenSolverKrylovSchur) {
 
 // ---- Rigid-body modes, repeated modes and overlapping requests ----
 
-// A free steel Euler beam along x (10 elements, length 1) with a section of widths wy and wz and no damping. Its first
-// six modes are rigid-body modes; with a square section, each bending frequency belongs to two modes, one per plane.
-std::shared_ptr<ChAssembly> BuildFreeBeam(ChSystem& sys, double wy, double wz) {
+// A free steel Euler beam along x (10 elements, length 1), turned by the given rotation, with a section of widths wy and
+// wz and no damping. Its first six modes are rigid-body modes; with a square section, each bending frequency belongs to
+// two modes, one per plane.
+std::shared_ptr<ChAssembly> BuildFreeBeam(ChSystem& sys, double wy, double wz, const ChQuaternion<>& rotation = QUNIT) {
     auto assembly = chrono_types::make_shared<ChAssembly>();
     sys.Add(assembly);
     auto mesh = chrono_types::make_shared<ChMesh>();
@@ -844,7 +845,7 @@ std::shared_ptr<ChAssembly> BuildFreeBeam(ChSystem& sys, double wy, double wz) {
     auto section = chrono_types::make_shared<ChBeamSectionEulerEasyRectangular>(wy, wz, 2e11, 8e10, 7800);
     section->SetRayleighDamping(0);
     ChBuilderBeamEuler builder;
-    builder.BuildBeam(mesh, section, 10, ChVector3d(0, 0, 0), ChVector3d(1, 0, 0), ChVector3d(0, 1, 0));
+    builder.BuildBeam(mesh, section, 10, ChVector3d(0, 0, 0), rotation.GetAxisX(), rotation.GetAxisY());
     sys.Setup();
     sys.Update(UpdateFlags::UPDATE_ALL);
     return assembly;
@@ -1268,6 +1269,83 @@ TEST(ChModalAnalysisUndamped, high_frequencies_ChGeneralizedEigenSolverLanczos) 
             if (!(std::abs(freq(i) - freq_ref(i)) <= 1e-6 * freq_ref(i)))
                 num_wrong++;
         EXPECT_EQ(num_wrong, 0);
+    }
+}
+
+template <typename EigsolverType>
+void CheckFreeBeamOrientations() {
+    // The natural frequencies of a free beam do not depend on its orientation, but the rounding errors do. They can split a
+    // repeated eigenvalue, such as zero for the six rigid-body modes, into conjugate complex pairs; the two eigenvectors of
+    // such a pair are two modes. In every orientation, also at base frequencies well below the first elastic frequency, the
+    // analysis must return the six rigid-body modes and the lowest elastic modes, with the frequencies of a dense solve.
+    for (double wz : {0.02, 0.03}) {
+        for (int k = 0; k < 10; k++) {
+            ChSystemNSC sys;
+            auto assembly = BuildFreeBeam(sys, 0.02, wz, QuatFromAngleZ(0.3 + 0.7 * k) * QuatFromAngleY(0.2 + 0.4 * k) * QuatFromAngleX(0.5 * k));
+            ChVectorDynamic<double> freq_ref = DenseFrequencies(assembly);
+            for (double ratio : {0.02, 0.1}) {
+                SCOPED_TRACE("section width " + std::to_string(wz) + ", orientation " + std::to_string(k) + ", base frequency " + std::to_string(ratio) +
+                             " of the first elastic one");
+                ChModalAnalysisUndamped<EigsolverType> modal_solver(12, ratio * freq_ref(6));
+                ChMatrixDynamic<typename EigsolverType::ScalarType> eigvects;
+                ChVectorDynamic<typename EigsolverType::ScalarType> eigvals;
+                ChVectorDynamic<double> freq;
+                ASSERT_EQ(modal_solver.Solve(*assembly, eigvects, eigvals, freq), 12);
+                int num_rigid = 0;
+                for (int i = 0; i < 12; i++)
+                    if (freq(i) < 1e-3 * freq_ref(6))
+                        num_rigid++;
+                EXPECT_EQ(num_rigid, 6);
+                int num_wrong = 0;
+                for (int i = 6; i < 12; i++)
+                    if (!(std::abs(freq(i) - freq_ref(i)) <= 1e-6 * freq_ref(i)))
+                        num_wrong++;
+                EXPECT_EQ(num_wrong, 0);
+                EXPECT_EQ(NumIndependentModes(eigvects), 12);
+            }
+        }
+    }
+}
+
+TEST(ChModalAnalysisUndamped, free_beam_orientations_ChGeneralizedEigenSolverLanczos) {
+    CheckFreeBeamOrientations<ChGeneralizedEigenSolverLanczos>();
+}
+
+TEST(ChModalAnalysisUndamped, free_beam_orientations_ChGeneralizedEigenSolverKrylovSchur) {
+    CheckFreeBeamOrientations<ChGeneralizedEigenSolverKrylovSchur>();
+}
+
+TEST(ChGeneralizedEigenSolverKrylovSchur, conjugate_pairs) {
+    // A real matrix with the eigenvalues 2 + d i and 2 - d i, from a block on the diagonal, and 10, 11, ..., 27. The two modes
+    // closest to 1 are the conjugate pair, represented by 2 + d i, and 10. But if d is as small as an error of the solver, the
+    // pair stands for a double eigenvalue (as zero is for the rigid-body modes of a free structure), and its two eigenvectors
+    // are the two modes.
+    const int n = 20;
+    for (double d : {1.0, 1e-2, 1e-4, 1e-5}) {
+        SCOPED_TRACE("imaginary part " + std::to_string(d));
+        ChSparseMatrix A(n, n);
+        ChSparseMatrix B(n, n);
+        for (int i = 0; i < n; i++) {
+            A.insert(i, i) = i < 2 ? 2 : 8 + i;
+            B.insert(i, i) = 1;
+        }
+        A.insert(0, 1) = d;
+        A.insert(1, 0) = -d;
+        A.makeCompressed();
+        B.makeCompressed();
+
+        ChGeneralizedEigenSolverKrylovSchur eigen_solver;
+        ChMatrixDynamic<std::complex<double>> eigvects;
+        ChVectorDynamic<std::complex<double>> eigvals;
+        ASSERT_EQ(SolveEigenProblem(eigen_solver, A, B, eigvects, eigvals, {{2, std::complex<double>(1, 0)}}), 2);
+        EXPECT_EQ(NumIndependentModes(eigvects), 2);
+        if (d > 1e-3) {
+            EXPECT_LT(std::abs(eigvals(0) - std::complex<double>(2, d)), 1e-6);
+            EXPECT_LT(std::abs(eigvals(1) - 10.0), 1e-6);
+        } else {
+            EXPECT_LT(std::abs(eigvals(0) - 2.0), 2 * d);
+            EXPECT_LT(std::abs(eigvals(1) - 2.0), 2 * d);
+        }
     }
 }
 
