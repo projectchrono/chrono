@@ -204,7 +204,7 @@ class ChGeneralizedEigenSolverBase {
             scaling = K.diagonal().mean();
         }
 
-        // Preallocate the A matrix
+        // Preallocate the A matrix (a call to setZero() after reserve() would discard the space reserved in each row)
         A.resize(n_vars + n_constr, n_vars + n_constr);
         Eigen::VectorXi A_resSize;
         A_resSize.resize(A.rows());
@@ -217,7 +217,6 @@ class ChGeneralizedEigenSolverBase {
 
         // A  =  [ -K   -Cq' ]
         //       [ -Cq    0  ]
-        A.setZero();
         PlaceMatrix(A, K, 0, 0, -1.0);
         PlaceMatrix(A, Cq.transpose(), 0, n_vars, -scaling);
         PlaceMatrix(A, Cq, n_vars, 0, -scaling);
@@ -233,8 +232,6 @@ class ChGeneralizedEigenSolverBase {
 
         // B  =  [  M     0  ]
         //       [  0     0  ]
-
-        B.setZero();
         PlaceMatrix(B, M, 0, 0);
         B.makeCompressed();
 
@@ -269,7 +266,7 @@ class ChGeneralizedEigenSolverBase {
         ChSparseMatrix identity_n_vars(n_vars, n_vars);
         identity_n_vars.setIdentity();
 
-        // Preallocate the A matrix
+        // Preallocate the A matrix (a call to setZero() after reserve() would discard the space reserved in each row)
         Eigen::VectorXi A_nnz_rows;
         A_nnz_rows.resize(A.rows());
         A_nnz_rows.setZero();
@@ -286,8 +283,6 @@ class ChGeneralizedEigenSolverBase {
         // A  =  [  0     I     0 ]
         //       [ -K    -R  -Cq' ]
         //       [ -Cq    0     0 ]
-
-        A.setZero();
         PlaceMatrix(A, -K, n_vars, 0);
         PlaceMatrix(A, -scaling * Cq, 2 * n_vars, 0);
         PlaceMatrix(A, identity_n_vars, 0, n_vars);
@@ -307,8 +302,6 @@ class ChGeneralizedEigenSolverBase {
         // B  =  [  I     0     0 ]
         //       [  0     M     0 ]
         //       [  0     0     0 ]
-
-        B.setZero();
         PlaceMatrix(B, identity_n_vars, 0, 0);
         PlaceMatrix(B, M, n_vars, n_vars);
         B.makeCompressed();
