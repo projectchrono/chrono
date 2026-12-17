@@ -62,6 +62,7 @@ class ChApi ChGeneralizedEigenSolver : public ChGeneralizedEigenSolverBase<std::
 /// - generalized eigenvalue problem
 /// - generic (i.e. also unsymmetric) sparse matrices
 /// - shift-and-invert with complex shift
+/// - all eigenvectors of a repeated eigenvalue
 class ChApi ChGeneralizedEigenSolverKrylovSchur : public ChGeneralizedEigenSolver {
   public:
     /// Default: uses Eigen::SparseLU as factorization for the shift&invert,
@@ -73,8 +74,9 @@ class ChApi ChGeneralizedEigenSolverKrylovSchur : public ChGeneralizedEigenSolve
     /// Solve the generalized eigenvalue problem A*eigvects = B*eigvects*diag(eigvals).
     /// A and B are real and possibly unsymmetric. Only the converged eigenpairs are returned: 'eigvects' is resized to
     /// [A.rows() x nconv] and 'eigvals' to [nconv], where nconv <= num_modes is the number of converged eigenvalues.
-    /// Returns nconv. At most A.rows() - 2 eigenvalues are computed: the Krylov subspace has at most A.rows() - 1
-    /// dimensions, and at least one more than the number of eigenvalues.
+    /// The infinite eigenvalues due to constraints (zero columns of B) are left out. If num_modes is larger than the number
+    /// of finite eigenvalues, all of them are returned.
+    /// Returns nconv.
     virtual int Solve(const ChSparseMatrix& A,
                       const ChSparseMatrix& B,
                       ChMatrixDynamic<ScalarType>& eigvects,

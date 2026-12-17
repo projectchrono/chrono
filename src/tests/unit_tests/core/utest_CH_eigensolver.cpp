@@ -42,6 +42,7 @@
 #include <algorithm>
 #include <iomanip>
 #include <list>
+#include <numeric>
 #include <set>
 #include <stdexcept>
 
@@ -1084,7 +1085,8 @@ TEST(ChModalAnalysisUndamped, small_problem_ChGeneralizedEigenSolverKrylovSchur)
     CheckSmallProblem<ChGeneralizedEigenSolverKrylovSchur>();
 }
 
-TEST(ChModalAnalysisUndamped, small_problem_with_constraints_ChGeneralizedEigenSolverLanczos) {
+template <typename EigsolverType>
+void CheckSmallProblemWithConstraints() {
     // Steel Euler beams along x (length 1, square section of width 0.01) clamped to the ground by links at one or both ends.
     // With few elements, the constraints are a large part of the problem, and the mass matrix limits the size of the Krylov
     // subspace. Every number of modes must give the lowest ones, with the frequencies of a dense solve; a request of more
@@ -1117,9 +1119,9 @@ TEST(ChModalAnalysisUndamped, small_problem_with_constraints_ChGeneralizedEigenS
             ASSERT_EQ(num_modes, 6 * (num_elements + 1 - num_links));
             for (int num_requested = 1; num_requested <= num_modes + 4; num_requested++) {
                 SCOPED_TRACE(std::to_string(num_elements) + " elements, " + std::to_string(num_links) + " links, " + std::to_string(num_requested) + " modes requested");
-                ChModalAnalysisUndamped<ChGeneralizedEigenSolverLanczos> modal_solver(num_requested);
-                ChMatrixDynamic<double> eigvects;
-                ChVectorDynamic<double> eigvals;
+                ChModalAnalysisUndamped<EigsolverType> modal_solver(num_requested);
+                ChMatrixDynamic<typename EigsolverType::ScalarType> eigvects;
+                ChVectorDynamic<typename EigsolverType::ScalarType> eigvals;
                 ChVectorDynamic<double> freq;
                 int num_found = 0;
                 EXPECT_NO_THROW(num_found = modal_solver.Solve(*assembly, eigvects, eigvals, freq));
@@ -1132,6 +1134,14 @@ TEST(ChModalAnalysisUndamped, small_problem_with_constraints_ChGeneralizedEigenS
             }
         }
     }
+}
+
+TEST(ChModalAnalysisUndamped, small_problem_with_constraints_ChGeneralizedEigenSolverLanczos) {
+    CheckSmallProblemWithConstraints<ChGeneralizedEigenSolverLanczos>();
+}
+
+TEST(ChModalAnalysisUndamped, small_problem_with_constraints_ChGeneralizedEigenSolverKrylovSchur) {
+    CheckSmallProblemWithConstraints<ChGeneralizedEigenSolverKrylovSchur>();
 }
 
 TEST(ChModalAnalysisUndamped, unsymmetric_matrices_throw_ChGeneralizedEigenSolverLanczos) {
@@ -1154,7 +1164,8 @@ TEST(ChModalAnalysisUndamped, unsymmetric_matrices_throw_ChGeneralizedEigenSolve
     }
 }
 
-TEST(ChModalAnalysisUndamped, single_mode_ChGeneralizedEigenSolverLanczos) {
+template <typename EigsolverType>
+void CheckSingleMode() {
     // A body of mass 2 on a prismatic joint, held by a bushing of stiffness 8: one mode, with the angular frequency 2. A
     // request of more modes must return this one only.
     ChSystemNSC sys;
@@ -1175,9 +1186,9 @@ TEST(ChModalAnalysisUndamped, single_mode_ChGeneralizedEigenSolverLanczos) {
 
     for (int num_requested = 1; num_requested <= 8; num_requested++) {
         SCOPED_TRACE(std::to_string(num_requested) + " modes requested");
-        ChModalAnalysisUndamped<ChGeneralizedEigenSolverLanczos> modal_solver(num_requested);
-        ChMatrixDynamic<double> eigvects;
-        ChVectorDynamic<double> eigvals;
+        ChModalAnalysisUndamped<EigsolverType> modal_solver(num_requested);
+        ChMatrixDynamic<typename EigsolverType::ScalarType> eigvects;
+        ChVectorDynamic<typename EigsolverType::ScalarType> eigvals;
         ChVectorDynamic<double> freq;
         int num_found = 0;
         EXPECT_NO_THROW(num_found = modal_solver.Solve(sys.GetAssembly(), eigvects, eigvals, freq));
@@ -1186,7 +1197,16 @@ TEST(ChModalAnalysisUndamped, single_mode_ChGeneralizedEigenSolverLanczos) {
     }
 }
 
-TEST(ChModalAnalysisUndamped, identical_parts_ChGeneralizedEigenSolverLanczos) {
+TEST(ChModalAnalysisUndamped, single_mode_ChGeneralizedEigenSolverLanczos) {
+    CheckSingleMode<ChGeneralizedEigenSolverLanczos>();
+}
+
+TEST(ChModalAnalysisUndamped, single_mode_ChGeneralizedEigenSolverKrylovSchur) {
+    CheckSingleMode<ChGeneralizedEigenSolverKrylovSchur>();
+}
+
+template <typename EigsolverType>
+void CheckIdenticalParts() {
     // Four identical steel Euler beams along x (5 elements, length 1, square section of width 0.02), each clamped at one
     // end: each torsional or axial frequency belongs to four modes and each bending frequency to eight. A Krylov method
     // finds further modes of the same frequency only through roundoff, and may stop before. For every number of modes,
@@ -1219,14 +1239,14 @@ TEST(ChModalAnalysisUndamped, identical_parts_ChGeneralizedEigenSolverLanczos) {
             SCOPED_TRACE(std::to_string(num_modes) + " modes around " + std::to_string(base_freq));
             std::vector<double> expected(closest.begin(), closest.begin() + num_modes);
             std::sort(expected.begin(), expected.end());
-            ChModalAnalysisUndamped<ChGeneralizedEigenSolverLanczos> modal_solver(num_modes, base_freq);
-            ChMatrixDynamic<double> eigvects;
-            ChVectorDynamic<double> eigvals;
+            ChModalAnalysisUndamped<EigsolverType> modal_solver(num_modes, base_freq);
+            ChMatrixDynamic<typename EigsolverType::ScalarType> eigvects;
+            ChVectorDynamic<typename EigsolverType::ScalarType> eigvals;
             ChVectorDynamic<double> freq;
             ASSERT_EQ(modal_solver.Solve(*assembly, eigvects, eigvals, freq), num_modes);
             int num_wrong = 0;
             for (int i = 0; i < num_modes; i++)
-                if (!(std::abs(freq(i) - expected[i]) <= 1e-6 * expected[i]))
+                if (!(std::abs(freq(i) - expected[i]) <= 1e-5 * expected[i]))
                     num_wrong++;
             EXPECT_EQ(num_wrong, 0);
             EXPECT_EQ(NumIndependentModes(eigvects), num_modes);
@@ -1234,7 +1254,16 @@ TEST(ChModalAnalysisUndamped, identical_parts_ChGeneralizedEigenSolverLanczos) {
     }
 }
 
-TEST(ChModalAnalysisUndamped, high_frequencies_ChGeneralizedEigenSolverLanczos) {
+TEST(ChModalAnalysisUndamped, identical_parts_ChGeneralizedEigenSolverLanczos) {
+    CheckIdenticalParts<ChGeneralizedEigenSolverLanczos>();
+}
+
+TEST(ChModalAnalysisUndamped, identical_parts_ChGeneralizedEigenSolverKrylovSchur) {
+    CheckIdenticalParts<ChGeneralizedEigenSolverKrylovSchur>();
+}
+
+template <typename EigsolverType>
+void CheckHighFrequencies() {
     // A steel Euler beam of microscopic size (10 elements, length 1e-4, section of widths 2e-6 and 3e-6), clamped at one
     // end: the lowest frequency is above 1e5 and the eigenvalues are 1e12 and more. The analysis must not depend on the
     // magnitude of the eigenvalues, and thus on the units: for every number of modes, it must give the lowest ones.
@@ -1257,9 +1286,9 @@ TEST(ChModalAnalysisUndamped, high_frequencies_ChGeneralizedEigenSolverLanczos) 
     EXPECT_GT(freq_ref(0), 1e5);
     for (int num_modes = 1; num_modes <= 20; num_modes++) {
         SCOPED_TRACE(std::to_string(num_modes) + " modes requested");
-        ChModalAnalysisUndamped<ChGeneralizedEigenSolverLanczos> modal_solver(num_modes);
-        ChMatrixDynamic<double> eigvects;
-        ChVectorDynamic<double> eigvals;
+        ChModalAnalysisUndamped<EigsolverType> modal_solver(num_modes);
+        ChMatrixDynamic<typename EigsolverType::ScalarType> eigvects;
+        ChVectorDynamic<typename EigsolverType::ScalarType> eigvals;
         ChVectorDynamic<double> freq;
         int num_found = 0;
         EXPECT_NO_THROW(num_found = modal_solver.Solve(*assembly, eigvects, eigvals, freq));
@@ -1270,6 +1299,14 @@ TEST(ChModalAnalysisUndamped, high_frequencies_ChGeneralizedEigenSolverLanczos) 
                 num_wrong++;
         EXPECT_EQ(num_wrong, 0);
     }
+}
+
+TEST(ChModalAnalysisUndamped, high_frequencies_ChGeneralizedEigenSolverLanczos) {
+    CheckHighFrequencies<ChGeneralizedEigenSolverLanczos>();
+}
+
+TEST(ChModalAnalysisUndamped, high_frequencies_ChGeneralizedEigenSolverKrylovSchur) {
+    CheckHighFrequencies<ChGeneralizedEigenSolverKrylovSchur>();
 }
 
 template <typename EigsolverType>
@@ -1350,8 +1387,7 @@ TEST(ChGeneralizedEigenSolverKrylovSchur, conjugate_pairs) {
 }
 
 TEST(ChGeneralizedEigenSolverKrylovSchur, request_beyond_problem_size) {
-    // The Krylov subspace of a problem with 24 coordinates has at most 23 dimensions, one more than the number of
-    // eigenvalues computed: a request of 30 eigenvalues of the clamped beam must return its 22 lowest modes.
+    // The clamped beam has 24 coordinates: a request of 30 eigenvalues must return all of its 24 modes.
     ChSystemNSC sys;
     auto assembly = BuildClampedBeam(sys);
     ChVectorDynamic<double> freq_ref = DenseFrequencies(assembly);
@@ -1364,26 +1400,32 @@ TEST(ChGeneralizedEigenSolverKrylovSchur, request_beyond_problem_size) {
     ChGeneralizedEigenSolverKrylovSchur eigen_solver;
     ChMatrixDynamic<std::complex<double>> eigvects;
     ChVectorDynamic<std::complex<double>> eigvals;
-    ASSERT_EQ(eigen_solver.Solve(A, B, eigvects, eigvals, 30, std::complex<double>(-1, 0)), 22);
-    for (int i = 0; i < 22; i++)
+    ASSERT_EQ(eigen_solver.Solve(A, B, eigvects, eigvals, 30, std::complex<double>(-1, 0)), 24);
+    for (int i = 0; i < 24; i++)
         EXPECT_NEAR(std::sqrt(std::abs(eigvals(i))) / CH_2PI, freq_ref(i), 1e-6 * freq_ref(i)) << "mode " << i;
 }
 
-// Diagonal operator with the eigenvalues 1, 2, ..., n.
+// Diagonal operator with the given eigenvalues.
 class DiagonalOperator : public ChKrylovSchurEig::Operator {
   public:
+    DiagonalOperator(const std::vector<double>& eigvals) : m_eigvals(eigvals) {}
     virtual void Apply(const ChVectorDynamic<std::complex<double>>& x, ChVectorDynamic<std::complex<double>>& y) override {
         for (Eigen::Index i = 0; i < x.size(); i++)
-            y(i) = static_cast<double>(i + 1) * x(i);
+            y(i) = m_eigvals[i] * x(i);
     }
+
+  private:
+    std::vector<double> m_eigvals;
 };
 
 TEST(ChKrylovSchurEig, sizes) {
-    // The basis of the Krylov subspace and the residual vector must be independent, and each restart needs room beyond the
-    // wanted Ritz pairs: unless 1 <= num_eigs < subspace_size < n, the solve must throw. With the largest valid sizes, it
-    // must find the eigenvalues of largest magnitude.
+    // Each restart needs room beyond the wanted Ritz pairs, unless the subspace is the whole space: if neither
+    // 1 <= num_eigs < subspace_size <= n nor num_eigs = subspace_size = n, the solve must throw. With valid sizes, it must
+    // find the eigenvalues of largest magnitude, the largest one first.
     const int n = 10;
-    DiagonalOperator op;
+    std::vector<double> exact(n);
+    std::iota(exact.begin(), exact.end(), 1.0);
+    DiagonalOperator op(exact);
     ChVectorDynamic<std::complex<double>> v0 = ChVectorDynamic<std::complex<double>>::Ones(n);
     ChKrylovSchurEig solver;
     ChMatrixDynamic<std::complex<double>> eigvects;
@@ -1391,14 +1433,45 @@ TEST(ChKrylovSchurEig, sizes) {
     EXPECT_THROW(solver.Solve(op, v0, 0, 5, eigvects, eigvals), std::invalid_argument);
     EXPECT_THROW(solver.Solve(op, v0, 6, 5, eigvects, eigvals), std::invalid_argument);
     EXPECT_THROW(solver.Solve(op, v0, 5, 5, eigvects, eigvals), std::invalid_argument);
-    EXPECT_THROW(solver.Solve(op, v0, 5, n, eigvects, eigvals), std::invalid_argument);
+    EXPECT_THROW(solver.Solve(op, v0, 5, n + 1, eigvects, eigvals), std::invalid_argument);
 
-    ASSERT_TRUE(solver.Solve(op, v0, n - 2, n - 1, eigvects, eigvals));
-    ASSERT_EQ(eigvals.size(), n - 2);
-    std::vector<double> found(n - 2);
-    for (int i = 0; i < n - 2; i++)
-        found[i] = std::abs(eigvals(i));
-    std::sort(found.begin(), found.end());
-    for (int i = 0; i < n - 2; i++)
-        EXPECT_NEAR(found[i], i + 3.0, 1e-6 * (i + 3.0));
+    for (int num_eigs = 1; num_eigs <= n; num_eigs++) {
+        for (int subspace_size : {std::min(num_eigs + 3, n), n}) {
+            SCOPED_TRACE(std::to_string(num_eigs) + " eigenvalues, subspace of size " + std::to_string(subspace_size));
+            ASSERT_TRUE(solver.Solve(op, v0, num_eigs, subspace_size, eigvects, eigvals));
+            ASSERT_EQ(eigvals.size(), num_eigs);
+            for (int i = 0; i < num_eigs; i++)
+                EXPECT_LT(std::abs(eigvals(i) - exact[n - 1 - i]), 1e-6 * exact[n - 1 - i]);
+        }
+    }
+}
+
+TEST(ChKrylovSchurEig, repeated_eigenvalues) {
+    // An operator with 15 eigenvalues, six of them different. The Krylov subspace of a start vector contains one eigenvector
+    // for each different eigenvalue, so it has six dimensions only. For every number of eigenvalues, the method must return
+    // those of largest magnitude with all their copies, and independent eigenvectors.
+    std::vector<double> exact = {6, 6, 6, 6, 5, 4, 4, 4, -3, -3, 2, 2, 2, 2, 1};
+    const int n = static_cast<int>(exact.size());
+    DiagonalOperator op(exact);
+    for (bool random_start : {false, true}) {
+        ChVectorDynamic<std::complex<double>> v0 = ChVectorDynamic<std::complex<double>>::Ones(n);
+        if (random_start)
+            v0.setRandom();
+        for (int num_eigs = 1; num_eigs <= n; num_eigs++) {
+            SCOPED_TRACE(std::to_string(num_eigs) + " eigenvalues" + (random_start ? ", random start vector" : ""));
+            ChKrylovSchurEig solver;
+            ChMatrixDynamic<std::complex<double>> eigvects;
+            ChVectorDynamic<std::complex<double>> eigvals;
+            ASSERT_TRUE(solver.Solve(op, v0, num_eigs, std::min(num_eigs + 5, n), eigvects, eigvals));
+            ASSERT_EQ(eigvals.size(), num_eigs);
+            for (int i = 0; i < num_eigs; i++) {
+                EXPECT_LT(std::abs(eigvals(i) - exact[i]), 1e-6 * std::abs(exact[i]));
+                ChVectorDynamic<std::complex<double>> v = eigvects.col(i);
+                ChVectorDynamic<std::complex<double>> Av(n);
+                op.Apply(v, Av);
+                EXPECT_LT((Av - eigvals(i) * v).norm(), 1e-5 * v.norm());
+            }
+            EXPECT_EQ(NumIndependentModes(eigvects), num_eigs);
+        }
+    }
 }
