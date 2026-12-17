@@ -34,6 +34,7 @@
 #ifdef _OPENMP
     #include <omp.h>
 #endif
+#include "chrono/fea/ChBuilderBeam.h"
 #include "chrono/fea/ChElementBeamEuler.h"
 #include "chrono/fea/ChElementHexaCorot_8.h"
 #include "chrono/fea/ChElementTetraCorot_4.h"
@@ -1186,6 +1187,54 @@ TEST(ChFfrf, SparseReductionAgainstDenseOperators) {
     EXPECT_LT((data.model.Mbar - data.Psi.transpose() * m * data.Psi).norm() / data.model.Mbar.norm(), 1e-13);
     EXPECT_LT((data.model.Kbar - data.Psi.transpose() * k * data.Psi).norm() / data.model.Kbar.norm(), 1e-12);
     EXPECT_LT((k * data.Psi.leftCols(24)).middleRows(12, 84).norm() / k.norm(), 1e-13);
+}
+
+TEST(ChFfrf, RepeatedFixedInterfaceModes) {
+    // Eight identical beams with a square section from a hub node to separate end nodes, all of them boundary nodes: with
+    // the interface fixed, each beam vibrates on its own, so each torsional or axial frequency belongs to eight modes and
+    // each bending frequency to sixteen. For every number of modes, the reduction must retain the lowest ones, none missing.
+    ChSystemNSC source;
+    auto mesh = chrono_types::make_shared<ChMesh>();
+    auto section = chrono_types::make_shared<ChBeamSectionEulerAdvanced>();
+    section->SetYoungModulus(70e9);
+    section->SetShearModulusFromPoisson(0.3);
+    section->SetDensity(2700);
+    section->SetAsRectangularSection(0.03, 0.03);
+    const int num_beams = 8, num_elements = 5;
+    std::vector<std::shared_ptr<ChNodeFEAxyzrot>> boundary;
+    for (int i = 0; i <= num_beams; ++i) {
+        const double angle = CH_2PI * i / num_beams, radius = i < num_beams ? 1 : 0;
+        boundary.push_back(chrono_types::make_shared<ChNodeFEAxyzrot>(ChFrame<>(ChVector3d(radius * std::cos(angle), radius * std::sin(angle), 0))));
+        mesh->AddNode(boundary.back());
+    }
+    for (int i = 0; i < num_beams; ++i) {
+        ChBuilderBeamEuler builder;
+        builder.BuildBeam(mesh, section, num_elements, boundary.back(), boundary[i], ChVector3d(0, 0, 1));
+    }
+    source.Add(mesh);
+    source.Update(UpdateFlags::UPDATE_ALL_NO_VISUAL);
+    source.Setup();
+
+    const int num_internal = 6 * num_beams * (num_elements - 1);
+    Vec values;
+    for (int num_modes = 1; num_modes <= 30; ++num_modes) {
+        SCOPED_TRACE(std::to_string(num_modes) + " modes requested");
+        const auto data = ChFfrfReduction::BuildWithRotations(*mesh, boundary, num_modes, false);
+        if (values.size() == 0) {
+            // the boundary nodes are the first nodes of the mesh
+            Mat kii = Mat(data.K).bottomRightCorner(num_internal, num_internal), mii = Mat(data.M).bottomRightCorner(num_internal, num_internal);
+            values = Eigen::GeneralizedSelfAdjointEigenSolver<Mat>(kii, mii, Eigen::EigenvaluesOnly).eigenvalues();
+        }
+        const int num_retained = data.num_dynamic_modes;
+        ASSERT_GE(num_retained, num_modes);
+        ASSERT_LT(num_retained, num_internal);
+        int num_wrong = 0;
+        for (int i = 0; i < num_retained; ++i)
+            if (!(std::abs(data.fixed_interface_eigenvalues[i] - values[i]) <= 1e-8 * values[i]))
+                ++num_wrong;
+        EXPECT_EQ(num_wrong, 0);
+        EXPECT_GT(values[num_retained], (1 + 1e-6) * values[num_retained - 1]);  // all modes of the cutoff frequency
+    }
 }
 
 TEST(ChFfrf, MatrixInputAgainstMeshReduction) {

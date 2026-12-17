@@ -15,6 +15,8 @@
 #include "chrono/physics/ChSystemNSC.h"
 #include "chrono/physics/ChLinkMate.h"
 #include "chrono/physics/ChBodyEasy.h"
+#include "chrono/physics/ChLoadContainer.h"
+#include "chrono/physics/ChLoadsBody.h"
 #include "chrono/fea/ChElementBeamEuler.h"
 #include "chrono/fea/ChBeamSectionEuler.h"
 #include "chrono/fea/ChBuilderBeam.h"
@@ -1037,12 +1039,19 @@ std::shared_ptr<ChAssembly> BuildClampedBeam(ChSystem& sys) {
     return assembly;
 }
 
-// Natural frequencies of an assembly without constraints, by increasing value, from a dense solve of K v = w^2 M v.
+// Natural frequencies of an assembly, by increasing value, from a dense solve of K v = w^2 M v on the null space of the
+// constraint Jacobian.
 ChVectorDynamic<double> DenseFrequencies(std::shared_ptr<ChAssembly> assembly) {
     ChSparseMatrix K, R, M, Cq;
     generateKRMCqFromAssembly(assembly, K, R, M, Cq);
     Eigen::MatrixXd K_dense(K);
     Eigen::MatrixXd M_dense(M);
+    if (Cq.rows() > 0) {
+        Eigen::MatrixXd Cq_dense(Cq);
+        Eigen::MatrixXd Z = Cq_dense.fullPivLu().kernel();
+        K_dense = (Z.transpose() * K_dense * Z).eval();
+        M_dense = (Z.transpose() * M_dense * Z).eval();
+    }
     Eigen::GeneralizedSelfAdjointEigenSolver<Eigen::MatrixXd> dense_solver(K_dense, M_dense);
     return dense_solver.eigenvalues().cwiseSqrt() / CH_2PI;
 }
@@ -1072,6 +1081,174 @@ TEST(ChModalAnalysisUndamped, small_problem_ChGeneralizedEigenSolverLanczos) {
 
 TEST(ChModalAnalysisUndamped, small_problem_ChGeneralizedEigenSolverKrylovSchur) {
     CheckSmallProblem<ChGeneralizedEigenSolverKrylovSchur>();
+}
+
+TEST(ChModalAnalysisUndamped, small_problem_with_constraints_ChGeneralizedEigenSolverLanczos) {
+    // Steel Euler beams along x (length 1, square section of width 0.01) clamped to the ground by links at one or both ends.
+    // With few elements, the constraints are a large part of the problem, and the mass matrix limits the size of the Krylov
+    // subspace. Every number of modes must give the lowest ones, with the frequencies of a dense solve; a request of more
+    // modes than the beam has must give all of them.
+    for (int num_elements : {2, 3, 5, 8}) {
+        for (int num_links : {1, 2}) {
+            ChSystemNSC sys;
+            auto assembly = chrono_types::make_shared<ChAssembly>();
+            sys.Add(assembly);
+            auto mesh = chrono_types::make_shared<ChMesh>();
+            mesh->SetAutomaticGravity(false);
+            assembly->Add(mesh);
+            auto section = chrono_types::make_shared<ChBeamSectionEulerEasyRectangular>(0.01, 0.01, 2e11, 8e10, 7800);
+            ChBuilderBeamEuler builder;
+            builder.BuildBeam(mesh, section, num_elements, ChVector3d(0, 0, 0), ChVector3d(1, 0, 0), ChVector3d(0, 1, 0));
+            auto ground = chrono_types::make_shared<ChBody>();
+            ground->SetFixed(true);
+            assembly->Add(ground);
+            std::vector<std::shared_ptr<ChNodeFEAxyzrot>> ends = {builder.GetLastBeamNodes().front(), builder.GetLastBeamNodes().back()};
+            for (int i = 0; i < num_links; i++) {
+                auto link = chrono_types::make_shared<ChLinkMateFix>();
+                link->Initialize(ends[i], ground);
+                assembly->Add(link);
+            }
+            sys.Setup();
+            sys.Update(UpdateFlags::UPDATE_ALL);
+
+            ChVectorDynamic<double> freq_ref = DenseFrequencies(assembly);
+            const int num_modes = static_cast<int>(freq_ref.size());
+            ASSERT_EQ(num_modes, 6 * (num_elements + 1 - num_links));
+            for (int num_requested = 1; num_requested <= num_modes + 4; num_requested++) {
+                SCOPED_TRACE(std::to_string(num_elements) + " elements, " + std::to_string(num_links) + " links, " + std::to_string(num_requested) + " modes requested");
+                ChModalAnalysisUndamped<ChGeneralizedEigenSolverLanczos> modal_solver(num_requested);
+                ChMatrixDynamic<double> eigvects;
+                ChVectorDynamic<double> eigvals;
+                ChVectorDynamic<double> freq;
+                int num_found = 0;
+                EXPECT_NO_THROW(num_found = modal_solver.Solve(*assembly, eigvects, eigvals, freq));
+                EXPECT_EQ(num_found, std::min(num_requested, num_modes));
+                int num_wrong = 0;
+                for (int i = 0; i < std::min(num_found, num_modes); i++)
+                    if (!(std::abs(freq(i) - freq_ref(i)) <= 1e-6 * freq_ref(i)))
+                        num_wrong++;
+                EXPECT_EQ(num_wrong, 0);
+            }
+        }
+    }
+}
+
+TEST(ChModalAnalysisUndamped, single_mode_ChGeneralizedEigenSolverLanczos) {
+    // A body of mass 2 on a prismatic joint, held by a bushing of stiffness 8: one mode, with the angular frequency 2. A
+    // request of more modes must return this one only.
+    ChSystemNSC sys;
+    auto ground = chrono_types::make_shared<ChBody>();
+    ground->SetFixed(true);
+    sys.Add(ground);
+    auto body = chrono_types::make_shared<ChBody>();
+    body->SetMass(2);
+    sys.Add(body);
+    auto joint = chrono_types::make_shared<ChLinkMatePrismatic>();
+    joint->Initialize(body, ground, ChFrame<>());
+    sys.Add(joint);
+    auto loads = chrono_types::make_shared<ChLoadContainer>();
+    loads->Add(chrono_types::make_shared<ChLoadBodyBodyBushingSpherical>(body, ground, ChFrame<>(), ChVector3d(8, 8, 8), ChVector3d(0, 0, 0)));
+    sys.Add(loads);
+    sys.Setup();
+    sys.Update(UpdateFlags::UPDATE_ALL);
+
+    for (int num_requested = 1; num_requested <= 8; num_requested++) {
+        SCOPED_TRACE(std::to_string(num_requested) + " modes requested");
+        ChModalAnalysisUndamped<ChGeneralizedEigenSolverLanczos> modal_solver(num_requested);
+        ChMatrixDynamic<double> eigvects;
+        ChVectorDynamic<double> eigvals;
+        ChVectorDynamic<double> freq;
+        int num_found = 0;
+        EXPECT_NO_THROW(num_found = modal_solver.Solve(sys.GetAssembly(), eigvects, eigvals, freq));
+        ASSERT_EQ(num_found, 1);
+        EXPECT_NEAR(CH_2PI * freq(0), 2, 1e-6);
+    }
+}
+
+TEST(ChModalAnalysisUndamped, identical_parts_ChGeneralizedEigenSolverLanczos) {
+    // Four identical steel Euler beams along x (5 elements, length 1, square section of width 0.02), each clamped at one
+    // end: each torsional or axial frequency belongs to four modes and each bending frequency to eight. A Krylov method
+    // finds further modes of the same frequency only through roundoff, and may stop before. For every number of modes,
+    // around a base frequency of nearly zero or in the middle of the spectrum, the analysis must return the modes closest
+    // to the base frequency, none missing.
+    ChSystemNSC sys;
+    auto assembly = chrono_types::make_shared<ChAssembly>();
+    sys.Add(assembly);
+    auto mesh = chrono_types::make_shared<ChMesh>();
+    mesh->SetAutomaticGravity(false);
+    assembly->Add(mesh);
+    auto section = chrono_types::make_shared<ChBeamSectionEulerEasyRectangular>(0.02, 0.02, 2e11, 8e10, 7800);
+    for (int i = 0; i < 4; i++) {
+        ChBuilderBeamEuler builder;
+        builder.BuildBeam(mesh, section, 5, ChVector3d(0, i, 0), ChVector3d(1, i, 0), ChVector3d(0, 1, 0));
+        builder.GetLastBeamNodes().front()->SetFixed(true);
+    }
+    sys.Setup();
+    sys.Update(UpdateFlags::UPDATE_ALL);
+
+    ChVectorDynamic<double> freq_ref = DenseFrequencies(assembly);
+    ASSERT_EQ(freq_ref.size(), 120);
+    EXPECT_NEAR(freq_ref(7), freq_ref(0), 1e-6 * freq_ref(0));  // first bending frequency, eight modes
+
+    for (double base_freq : {1e-5, 1.1 * freq_ref(20)}) {
+        // the frequencies of the dense solve, by increasing distance from the base frequency on the scale of the eigenvalues
+        std::vector<double> closest(freq_ref.data(), freq_ref.data() + freq_ref.size());
+        std::sort(closest.begin(), closest.end(), [base_freq](double a, double b) { return std::abs(a * a - base_freq * base_freq) < std::abs(b * b - base_freq * base_freq); });
+        for (int num_modes = 1; num_modes <= 40; num_modes++) {
+            SCOPED_TRACE(std::to_string(num_modes) + " modes around " + std::to_string(base_freq));
+            std::vector<double> expected(closest.begin(), closest.begin() + num_modes);
+            std::sort(expected.begin(), expected.end());
+            ChModalAnalysisUndamped<ChGeneralizedEigenSolverLanczos> modal_solver(num_modes, base_freq);
+            ChMatrixDynamic<double> eigvects;
+            ChVectorDynamic<double> eigvals;
+            ChVectorDynamic<double> freq;
+            ASSERT_EQ(modal_solver.Solve(*assembly, eigvects, eigvals, freq), num_modes);
+            int num_wrong = 0;
+            for (int i = 0; i < num_modes; i++)
+                if (!(std::abs(freq(i) - expected[i]) <= 1e-6 * expected[i]))
+                    num_wrong++;
+            EXPECT_EQ(num_wrong, 0);
+            EXPECT_EQ(NumIndependentModes(eigvects), num_modes);
+        }
+    }
+}
+
+TEST(ChModalAnalysisUndamped, high_frequencies_ChGeneralizedEigenSolverLanczos) {
+    // A steel Euler beam of microscopic size (10 elements, length 1e-4, section of widths 2e-6 and 3e-6), clamped at one
+    // end: the lowest frequency is above 1e5 and the eigenvalues are 1e12 and more. The analysis must not depend on the
+    // magnitude of the eigenvalues, and thus on the units: for every number of modes, it must give the lowest ones.
+    ChSystemNSC sys;
+    auto assembly = chrono_types::make_shared<ChAssembly>();
+    sys.Add(assembly);
+    auto mesh = chrono_types::make_shared<ChMesh>();
+    mesh->SetAutomaticGravity(false);
+    assembly->Add(mesh);
+    auto section = chrono_types::make_shared<ChBeamSectionEulerEasyRectangular>(2e-6, 3e-6, 2e11, 8e10, 7800);
+    section->SetArtificialJyyJzzFactor(1e-8 / 500);  // a squared length: the default is for a beam of length 1
+    ChBuilderBeamEuler builder;
+    builder.BuildBeam(mesh, section, 10, ChVector3d(0, 0, 0), ChVector3d(1e-4, 0, 0), ChVector3d(0, 1, 0));
+    builder.GetLastBeamNodes().front()->SetFixed(true);
+    sys.Setup();
+    sys.Update(UpdateFlags::UPDATE_ALL);
+
+    ChVectorDynamic<double> freq_ref = DenseFrequencies(assembly);
+    ASSERT_EQ(freq_ref.size(), 60);
+    EXPECT_GT(freq_ref(0), 1e5);
+    for (int num_modes = 1; num_modes <= 20; num_modes++) {
+        SCOPED_TRACE(std::to_string(num_modes) + " modes requested");
+        ChModalAnalysisUndamped<ChGeneralizedEigenSolverLanczos> modal_solver(num_modes);
+        ChMatrixDynamic<double> eigvects;
+        ChVectorDynamic<double> eigvals;
+        ChVectorDynamic<double> freq;
+        int num_found = 0;
+        EXPECT_NO_THROW(num_found = modal_solver.Solve(*assembly, eigvects, eigvals, freq));
+        ASSERT_EQ(num_found, num_modes);
+        int num_wrong = 0;
+        for (int i = 0; i < num_modes; i++)
+            if (!(std::abs(freq(i) - freq_ref(i)) <= 1e-6 * freq_ref(i)))
+                num_wrong++;
+        EXPECT_EQ(num_wrong, 0);
+    }
 }
 
 TEST(ChGeneralizedEigenSolverKrylovSchur, request_beyond_problem_size) {

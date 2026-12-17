@@ -58,6 +58,8 @@ class ChApi ChGeneralizedEigenSolverSym : public ChGeneralizedEigenSolverBase<do
 /// - generalized eigenvalue problem
 /// - symmetric real sparse matrices
 /// - shift-and-invert with real shift
+/// - all eigenvectors of a repeated eigenvalue: a Lanczos iteration may miss some of them, so the solver then looks for
+///   eigenpairs closer to the shift than those found, with shorter iterations
 class ChApi ChGeneralizedEigenSolverLanczos : public ChGeneralizedEigenSolverSym {
   public:
     ChGeneralizedEigenSolverLanczos() {}
@@ -66,6 +68,8 @@ class ChApi ChGeneralizedEigenSolverLanczos : public ChGeneralizedEigenSolverSym
     /// Solve the generalized eigenvalue problem A*eigvects = B*eigvects*diag(eigvals).
     /// A and B are real and symmetric. Only the converged eigenpairs are returned: 'eigvects' is resized to
     /// [A.rows() x nconv] and 'eigvals' to [nconv], where nconv <= num_modes is the number of converged eigenvalues.
+    /// The infinite eigenvalues due to constraints (zero rows of B) are left out. If num_modes is larger than the number of
+    /// finite eigenvalues, all of them are returned; without constraints, at most all but one.
     /// Returns nconv.
     virtual int Solve(const ChSparseMatrix& A,
                       const ChSparseMatrix& B,

@@ -16,6 +16,8 @@ A modal analysis finds a given number of modes around a base frequency; a vector
 - in the damped analysis, an oscillating mode is represented by its eigenvalue with positive imaginary part (its conjugate is dropped);
 - a mode found by several frequency spans is returned once, so overlapping spans may return fewer modes than requested in total.
 
+The iteration of an eigenvalue solver may miss some modes of a repeated frequency, most likely when many modes have the same frequency, as in a structure with identical parts. The Lanczos solver checks for missing modes and finds them; the Krylov-Schur solver does not.
+
 The eigenvalue solvers factor the system at the shift that corresponds to the base frequency. The stiffness matrix of a free structure is singular, so its base frequency must stay well away from zero: use one below the first elastic frequency and not lower than about a hundredth of it. Closer to zero the factorization is singular or nearly so. At a base frequency of almost zero, such as the default 1e-5 of the undamped analysis, the eigenvalue solver throws an exception; a little higher, it returns inaccurate or spurious modes (the Lanczos solver first), and the analysis throws an exception for them. A mode is accepted only if its eigenvalue matches the Rayleigh quotient of its eigenvector, to 100 times the tolerance of the eigenvalue solver on the scale of the eigenvalues found.
 
 A @ref chrono::ChSystem "ChSystem" holds one top-level @ref chrono::ChAssembly "ChAssembly", which may contain other assemblies. To analyze only some of the objects of a system, add them to an assembly, add that assembly to the system, and analyze it instead of the top-level assembly.
