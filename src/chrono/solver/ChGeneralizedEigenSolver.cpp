@@ -343,7 +343,7 @@ class DampedSystem {
                 std::vector<double> distances(num_rigid, w);
                 for (int i = 0; i < theta.size(); i++) {
                     const std::complex<double> lambda = shift + 1.0 / theta(i);
-                    if (IsMode(lambda, target))
+                    if (IsMode(lambda))
                         distances.push_back(std::abs(lambda - target));
                 }
                 if (static_cast<int>(distances.size()) < num_modes)
@@ -373,7 +373,7 @@ class DampedSystem {
 
             for (int i = 0; i < theta.size(); i++) {
                 const std::complex<double> lambda = shift + 1.0 / theta(i);
-                if (IsMode(lambda, target))
+                if (IsMode(lambda))
                     modes.push_back({lambda, std::abs(lambda - target), -1, vectors.col(i).head(n).normalized(), {}});
             }
         }
@@ -403,19 +403,19 @@ class DampedSystem {
     int GetNumMissed() const { return m_num_missed; }
 
   private:
-    // True if an eigenvalue found around i*w represents a mode other than the rigid-body modes.
+    // True if an eigenvalue found by the search represents a mode other than the rigid-body modes.
     // Of the two eigenvalues of an oscillating mode, this is the one with positive imaginary part; an imaginary part within
-    // the errors counts as zero. Two kinds of eigenvalues do not count:
+    // the errors, which grow with the distance from the shift, counts as zero. Two kinds of eigenvalues do not count:
     // - zero, which the iteration can find again if it is defective without [0; p] being an eigenvector, as for spinning bodies:
     //   it belongs to a rigid-body mode;
     // - those above the limit for the modes of this system: the infinite eigenvalues due to constraints and to coordinates
     //   without mass, which roundoff makes finite.
-    bool IsMode(std::complex<double> lambda, std::complex<double> target) const {
+    bool IsMode(std::complex<double> lambda) const {
         if (GetNumRigidBodyModes() > 0 && std::abs(lambda) < 1e-6 * m_first_frequency)
             return false;
         if (!(std::abs(lambda) <= m_eigenvalue_limit))
             return false;
-        return lambda.imag() >= -std::max(1e-5, 10 * m_tolerance) * std::abs(lambda - target);
+        return lambda.imag() >= -std::max(1e-5, 10 * m_tolerance) * std::abs(lambda - std::complex<double>(0, m_shift));
     }
 
     // True if a mode found around i*w satisfies the equations of the system, projected on the mode.

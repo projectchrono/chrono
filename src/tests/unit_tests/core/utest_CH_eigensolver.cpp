@@ -1711,6 +1711,65 @@ TEST(ChModalAnalysisDamped, many_rigid_body_modes) {
     }
 }
 
+TEST(ChModalAnalysisDamped, slow_decays) {
+    // Damping proportional to the mass, R = a*M, slows down all rigid-body motions at the same rate: -a is an eigenvalue with
+    // as many modes as zero, six for a free L-shaped frame in any orientation and 25 for the system of free parts. If the rate
+    // is small, the errors of these eigenvalues at a base frequency of zero are not small against their distance from it. None
+    // of them must be lost, or returned twice if two requests find it.
+    for (int k = -1; k < 12; k++) {
+        ChSystemNSC sys;
+        std::shared_ptr<ChAssembly> assembly;
+        if (k < 0) {
+            assembly = BuildFreeParts(sys);
+        } else {
+            const ChQuaternion<> rotation = QuatFromAngleZ(0.3 + 0.7 * k) * QuatFromAngleY(0.2 + 0.4 * k) * QuatFromAngleX(0.5 * k);
+            assembly = chrono_types::make_shared<ChAssembly>();
+            sys.Add(assembly);
+            auto mesh = chrono_types::make_shared<ChMesh>();
+            mesh->SetAutomaticGravity(false);
+            assembly->Add(mesh);
+            auto section = chrono_types::make_shared<ChBeamSectionEulerEasyRectangular>(0.02, 0.03, 2e11, 8e10, 7800);
+            ChBuilderBeamEuler builder;
+            builder.BuildBeam(mesh, section, 10, ChVector3d(0, 0, 0), rotation.GetAxisX(), rotation.GetAxisZ());
+            auto corner = builder.GetLastBeamNodes().back();
+            builder.BuildBeam(mesh, section, 10, corner, rotation.GetAxisX() + rotation.GetAxisY(), rotation.GetAxisZ());
+            sys.Setup();
+            sys.Update(UpdateFlags::UPDATE_ALL);
+        }
+        const int num_rigid = k < 0 ? 25 : 6;
+        ChSparseMatrix K, R, M, Cq;
+        generateKRMCqFromAssembly(assembly, K, R, M, Cq);
+        const double f1 = DenseFrequencies(assembly)(num_rigid);
+        for (double rate : {1e-2, 1e-3, 1e-4, 5e-5}) {
+            SCOPED_TRACE((k < 0 ? std::string("free parts") : "frame, orientation " + std::to_string(k)) + ", decay rate " + std::to_string(rate) +
+                         " of the first elastic frequency");
+            const double a = rate * CH_2PI * f1;
+            const int num_modes = 2 * num_rigid + 4;
+            R = M * a;
+            for (double second : {0.0, 1e-5, 0.2}) {  // base frequency of a second request, which is for the same modes
+                SCOPED_TRACE("second request at " + std::to_string(second) + " of the first elastic frequency");
+                std::vector<ChModalAnalysis::ChFreqSpan> spans = {{num_modes, 0.0}};
+                if (second > 0)
+                    spans.push_back({num_modes, second * f1});
+                ChModalAnalysisDamped modal_solver(spans);
+                ChMatrixDynamic<std::complex<double>> eigvects;
+                ChVectorDynamic<std::complex<double>> eigvals;
+                ChVectorDynamic<double> freq;
+                ChVectorDynamic<double> damping_ratios;
+                EXPECT_EQ(modal_solver.Solve(K, R, M, Cq, eigvects, eigvals, freq, damping_ratios), num_modes);
+                int num_zeros = 0;
+                int num_decays = 0;
+                for (int i = 0; i < eigvals.size(); i++) {
+                    num_zeros += eigvals(i) == 0.0;
+                    num_decays += std::abs(eigvals(i) + a) < 1e-2 * a;
+                }
+                EXPECT_EQ(num_zeros, num_rigid);
+                EXPECT_EQ(num_decays, num_rigid);
+            }
+        }
+    }
+}
+
 TEST(ChModalAnalysisDamped, massless_coordinates) {
     // An Euler beam without rotary inertia: its rotations about the two transverse axes have no mass, so the problem has
     // fewer modes than half of its states. With damping proportional to the mass, R = a*M, the eigenvalues follow from the
