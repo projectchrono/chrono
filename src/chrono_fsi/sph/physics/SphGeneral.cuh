@@ -282,6 +282,14 @@ __device__ inline Real FerrariCi(Real rho) {
 
 //--------------------------------------------------------------------------------------------------------------------------------
 
+/// Both activity compaction and hashing must use the same escape threshold.
+__device__ inline bool OutsideFluidGuard(const Real3& pos) {
+    const Real3 margin = mR3(40 * paramsD.h);
+    const Real3 lo = paramsD.worldOrigin - margin;
+    const Real3 hi = paramsD.worldOrigin + paramsD.boxDims + margin;
+    return pos.x < lo.x || pos.y < lo.y || pos.z < lo.z || pos.x > hi.x || pos.y > hi.y || pos.z > hi.z;
+}
+
 // The attribute below has to be spelled per compiler, and this cannot be simplified away. This device
 // header is also compiled directly by the host compiler (ChFsiFluidSystemSPH.cpp includes it), and on
 // Windows that is MSVC, which rejects GNU attribute syntax with "error C2065: 'noinline': undeclared
