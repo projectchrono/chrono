@@ -233,9 +233,7 @@ Channels Simulate(Model model) {
     if (!cms_parts.empty()) {
         sys.Setup();
         sys.Update(UpdateFlags::UPDATE_ALL);
-        // Lower base frequency for the free parts of the Herting reduction: their first elastic frequency is 45.6 Hz.
-        auto eigen_solver = chrono_types::make_shared<ChGeneralizedEigenSolverKrylovSchur>();
-        ChModalAnalysisUndamped<ChGeneralizedEigenSolverKrylovSchur> modal_solver(kModes, 0.5, true, false, eigen_solver);
+        ChModalAnalysisUndamped<ChGeneralizedEigenSolverKrylovSchur> modal_solver(kModes);
         for (auto& part : cms_parts)
             part->DoModalReduction(modal_solver, ChCmsDampingRayleigh(0, kBeta));
     }

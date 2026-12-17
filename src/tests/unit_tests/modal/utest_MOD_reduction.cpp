@@ -99,7 +99,10 @@ TEST(ChCmsAssembly, reduced_frequencies_craig_bampton) {
 }
 
 TEST(ChCmsAssembly, reduced_frequencies_herting) {
-    // The reduction keeps modes of the free assembly, so it must reproduce their frequencies.
-    for (int num_modes : {14, 22})
-        CheckReducedFrequencies(ChCmsAssembly::ReductionType::HERTING, num_modes, 1, num_modes - 6, 1e-9);
+    // The reduction keeps modes of the free assembly, so it must reproduce their frequencies, also with the default base
+    // frequency of the modal analysis, zero.
+    for (double base_freq : {0.0, 1e-5, 1.0}) {
+        for (int num_modes : {14, 22})
+            CheckReducedFrequencies(ChCmsAssembly::ReductionType::HERTING, num_modes, base_freq, num_modes - 6, 1e-9);
+    }
 }

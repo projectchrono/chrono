@@ -321,11 +321,10 @@ void CreateCantilever(ChSystem& sys,
     // modal_assembly->WriteSubassemblyMatrices(true, true, true, true, out_dir + "/dump");
 
     if (do_modal_reduction) {
-        // The matrices of the undeformed assembly are symmetric, so use the Lanczos eigenvalue solver.
-        // If the assembly is free, the base frequency (here 0.1) must not be lower than about a hundredth of its first
-        // elastic frequency.
+        // Use the modes of lowest frequency (base frequency zero). The matrices of the undeformed assembly are symmetric, so
+        // the Lanczos eigenvalue solver can find them.
         auto eigen_solver = chrono_types::make_shared<ChGeneralizedEigenSolverLanczos>();
-        ChModalAnalysisUndamped<ChGeneralizedEigenSolverLanczos> modal_solver(num_modes, 0.1, true, false, eigen_solver);
+        ChModalAnalysisUndamped<ChGeneralizedEigenSolverLanczos> modal_solver(num_modes, 0.0, true, false, eigen_solver);
         ChCmsDampingRayleigh modal_damping(damping_alpha, damping_beta);
         modal_assembly->DoModalReduction(modal_solver, modal_damping);
     }

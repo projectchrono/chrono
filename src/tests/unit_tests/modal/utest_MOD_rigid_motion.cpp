@@ -118,11 +118,7 @@ RigidMotionErrors RigidMotion(bool reduce, ChCmsAssembly::ReductionType type, co
     BeamModel model = BuildBeam(sys, type);
 
     if (reduce) {
-        // The fixed-interface problem of Craig-Bampton is constrained; the free-free one of Herting needs a base
-        // frequency of at least about a hundredth of the first elastic frequency (about 0.16).
-        double base_freq = type == ChCmsAssembly::ReductionType::HERTING ? 0.01 : 1e-4;
-        auto eigen_solver = chrono_types::make_shared<ChGeneralizedEigenSolverKrylovSchur>();
-        ChModalAnalysisUndamped<ChGeneralizedEigenSolverKrylovSchur> modal_solver(12, base_freq, true, false, eigen_solver);
+        ChModalAnalysisUndamped<ChGeneralizedEigenSolverKrylovSchur> modal_solver(12);
         model.assembly->DoModalReduction(modal_solver);
     }
 

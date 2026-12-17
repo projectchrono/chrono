@@ -17,11 +17,8 @@
 
 #include "chrono/core/ChApiCE.h"
 #include "chrono/core/ChMatrix.h"
-#include "chrono/core/ChTimer.h"
-#include "chrono/physics/ChAssembly.h"
 #include "chrono/physics/ChModalAnalysis.h"
 #include "chrono/solver/ChGeneralizedEigenSolver.h"
-#include "chrono/utils/ChConstants.h"
 
 #include <complex>
 
@@ -42,7 +39,7 @@ class ChApi ChModalAnalysisDamped : public ChModalAnalysis {
   public:
     /// Creates a modal analysis for the damped case.
     /// \a n_lower_modes number of lowest modes to be found.
-    /// \a base_freq frequency around which the modes will be found (any value, also zero for a free structure).
+    /// \a base_freq frequency around which the modes will be found.
     /// \a scaleCq if true, the Cq matrix is scaled to improve conditioning.
     /// \a verbose if true, additional information is printed during the solution process.
     /// \a solver the inner eigensolver to be used.
@@ -54,8 +51,7 @@ class ChApi ChModalAnalysisDamped : public ChModalAnalysis {
         : ChModalAnalysis(n_lower_modes, base_freq, scaleCq, verbose), m_solver(solver) {};
 
     /// Creates a modal analysis for the damped case.
-    /// \a freq_spans pair of number of modes and frequency around which the modes will be found.
-    /// ill-conditioned problems.
+    /// \a freq_spans requests, each a number of modes and the frequency around which they will be found.
     /// \a scaleCq if true, the Cq matrix is scaled to improve conditioning.
     /// \a verbose if true, additional information is printed during the solution process.
     /// \a solver the inner eigensolver to be used.

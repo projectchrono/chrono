@@ -118,7 +118,6 @@ set(Chrono_physics_SOURCES
     physics/ChAssembly.cpp
     physics/ChMassProperties.cpp
     physics/ChModalAnalysis.cpp
-    physics/ChModalAnalysisUndamped.cpp
     physics/ChModalAnalysisDamped.cpp
     )
 set(Chrono_physics_HEADERS
@@ -1165,6 +1164,7 @@ set(Chrono_solver_SOURCES
     solver/ChGeneralizedEigenSolverSym.cpp
     solver/ChGeneralizedEigenSolver.cpp
     solver/ChKrylovSchurEig.cpp
+    solver/ChModalProblem.cpp
     solver/ChRigidBodyModes.cpp
     )
 set(Chrono_solver_HEADERS
@@ -1190,7 +1190,9 @@ set(Chrono_solver_HEADERS
     solver/ChGeneralizedEigenSolverSym.h
     solver/ChGeneralizedEigenSolver.h
     solver/ChKrylovSchurEig.h
+    solver/ChModalProblem.h
     solver/ChRigidBodyModes.h
+    solver/ChModeSearch.h
     )
 source_group(solver FILES ${Chrono_solver_SOURCES} ${Chrono_solver_HEADERS})
 

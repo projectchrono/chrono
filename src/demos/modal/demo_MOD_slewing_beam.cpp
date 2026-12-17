@@ -230,11 +230,10 @@ void RunSlewingBeam(bool do_modal_reduction, ChCmsAssembly::ReductionType reduct
 
     // Do modal reduction for all modal assemblies
     if (do_modal_reduction) {
-        // The matrices of the undeformed assemblies are symmetric, so use the Lanczos eigenvalue solver.
-        // The assemblies are free in the Herting reduction: the base frequency (here 0.5) must not be lower than about a
-        // hundredth of their first elastic frequency, nor higher than that frequency.
+        // Use the modes of lowest frequency (base frequency zero). The matrices of the undeformed assemblies are symmetric, so
+        // the Lanczos eigenvalue solver can find them.
         auto eigen_solver = chrono_types::make_shared<ChGeneralizedEigenSolverLanczos>();
-        ChModalAnalysisUndamped<ChGeneralizedEigenSolverLanczos> modal_solver(12, 0.5, true, false, eigen_solver);
+        ChModalAnalysisUndamped<ChGeneralizedEigenSolverLanczos> modal_solver(12, 0.0, true, false, eigen_solver);
         auto damping_beam = ChCmsDampingRayleigh(damping_alpha, damping_beta);
 
         for (int i_part = 0; i_part < n_parts; i_part++) {

@@ -17,17 +17,21 @@
 
 #include "chrono/core/ChMatrix.h"
 #include "chrono/core/ChTimer.h"
+#include "chrono/solver/ChModeSearch.h"
+#include "chrono/utils/ChConstants.h"
 
 #include <Eigen/Core>
 
 #include <algorithm>
 #include <complex>
 #include <functional>
+#include <iostream>
 #include <limits>
 #include <list>
 #include <numeric>
 #include <sstream>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 namespace chrono {
@@ -88,6 +92,9 @@ class ChGeneralizedEigenSolverBase {
 
     /// Enable or disable diagnostic output (default: false).
     void SetVerbose(bool verbose) { m_verbose = verbose; }
+
+    /// Return true if diagnostic output is enabled.
+    bool IsVerbose() const { return m_verbose; }
 
     /// Enable or disable sorting the eigenpairs by increasing magnitude of the eigenvalues (default: true).
     void SetSortRitzPairs(bool sort) { m_sort_ritz_pairs = sort; }
@@ -312,6 +319,80 @@ class ChGeneralizedEigenSolverBase {
     }
 
   protected:
+    /// Find the modes of a system with the given search, and return them as eigenpairs.
+    /// Each request is a number of modes and an angular frequency. The eigenpairs are sorted if this solver is set to. Returns
+    /// the number of modes.
+    int SolveModes(ChModeSearch<ScalarType>& search,
+                   const std::list<std::pair<int, double>>& requests,
+                   bool positions_only,
+                   ChMatrixDynamic<ScalarType>& eigvects,
+                   ChVectorDynamic<ScalarType>& eigvals) const {
+        // Stops the timers when the function exits, also when an exception is thrown
+        struct TimerGuard {
+            ChTimer& setup;
+            ChTimer& solver;
+            ChTimer& postprocessing;
+            ~TimerGuard() {
+                setup.stop();
+                solver.stop();
+                postprocessing.stop();
+            }
+        } guard{m_timer_eigen_setup, m_timer_eigen_solver, m_timer_solution_postprocessing};
+
+        m_timer_eigen_setup.start();
+        search.Setup();
+        m_timer_eigen_setup.stop();
+
+        m_timer_eigen_solver.start();
+        const std::vector<ChScaledMode<ScalarType>> modes = search.FindModes(requests, !positions_only, m_verbose);
+        m_timer_eigen_solver.stop();
+
+        m_timer_solution_postprocessing.start();
+        const int num_modes = static_cast<int>(modes.size());
+        eigvals.resize(num_modes);
+        eigvects.resize(search.GetEigenvectorSize(positions_only), num_modes);
+        for (int i = 0; i < num_modes; i++) {
+            eigvals(i) = modes[i].lambda;
+            eigvects.col(i) = search.GetEigenvector(modes[i], positions_only);
+        }
+        if (m_sort_ritz_pairs)
+            SortRitzPairs(eigvals, eigvects, [](const ChVectorDynamic<ScalarType>& eigv, int a, int b) { return std::abs(eigv(a)) < std::abs(eigv(b)); });
+
+        if (m_verbose) {
+            const ChRigidBodyModes& rigid_body = search.GetRigidBodyModes();
+            std::cout << num_modes << " modes found. The system has " << rigid_body.GetNumModes() << " rigid-body modes; its first elastic frequency is about "
+                      << rigid_body.GetFirstElasticFrequency() / CH_2PI << "." << std::endl;
+            for (int i = 0; i < num_modes; i++)
+                std::cout << "   Eig " << i << "= " << eigvals(i) << std::endl;
+        }
+        return num_modes;
+    }
+
+    /// Find the modes of an undamped system with a solver of the generalized eigenvalue problem.
+    /// The solver finds eigenpairs around the eigenvalue of each base frequency, for the positions and the Lagrange multipliers
+    /// together (see SolveEigenProblem). The base frequencies of a system with rigid-body modes must be well above zero.
+    template <typename EigSolverType>
+    static int SolveUndampedGeneralized(const EigSolverType& eig_solver,
+                                        const ChSparseMatrix& M,
+                                        const ChSparseMatrix& K,
+                                        const ChSparseMatrix& Cq,
+                                        ChMatrixDynamic<ScalarType>& eigvects,
+                                        ChVectorDynamic<ScalarType>& eigvals,
+                                        const std::list<std::pair<int, double>>& requests,
+                                        bool scaleCq,
+                                        bool positions_only) {
+        ChSparseMatrix A;
+        ChSparseMatrix B;
+        const double scaling = BuildUndampedSystem(M, K, Cq, A, B, scaleCq);
+        std::list<std::pair<int, ScalarType>> eig_requests;
+        for (const auto& request : requests)
+            eig_requests.push_back({request.first, ScalarType(-request.second * request.second)});
+        const int num_modes = SolveEigenProblem(eig_solver, A, B, eigvects, eigvals, eig_requests, true, positions_only ? static_cast<int>(M.rows()) : 0);
+        if (!positions_only)
+            eigvects.bottomRows(Cq.rows()) *= scaling;
+        return num_modes;
+    }
+
     /// Add the number of nonzeros in each row of Q to nonZerosPerRow, starting at index offset.
     static void CountNonZerosForEachRow(const ChSparseMatrix& Q, Eigen::VectorXi& nonZerosPerRow, int offset) {
         for (auto row_i = 0; row_i < Q.outerSize(); row_i++) {

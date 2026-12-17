@@ -21,6 +21,8 @@
 #include <complex>
 #include <functional>
 #include <memory>
+#include <utility>
+#include <vector>
 
 #include "chrono/core/ChApiCE.h"
 #include "chrono/core/ChMatrix.h"
@@ -75,6 +77,62 @@ class ChApi ChKrylovSchurEig {
         std::shared_ptr<ChDirectSolverLScomplex> m_linear_solver;        ///< factorization of As - sigma*Bs
     };
 
+    /// Linear system with constraints, for the shift-and-invert operators of the problems of a modal analysis.
+    /// This is [S, Cq'; Cq, 0]*[u; mu] = [f; 0], where S is a combination of the matrices of the problem. The constraints are
+    /// scaled to the size of the entries of S, and they may be redundant.
+    class ChApi ConstrainedSystem {
+      public:
+        /// Construct the system for S = sum(factor*matrix) and factorize its matrix with the given direct solver.
+        /// Throws std::invalid_argument if the factorization fails.
+        ConstrainedSystem(const std::vector<std::pair<std::complex<double>, const ChSparseMatrix*>>& terms,  ///< factors and matrices
+                          const ChSparseMatrix& Cq,                                                          ///< constraint Jacobian
+                          std::shared_ptr<ChDirectSolverLScomplex> linear_solver                             ///< direct solver
+        );
+
+        /// Solve the system for the given right-hand side f.
+        void Solve(const ChVectorDynamic<std::complex<double>>& f);
+
+        /// Get the positions u of the last solution.
+        auto GetPositions() const { return m_linear_solver->x().head(m_num_coordinates); }
+
+        /// Get the Lagrange multipliers mu of the last solution.
+        ChVectorDynamic<std::complex<double>> GetMultipliers() const { return m_constraint_scale * m_linear_solver->x().tail(m_rhs.size() - m_num_coordinates); }
+
+      private:
+        int m_num_coordinates;                                     ///< number of coordinates
+        double m_constraint_scale;                                 ///< factor of the constraints
+        ChVectorDynamic<std::complex<double>> m_rhs;               ///< right-hand side
+        std::shared_ptr<ChDirectSolverLScomplex> m_linear_solver;  ///< factorization of the matrix
+    };
+
+    /// Shift-and-invert operator of a linear eigenvalue problem with constraints and a complex shift.
+    /// The problem is (K + lambda*M)*u + Cq'*mu = 0 with Cq*u = 0, as for the undamped modes of a system with constraints, whose
+    /// eigenvalues are lambda = -w^2 for the angular frequencies w. The operator works on the positions u, and has the
+    /// eigenvalues 1/(lambda - sigma) for the shift sigma. Each product solves a linear system with the matrix
+    /// [K + sigma*M, Cq'; Cq, 0], which the constructor factorizes once.
+    class ChApi ConstrainedShiftInvertOperator : public Operator {
+      public:
+        /// Construct the operator and factorize its matrix with the given direct solver.
+        /// Throws std::invalid_argument if the factorization fails, as when sigma is an eigenvalue or almost one.
+        ConstrainedShiftInvertOperator(const ChSparseMatrix& M,                                ///< mass matrix
+                                       const ChSparseMatrix& K,                                ///< stiffness matrix
+                                       const ChSparseMatrix& Cq,                               ///< constraint Jacobian
+                                       std::complex<double> sigma,                             ///< shift
+                                       std::shared_ptr<ChDirectSolverLScomplex> linear_solver  ///< direct solver
+        );
+
+        /// Compute the product y = A*x.
+        virtual void Apply(const ChVectorDynamic<std::complex<double>>& x, ChVectorDynamic<std::complex<double>>& y) override;
+
+        /// Compute the Lagrange multipliers mu that belong to an eigenvalue lambda and the positions u of its eigenvector.
+        ChVectorDynamic<std::complex<double>> GetMultipliers(std::complex<double> lambda, const ChVectorDynamic<std::complex<double>>& u);
+
+      private:
+        Eigen::SparseMatrix<std::complex<double>, Eigen::RowMajor> m_M;  ///< mass matrix, in complex form
+        std::complex<double> m_sigma;                                    ///< shift
+        ConstrainedSystem m_system;                                      ///< linear system of the products
+    };
+
     /// Shift-and-invert operator of a quadratic eigenvalue problem with constraints and a complex shift.
     /// The problem is (lambda^2*M + lambda*R + K)*u + Cq'*mu = 0 with Cq*u = 0, as for the damped modes of a system with
     /// constraints. The operator works on the states x = [u; w] with w = lambda*u/g, and has the eigenvalues
@@ -101,18 +159,11 @@ class ChApi ChKrylovSchurEig {
         ChVectorDynamic<std::complex<double>> GetMultipliers(std::complex<double> lambda, const ChVectorDynamic<std::complex<double>>& u);
 
       private:
-        /// Solve the linear system for a right-hand side with the given forces, zero for the constraints.
-        const ChVectorDynamic<std::complex<double>>& SolveSystem(const ChVectorDynamic<std::complex<double>>& forces);
-
-        using ComplexMatrix = Eigen::SparseMatrix<std::complex<double>, Eigen::RowMajor>;
-
-        ComplexMatrix m_M;                                         ///< mass matrix, in complex form
-        ComplexMatrix m_R;                                         ///< damping matrix, in complex form
-        std::complex<double> m_sigma;                              ///< shift
-        double m_g;                                                ///< scale of the velocities
-        double m_constraint_scale;                                 ///< factor of the constraints in the linear system
-        ChVectorDynamic<std::complex<double>> m_rhs;               ///< right-hand side of the linear system
-        std::shared_ptr<ChDirectSolverLScomplex> m_linear_solver;  ///< factorization of the matrix
+        Eigen::SparseMatrix<std::complex<double>, Eigen::RowMajor> m_M;  ///< mass matrix, in complex form
+        Eigen::SparseMatrix<std::complex<double>, Eigen::RowMajor> m_R;  ///< damping matrix, in complex form
+        std::complex<double> m_sigma;                                    ///< shift
+        double m_g;                                                      ///< scale of the velocities
+        ConstrainedSystem m_system;                                      ///< linear system of the products
     };
 
     /// Function that tells which eigenvalues are wanted.

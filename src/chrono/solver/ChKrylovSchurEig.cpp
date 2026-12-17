@@ -49,38 +49,24 @@ void ChKrylovSchurEig::ShiftInvertOperator::Apply(const ChVectorDynamic<std::com
 
 // -----------------------------------------------------------------------------
 
-ChKrylovSchurEig::QuadraticShiftInvertOperator::QuadraticShiftInvertOperator(const ChSparseMatrix& M,
-                                                                             const ChSparseMatrix& R,
-                                                                             const ChSparseMatrix& K,
-                                                                             const ChSparseMatrix& Cq,
-                                                                             std::complex<double> sigma,
-                                                                             double g,
-                                                                             std::shared_ptr<ChDirectSolverLScomplex> linear_solver)
-    : m_M(M.cast<std::complex<double>>()),
-      m_R(R.cast<std::complex<double>>()),
-      m_sigma(sigma),
-      m_g(g),
-      m_constraint_scale(1),
-      m_rhs(M.rows() + Cq.rows()),
-      m_linear_solver(linear_solver) {
-    const int n = static_cast<int>(M.rows());
+ChKrylovSchurEig::ConstrainedSystem::ConstrainedSystem(const std::vector<std::pair<std::complex<double>, const ChSparseMatrix*>>& terms,
+                                                       const ChSparseMatrix& Cq,
+                                                       std::shared_ptr<ChDirectSolverLScomplex> linear_solver)
+    : m_num_coordinates(static_cast<int>(Cq.cols())), m_constraint_scale(1), m_rhs(Cq.cols() + Cq.rows()), m_linear_solver(linear_solver) {
+    const int n = m_num_coordinates;
     const int m = static_cast<int>(Cq.rows());
     std::vector<Eigen::Triplet<std::complex<double>>> entries;
-    entries.reserve(M.nonZeros() + R.nonZeros() + K.nonZeros() + 2 * Cq.nonZeros());
     ChVectorDynamic<std::complex<double>> diagonal = ChVectorDynamic<std::complex<double>>::Zero(n);
-    auto add = [&](const ChSparseMatrix& S, std::complex<double> factor) {
-        for (int i = 0; i < S.outerSize(); i++) {
-            for (ChSparseMatrix::InnerIterator it(S, i); it; ++it) {
-                const std::complex<double> value = factor * it.value();
+    for (const auto& term : terms) {
+        for (int i = 0; i < term.second->outerSize(); i++) {
+            for (ChSparseMatrix::InnerIterator it(*term.second, i); it; ++it) {
+                const std::complex<double> value = term.first * it.value();
                 entries.emplace_back(static_cast<int>(it.row()), static_cast<int>(it.col()), value);
                 if (it.row() == it.col())
                     diagonal(it.row()) += value;
             }
         }
-    };
-    add(M, sigma * sigma);
-    add(R, sigma);
-    add(K, 1.0);
+    }
 
     // the constraints, scaled to the size of the other entries
     const double size = n > 0 ? diagonal.cwiseAbs().mean() : 0;
@@ -101,26 +87,62 @@ ChKrylovSchurEig::QuadraticShiftInvertOperator::QuadraticShiftInvertOperator(con
         throw std::invalid_argument("ChKrylovSchurEig: factorization failed with the given shift");
 }
 
-const ChVectorDynamic<std::complex<double>>& ChKrylovSchurEig::QuadraticShiftInvertOperator::SolveSystem(const ChVectorDynamic<std::complex<double>>& forces) {
+void ChKrylovSchurEig::ConstrainedSystem::Solve(const ChVectorDynamic<std::complex<double>>& f) {
     m_rhs.setZero();
-    m_rhs.head(forces.size()) = forces;
+    m_rhs.head(m_num_coordinates) = f;
     m_linear_solver->Solve(m_rhs);
-    return m_linear_solver->x();
 }
+
+// -----------------------------------------------------------------------------
+
+ChKrylovSchurEig::ConstrainedShiftInvertOperator::ConstrainedShiftInvertOperator(const ChSparseMatrix& M,
+                                                                                 const ChSparseMatrix& K,
+                                                                                 const ChSparseMatrix& Cq,
+                                                                                 std::complex<double> sigma,
+                                                                                 std::shared_ptr<ChDirectSolverLScomplex> linear_solver)
+    : m_M(M.cast<std::complex<double>>()), m_sigma(sigma), m_system({{sigma, &M}, {1.0, &K}}, Cq, linear_solver) {}
+
+void ChKrylovSchurEig::ConstrainedShiftInvertOperator::Apply(const ChVectorDynamic<std::complex<double>>& x, ChVectorDynamic<std::complex<double>>& y) {
+    m_system.Solve(-(m_M * x));
+    y = m_system.GetPositions();
+}
+
+ChVectorDynamic<std::complex<double>> ChKrylovSchurEig::ConstrainedShiftInvertOperator::GetMultipliers(std::complex<double> lambda,
+                                                                                                       const ChVectorDynamic<std::complex<double>>& u) {
+    // (K + lambda*M)*u + Cq'*mu = 0 and Cq*u = 0, written with the matrix K + sigma*M
+    m_system.Solve((m_sigma - lambda) * (m_M * u));
+    return m_system.GetMultipliers();
+}
+
+// -----------------------------------------------------------------------------
+
+ChKrylovSchurEig::QuadraticShiftInvertOperator::QuadraticShiftInvertOperator(const ChSparseMatrix& M,
+                                                                             const ChSparseMatrix& R,
+                                                                             const ChSparseMatrix& K,
+                                                                             const ChSparseMatrix& Cq,
+                                                                             std::complex<double> sigma,
+                                                                             double g,
+                                                                             std::shared_ptr<ChDirectSolverLScomplex> linear_solver)
+    : m_M(M.cast<std::complex<double>>()),
+      m_R(R.cast<std::complex<double>>()),
+      m_sigma(sigma),
+      m_g(g),
+      m_system({{sigma * sigma, &M}, {sigma, &R}, {1.0, &K}}, Cq, linear_solver) {}
 
 void ChKrylovSchurEig::QuadraticShiftInvertOperator::Apply(const ChVectorDynamic<std::complex<double>>& x, ChVectorDynamic<std::complex<double>>& y) {
     // For x = [a; b], the state y = [u; w] with (A - sigma*B)*y = B*x, written as one equation for u
     const Eigen::Index n = m_M.rows();
     const ChVectorDynamic<std::complex<double>> a = x.head(n);
     const ChVectorDynamic<std::complex<double>> b = x.tail(n);
-    y.head(n) = SolveSystem(-(m_M * (m_g * b + m_sigma * a) + m_R * a)).head(n);
+    m_system.Solve(-(m_M * (m_g * b + m_sigma * a) + m_R * a));
+    y.head(n) = m_system.GetPositions();
     y.tail(n) = (a + m_sigma * y.head(n)) / m_g;
 }
 
 ChVectorDynamic<std::complex<double>> ChKrylovSchurEig::QuadraticShiftInvertOperator::GetMultipliers(std::complex<double> lambda, const ChVectorDynamic<std::complex<double>>& u) {
     // Q(lambda)*u + Cq'*mu = 0 and Cq*u = 0, with Q(lambda) = lambda^2*M + lambda*R + K, written with the matrix Q(sigma)
-    const ChVectorDynamic<std::complex<double>> forces = (m_sigma * m_sigma - lambda * lambda) * (m_M * u) + (m_sigma - lambda) * (m_R * u);
-    return m_constraint_scale * SolveSystem(forces).tail(m_rhs.size() - u.size());
+    m_system.Solve((m_sigma * m_sigma - lambda * lambda) * (m_M * u) + (m_sigma - lambda) * (m_R * u));
+    return m_system.GetMultipliers();
 }
 
 // -----------------------------------------------------------------------------
