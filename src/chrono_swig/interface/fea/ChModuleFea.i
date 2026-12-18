@@ -114,6 +114,7 @@
 #include "chrono/fea/ChLoadsNodeXYZRot.h"
 #include "chrono/fea/ChLoadsBeam.h"
 #include "chrono/fea/ChFfrfReduction.h"
+#include "chrono/fea/ChFfrfNastranLoader.h"
 #include "chrono/fea/ChFfrfBody.h"
 #include "chrono/fea/ChFfrfHistoryWriter.h"
 #include "Eigen/src/Core/util/Memory.h"

@@ -22,7 +22,6 @@
 // =============================================================================
 
 #include <algorithm>
-#include <cmath>
 #include <iostream>
 #include <vector>
 
@@ -33,6 +32,7 @@
 #include "chrono/fea/ChFfrfReduction.h"
 #include "chrono/fea/ChLinkNodeFrame.h"
 #include "chrono/fea/ChMesh.h"
+#include "chrono/functions/ChFunctionCycloidal.h"
 #include "chrono/physics/ChLinkMotorRotationAngle.h"
 #include "chrono/physics/ChSystemNSC.h"
 #include "chrono/solver/ChDirectSolverLS.h"
@@ -140,23 +140,6 @@ ChFfrfReductionResult ReduceBoom() {
     return ChFfrfReduction::BuildWithRotations(*mesh, {nodes.front(), nodes.back()}, 8, false);
 }
 
-// Slew through the given angle in the given time, with zero rate and acceleration at both ends
-class Slew : public ChFunction {
-  public:
-    Slew(double duration, double angle) : m_duration(duration), m_angle(angle) {}
-    virtual Slew* Clone() const override { return new Slew(*this); }
-    virtual double GetVal(double t) const override {
-        double u = std::clamp(t / m_duration, 0.0, 1.0);
-        return m_angle * (u - std::sin(CH_2PI * u) / CH_2PI);
-    }
-    virtual double GetDer(double t) const override { return t <= 0 || t >= m_duration ? 0 : m_angle / m_duration * (1 - std::cos(CH_2PI * t / m_duration)); }
-    virtual double GetDer2(double t) const override { return t <= 0 || t >= m_duration ? 0 : m_angle * CH_2PI / (m_duration * m_duration) * std::sin(CH_2PI * t / m_duration); }
-
-  private:
-    double m_duration;
-    double m_angle;
-};
-
 int main(int argc, char* argv[]) {
     std::cout << "Copyright (c) 2026 projectchrono.org\nChrono version: " << CHRONO_VERSION << std::endl;
 
@@ -179,14 +162,15 @@ int main(int argc, char* argv[]) {
     ground->SetFixed(true);
     sys.AddBody(ground);
 
-    // The arm, clamped at its root face to a hub that slews a quarter turn about the vertical axis in 0.6 s
+    // The arm, clamped at its root face to a hub that slews a quarter turn about the vertical axis in 0.6 s (a cycloidal
+    // step: no rate or acceleration at its ends)
     auto hub = chrono_types::make_shared<ChBody>();
     hub->SetMass(10);
     hub->SetInertiaXX(ChVector3d(1, 1, 1));
     sys.AddBody(hub);
     auto hub_motor = chrono_types::make_shared<ChLinkMotorRotationAngle>();
     hub_motor->Initialize(hub, ground, ChFrame<>());
-    hub_motor->SetAngleFunction(chrono_types::make_shared<Slew>(0.6, CH_PI_2));
+    hub_motor->SetAngleFunction(chrono_types::make_shared<ChFunctionCycloidal>(CH_PI_2, 0.6));
     sys.AddLink(hub_motor);
 
     auto arm_body = chrono_types::make_shared<ChFfrfBody>(arm.model);
@@ -205,7 +189,7 @@ int main(int argc, char* argv[]) {
     auto root = boom_body->GetBoundaryNodesXYZrot().front();
     auto boom_motor = chrono_types::make_shared<ChLinkMotorRotationAngle>();
     boom_motor->Initialize(root, ground, ChFrame<>(root->GetPos()));
-    boom_motor->SetAngleFunction(chrono_types::make_shared<Slew>(3.0, -CH_PI_2));
+    boom_motor->SetAngleFunction(chrono_types::make_shared<ChFunctionCycloidal>(-CH_PI_2, 3.0));
     sys.AddLink(boom_motor);
 
     // Consistent initial accelerations and reactions

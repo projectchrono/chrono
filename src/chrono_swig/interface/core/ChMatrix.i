@@ -177,6 +177,10 @@ typedef long long Index;
 
 #ifdef SWIGPYTHON  // --------------------------------------------------------------------- PYTHON
 
+// Vectors of indices (of nodes, for example), for all modules, which import this file. A module that wrapped them itself
+// would leave Python two types for one C++ type, and an object of the one could not be passed where the other is expected.
+%template(vector_uint) std::vector<unsigned int>;
+
 // ChSparseMatrix, the Eigen sparse matrix with double values, row-major storage and int indices. As for ChMatrixDynamic,
 // SWIG sees only this declaration of the Eigen class, so that every function with a ChSparseMatrix argument or result
 // can be used. The matrix is set and read as triplets: row indices, column indices and values.

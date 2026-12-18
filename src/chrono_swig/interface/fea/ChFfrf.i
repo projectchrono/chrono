@@ -3,29 +3,45 @@
 //   ChFfrf.i
 //
 //   Floating frame of reference (FFRF) bodies and reduction, included by ChModuleFea.i.
-//   Mesh reduction, online body and copied diagnostics, recovery of node poses,
+//   Mesh reduction, reduction of matrices (ChSparseMatrix, from the core module) and
+//   of Nastran exports, online body and copied diagnostics, recovery of node poses,
 //   beam wrenches and solid stresses, component I/O, VTK and CSV history. Raw
-//   element operators are outside this workflow. BuildFromMatrices, the full M
-//   and K and ChFfrfNastranLoader need sparse-matrix conversion. The contact law
-//   for boundary nodes, ChContactForcePhysicalSMC, is in the core module.
+//   element operators are outside this workflow. The contact law for boundary
+//   nodes, ChContactForcePhysicalSMC, is in the core module, and the run-time
+//   display, ChFfrfVisualizationVSG, in the VSG module.
 //
 ///////////////////////////////////////////////////
 
-// Argument and return types of the reduction (retained node indices).
-%template(vector_uint) std::vector<unsigned int>;
+// Return types of the Nastran model (grid and element IDs). Node indices use vector_uint of the core module.
+%template(vector_int) std::vector<int>;
+
+// Tetrahedra of a model given as matrices: their node indices, Young's modulus and Poisson's ratio. The vector template
+// comes before the header, so that BuildFromMatrices accepts a Python list of them.
+%include <std_array.i>
+%template(array_uint4) std::array<unsigned int, 4>;
+namespace chrono {
+namespace fea {
+struct ChFfrfTetrahedron;
+}
+}
+%template(vector_ChFfrfTetrahedron) std::vector<chrono::fea::ChFfrfTetrahedron>;
+%naturalvar chrono::fea::ChFfrfTetrahedron::nodes;  // set from any sequence of four indices, read as a tuple
+%extend chrono::fea::ChFfrfTetrahedron {
+    ChFfrfTetrahedron(unsigned int a, unsigned int b, unsigned int c, unsigned int d, double young_modulus, double poisson_ratio) {
+        auto tetrahedron = new chrono::fea::ChFfrfTetrahedron();
+        tetrahedron->nodes = {a, b, c, d};
+        tetrahedron->young_modulus = young_modulus;
+        tetrahedron->poisson_ratio = poisson_ratio;
+        return tetrahedron;
+    }
+}
 
 // ChFfrfReduction and its result.
-// ChSparseMatrix has no wrapper: skip the full sparse operators and the matrix entry point.
-%ignore chrono::fea::ChFfrfReductionResult::M;
-%ignore chrono::fea::ChFfrfReductionResult::K;
-%ignore chrono::fea::ChFfrfReduction::BuildFromMatrices;
-%ignore chrono::fea::ChFfrfNastranLoader;
 // Recover exposes physical outputs. Raw per-element operators stay internal.
 %ignore chrono::fea::ChFfrfReductionResult::beam_recovery;
 %ignore chrono::fea::ChFfrfReductionResult::solid_recovery;
 %ignore chrono::fea::ChFfrfReductionResult::surface;
 %ignore chrono::fea::ChFfrfBeamRecovery;
-%ignore chrono::fea::ChFfrfTetrahedron;
 %ignore chrono::fea::ChFfrfSolidRecovery;
 %ignore chrono::fea::ChFfrfRecoveredState::nodes;
 %ignore chrono::fea::ChFfrfRecoveredState::beams;
@@ -48,6 +64,7 @@
 }
 
 %include "../../../chrono/fea/ChFfrfReduction.h"
+%include "../../../chrono/fea/ChFfrfNastranLoader.h"
 
 // ChFfrfBody.
 // Evaluate() returns a reference to a buffer that the next evaluation of a changed state
@@ -109,8 +126,9 @@
         (Evaluation, "q qd z conv force constraint constraint_rate R B Mz mass jac stiffness"),
         (ChFfrfRecoveredBeam, "end_a end_b rotation_a rotation_b"),
         (ChFfrfReducedModel, "boundary_reference boundary_rotations Mbar Kbar Rbar Gamma M0 C H"),
-        (ChFfrfReductionResult, "model reference_center reference_positions reference_rotations Psi "
+        (ChFfrfReductionResult, "model reference_center reference_positions reference_rotations Psi M K "
                                 "boundary_indices node_dof_offsets fixed_interface_eigenvalues"),
+        (ChFfrfNastranModel, "grid_ids positions M K tetrahedra element_ids"),
     ):
         for _name in _fields.split():
             setattr(_cls, _name, _ch_keep_parent_alive(getattr(_cls, _name)))

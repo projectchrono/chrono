@@ -40,6 +40,8 @@ ffrf_vis->SetDataType(ChFfrfVisualizationVSG::DataType::ELEM_STRESS_VONMISES);
 vis->AttachPlugin(ffrf_vis);  // vis: the ChVisualSystemVSG
 ~~~
 
+In Python, the classes are in `pychrono.fea` and the plugin in `pychrono.vsg3d`. The matrices for `BuildFromMatrices` are `pychrono.ChSparseMatrix` objects, set from triplets or from SciPy sparse matrices, and a model read by `ChFfrfNastranLoader` passes to the reduction as it is. The demos in `src/demos/python/fea` include Python versions of the ladder and visualization demos.
+
 Limits:
 
 - Elastic deformation within each reduced body is linear in its floating frame. For problems sensitive to geometric stiffness, split the component into smaller reduced bodies and join their boundary nodes. The [substructuring demo](https://github.com/projectchrono/chrono/blob/main/src/demos/fea/demo_FEA_ffrf_substructuring.cpp) compares the estimated column buckling load with Euler's load as the number of bodies increases.

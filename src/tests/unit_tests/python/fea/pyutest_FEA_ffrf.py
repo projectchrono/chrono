@@ -1,6 +1,7 @@
 """Python wrappers of the floating frame of reference classes (SI units, angles in radians)."""
 
 import gc
+import struct
 
 import pytest
 import pychrono as chrono
@@ -25,6 +26,38 @@ def reduce_beam(num_modes=2):
     data = fea.ChFfrfReduction.BuildWithRotations(mesh, [nodes[0], nodes[2]], num_modes, False)
     fea.ChFfrfReduction.SetModalDamping(data.model, 0.01)
     return data
+
+
+def reduce_tetrahedra(boxes=2):
+    """Reduce a bar of boxes along x, each of six tetrahedra, keeping the corners of its end faces; also return the
+    node indices of the tetrahedra."""
+    source = chrono.ChSystemNSC()
+    mesh = fea.ChMesh()
+    material = fea.ChContinuumElastic()
+    material.SetYoungModulus(70e9)
+    material.SetPoissonRatio(0.3)
+    material.SetDensity(2700)
+    nodes = []
+    for i in range(boxes + 1):
+        for c in range(4):
+            node = fea.ChNodeFEAxyz(chrono.ChVector3d(0.25 * i, 0.1 * (c & 1), 0.15 * (c >> 1)))
+            node.SetMass(0)
+            nodes.append(node)
+            mesh.AddNode(node)
+    tetrahedra = []
+    for i in range(boxes):
+        corner = [4 * (i + (c & 1)) + (c >> 1) for c in range(8)]  # bit 0 of c is x, bits 1 and 2 are y and z
+        for p in ((1, 2), (1, 4), (2, 1), (2, 4), (4, 1), (4, 2)):
+            tetrahedron = (corner[0], corner[p[0]], corner[p[0] | p[1]], corner[7])
+            element = fea.ChElementTetraCorot_4()
+            element.SetNodes(*(nodes[k] for k in tetrahedron))
+            element.SetMaterial(material)
+            mesh.AddElement(element)
+            tetrahedra.append(tetrahedron)
+    source.Add(mesh)
+    source.Setup()
+    source.Update(chrono.UpdateFlags_UPDATE_ALL_NO_VISUAL)
+    return fea.ChFfrfReduction.Build(mesh, nodes[:4] + nodes[-4:], 2, False), tetrahedra
 
 
 def make_system():
@@ -206,6 +239,139 @@ def test_contact_with_the_mass_independent_law():
     penetration = 7800 * 0.02 * 0.01 * LENGTH * GRAVITY / (2 * stiffness)
     for node in body.GetBoundaryNodesXYZrot():
         assert radius - node.GetPos().z == pytest.approx(penetration, rel=1e-3)
+
+
+def test_matrix_input():
+    # The matrices of a mesh reduction, passed through Python, give the same reduction; the tetrahedra add stresses
+    data, tetrahedra = reduce_tetrahedra()
+    n = data.reference_positions.GetRows()
+    assert (data.M.GetRows(), data.M.GetColumns(), data.K.GetRows(), data.K.GetColumns()) == (3 * n, 3 * n, 3 * n, 3 * n)
+    M = chrono.ChSparseMatrix(3 * n, 3 * n)
+    M.SetFromTriplets(*data.M.GetTriplets())
+    K = chrono.ChSparseMatrix(3 * n, 3 * n)
+    K.SetFromTriplets(*data.K.GetTriplets())
+    center = data.reference_center
+    positions = chrono.ChMatrixDynamicd(n, 3)
+    for i in range(n):
+        for k, offset in enumerate((center.x, center.y, center.z)):
+            positions[i, k] = data.reference_positions[i, k] + offset
+    elements = [fea.ChFfrfTetrahedron(*nodes, 70e9, 0.3) for nodes in tetrahedra]
+    matrix = fea.ChFfrfReduction.BuildFromMatrices(positions, M, K, data.boundary_indices, 2, False, elements)
+    assert matrix.num_dynamic_modes == data.num_dynamic_modes
+    rows, cols = data.Psi.GetRows(), data.Psi.GetColumns()
+    assert (matrix.Psi.GetRows(), matrix.Psi.GetColumns()) == (rows, cols)
+    assert max(abs(matrix.Psi[i, j] - data.Psi[i, j]) for i in range(rows) for j in range(cols)) < 1e-10
+    q = chrono.ChVectorDynamicd(cols)
+    for j in range(cols):
+        q[j] = 1e-4 * (j + 1)
+    frame = chrono.ChFramed(matrix.reference_center, chrono.QUNIT)
+    assert matrix.Recover(frame, q).GetNumSolids() == len(tetrahedra) == data.Recover(frame, q).GetNumSolids()
+
+    # Index vectors made in any module go into functions of any module
+    fea.ChFfrfBody(data.model).AddContactNodeCloud(chrono.ChContactMaterialSMC(), 0.01, chrono.vector_uint([0, 1]))
+
+    # Tetrahedra built in Python: node indices, Young's modulus and Poisson's ratio
+    tetrahedron = fea.ChFfrfTetrahedron(0, 1, 2, 3, 70e9, 0.3)
+    tetrahedron.nodes = [4, 5, 6, 7]
+    assert tuple(tetrahedron.nodes) == (4, 5, 6, 7)
+    assert (tetrahedron.young_modulus, tetrahedron.poisson_ratio) == (70e9, 0.3)
+    with pytest.raises(RuntimeError, match="tetrahedron 0"):
+        fea.ChFfrfReduction.BuildFromMatrices(positions, M, K, data.boundary_indices, 2, False, [fea.ChFfrfTetrahedron(0, 1, 2, n, 70e9, 0.3)])
+
+
+def write_nastran_export(folder):
+    """Write a three-grid export: GRID cards out of order, a G-set numbering that differs from both the card and the ID
+    order, and partial OUTPUT4 column strings (as in the C++ test). Return the file names, the grid IDs and the
+    translational stiffness and mass matrices in node order."""
+    bdf, op4, f06 = (str(folder / name) for name in ("block.bdf", "block.op4", "block.f06"))
+    ids = [10, 20, 30]
+    first_row = [12, 0, 6]  # zero-based G-set row of component 1 of grids 10, 20, 30
+    with open(bdf, "w") as file:
+        file.write("SOL 103\nCEND\nBEGIN BULK\n"
+                   "GRID    30              1.-1    0.      0.\n"
+                   "GRID,10,,0.,2.5+1,-3.D0\n"
+                   "GRID    20              1.0     0.      .5\n"
+                   "ENDDATA\n")
+    with open(f06, "w") as file:
+        file.write("header\n DEGREE OF FREEDOM TABLE SORTED ON GRID POINT (TDOF)\n\n EXTERNAL  INTERNAL\n GRD-COMP  GRD-COMP\n NUMBER    NUMBER  G\n\n")
+        for i in range(3):
+            file.write(f"    {ids[i]}-1      {i + 1}-1     {first_row[i] + 1}\n")
+            for c in range(2, 7):
+                file.write(f"        -{c}        -{c}     {first_row[i] + c}\n")
+            file.write("\n")
+        file.write(" DEGREE OF FREEDOM TABLE SORTED ON INTERNAL SEQUENCE\n")
+    k_nodes = [[(a + 1) * (b + 1) + (100 if a == b else 0) for b in range(9)] for a in range(9)]
+    m_nodes = [[1 + a if a == b else 0 for b in range(9)] for a in range(9)]
+
+    def scatter(nodes):
+        g = [[0.0] * 18 for _ in range(18)]
+        for a in range(9):
+            for b in range(9):
+                g[first_row[a // 3] + a % 3][first_row[b // 3] + b % 3] = nodes[a][b]
+        return g
+
+    def record(file, ints, name, values):
+        size = 4 * len(ints) + len(name) + 8 * len(values)
+        file.write(struct.pack("<i", size) + struct.pack(f"<{len(ints)}i", *ints) + name.encode() + struct.pack(f"<{len(values)}d", *values) +
+                   struct.pack("<i", size))
+
+    with open(op4, "wb") as file:
+        for name, matrix in (("KGG     ", scatter(k_nodes)), ("MGG     ", scatter(m_nodes))):
+            record(file, [18, 18, 1, 2], name, [])
+            for j in range(18):
+                top, bottom = 0, 17  # each column from its first to its last nonzero
+                while top < 17 and matrix[top][j] == 0:
+                    top += 1
+                while bottom > top and matrix[bottom][j] == 0:
+                    bottom -= 1
+                values = [matrix[i][j] for i in range(top, bottom + 1)]
+                record(file, [j + 1, top + 1, 2 * len(values)], "", values)
+            record(file, [19, 1, 2], "", [0.0])
+    return (bdf, op4, f06), ids, k_nodes, m_nodes
+
+
+def test_nastran_loader(tmp_path):
+    files, ids, k_nodes, m_nodes = write_nastran_export(tmp_path)
+    model = fea.ChFfrfNastranLoader.Load(*files)
+    assert list(model.grid_ids) == ids
+    expected = [[0, 25, -3], [1, 0, 0.5], [0.1, 0, 0]]
+    assert all(model.positions[i, k] == pytest.approx(expected[i][k]) for i in range(3) for k in range(3))
+    assert [model.GetNodeIndex(grid) for grid in (20, 30, 10)] == [1, 2, 0]
+
+    def dense(matrix):
+        result = [[0] * matrix.GetColumns() for _ in range(matrix.GetRows())]
+        for i, j, value in zip(*matrix.GetTriplets()):
+            result[i][j] += value
+        return result
+
+    assert dense(model.K) == k_nodes
+    assert dense(model.M) == m_nodes
+    assert len(model.tetrahedra) == 0 and len(model.element_ids) == 0
+    stiffness = fea.ChFfrfNastranLoader.Load(*files).K  # a field of a temporary
+    gc.collect()
+    assert dense(stiffness) == k_nodes
+    # The model goes straight to the reduction, which rejects these test matrices: they do not annihilate rigid motions
+    with pytest.raises(RuntimeError, match="rigid motions"):
+        fea.ChFfrfReduction.BuildFromMatrices(model.positions, model.M, model.K, [0, 1, 2], 0, False, model.tetrahedra)
+
+
+def test_visualization_plugin():
+    # The plugin takes the body and the data of its reduction; drawing it needs a window (see the Python demo)
+    vsg = pytest.importorskip("pychrono.vsg3d")
+    data, _ = reduce_tetrahedra()
+    sys = make_system()
+    body = place(sys, data)
+    plugin = vsg.ChFfrfVisualizationVSG()
+    plugin.AddBody(body, data)
+    plugin.SetDataType(vsg.ChFfrfVisualizationVSG.DataType_ELEM_STRESS_VONMISES)
+    plugin.SetDeformationScale(10)
+    plugin.SetColormap(chrono.ChColormap.Type_VIRIDIS)
+    plugin.SetColormapRange(0, 1e6)
+    assert plugin.GetDataType() == vsg.ChFfrfVisualizationVSG.DataType_ELEM_STRESS_VONMISES
+    assert plugin.GetDeformationScale() == 10
+    assert (plugin.GetColormapRange().x, plugin.GetColormapRange().y) == (0, 1e6)
+    with pytest.raises(RuntimeError, match="do not match"):
+        plugin.AddBody(body, reduce_beam())
 
 
 if __name__ == "__main__":

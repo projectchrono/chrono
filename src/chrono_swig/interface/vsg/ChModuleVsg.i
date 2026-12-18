@@ -91,3 +91,13 @@ using namespace chrono::vsg3d;
 %include "ChVisualSystemVSG.i"
 %include "ChInstancedShapesVSG.i"
 %include "ChForceNetworkVSG.i"
+
+// The plugin for floating frame of reference bodies, which takes the FFRF classes of pychrono.fea (Python only: there is
+// no C# FEA module)
+#if defined(SWIGPYTHON) && defined(CHRONO_FEA)
+%shared_ptr(chrono::fea::ChFfrfBody)
+%shared_ptr(chrono::vsg3d::ChFfrfVisualizationVSG)
+%import(module="pychrono.fea") "../../../chrono/fea/ChFfrfReduction.h"
+%import(module="pychrono.fea") "../../../chrono/fea/ChFfrfBody.h"
+%include "ChFfrfVisualizationVSG.i"
+#endif
