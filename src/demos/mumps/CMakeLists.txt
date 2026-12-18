@@ -7,19 +7,19 @@ set(MUMPS_DEMOS
 
 # ---------------------------------------------------------------------
 
-FOREACH(PROGRAM ${MUMPS_DEMOS})
+foreach(PROGRAM ${MUMPS_DEMOS})
     # MESSAGE(STATUS "...add ${PROGRAM}")
-    SOURCE_GROUP("" FILES ${PROGRAM}.cpp)
+    source_group("" FILES ${PROGRAM}.cpp)
 
-    ADD_EXECUTABLE(${PROGRAM} ${PROGRAM}.cpp)
-    SET_TARGET_PROPERTIES(${PROGRAM} PROPERTIES 
+    add_executable(${PROGRAM} ${PROGRAM}.cpp)
+    set_target_properties(${PROGRAM} PROPERTIES 
                           FOLDER demos)
-    SET_PROPERTY(TARGET ${PROGRAM} PROPERTY VS_DEBUGGER_WORKING_DIRECTORY "$<TARGET_FILE_DIR:${PROGRAM}>")
-    TARGET_LINK_LIBRARIES(${PROGRAM} Chrono_core Chrono_mumps)
+    set_property(TARGET ${PROGRAM} PROPERTY VS_DEBUGGER_WORKING_DIRECTORY "$<TARGET_FILE_DIR:${PROGRAM}>")
+    target_link_libraries(${PROGRAM} Chrono_core Chrono_mumps)
 
     if(MSVC)
         set_target_properties(${PROGRAM} PROPERTIES MSVC_RUNTIME_LIBRARY ${CH_MSVC_RUNTIME_LIBRARY})
     endif()
 
-    INSTALL(TARGETS ${PROGRAM} CONFIGURATIONS Release DESTINATION ${CH_INSTALL_DEMO})
-ENDFOREACH()
+    install(TARGETS ${PROGRAM} CONFIGURATIONS Release DESTINATION ${CH_INSTALL_DEMO})
+endforeach()

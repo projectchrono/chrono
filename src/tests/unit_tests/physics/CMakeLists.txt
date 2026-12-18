@@ -1,4 +1,4 @@
-SET(TESTS
+set(TESTS
     utest_CH_slider_pend
     utest_CH_double_pend
     utest_CH_shafts
@@ -28,5 +28,5 @@ if(CH_ENABLE_MODULE_PARDISO_MKL)
 endif()
 
 
-MESSAGE(STATUS "Add unit test programs for PHYSICS module")
+message(STATUS "Add unit test programs for PHYSICS module")
 build_utests(YES "${TESTS}" "physics" "${LIBS}")

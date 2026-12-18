@@ -2,23 +2,23 @@
 # Additional include paths and libraries
 # ------------------------------------------------------------------------------
 
-INCLUDE_DIRECTORIES(${CH_MULTICORE_INCLUDES})
+include_directories(${CH_MULTICORE_INCLUDES})
 
-SET(LIBRARIES
+set(LIBRARIES
     Chrono_core
     Chrono_multicore
 )
 
-IF(CH_ENABLE_MODULE_VSG)
-    SET(LIBRARIES ${LIBRARIES} Chrono_vsg Chrono_multicore_vsg)
-ENDIF()
+if(CH_ENABLE_MODULE_VSG)
+    set(LIBRARIES ${LIBRARIES} Chrono_vsg Chrono_multicore_vsg)
+endif()
 
 # ------------------------------------------------------------------------------
 # List of all executables
 # ------------------------------------------------------------------------------
 
 # Programs that can work with or without VSG
-SET(DEMOS
+set(DEMOS
     demo_MCORE_ballsSMC
     demo_MCORE_ballsNSC
     demo_MCORE_mixerSMC
@@ -58,18 +58,18 @@ endif()
 
 message(STATUS "Add demo programs for MULTICORE module")
 
-FOREACH(PROGRAM ${DEMOS})
+foreach(PROGRAM ${DEMOS})
     # MESSAGE(STATUS "...add ${PROGRAM}")
 
-    ADD_EXECUTABLE(${PROGRAM}  "${PROGRAM}.cpp")
-    SOURCE_GROUP(""  FILES "${PROGRAM}.cpp")
+    add_executable(${PROGRAM}  "${PROGRAM}.cpp")
+    source_group(""  FILES "${PROGRAM}.cpp")
     set_target_properties(${PROGRAM} PROPERTIES FOLDER demos)
-    SET_PROPERTY(TARGET ${PROGRAM} PROPERTY VS_DEBUGGER_WORKING_DIRECTORY "$<TARGET_FILE_DIR:${PROGRAM}>")
-    TARGET_LINK_LIBRARIES(${PROGRAM} ${LIBRARIES})
+    set_property(TARGET ${PROGRAM} PROPERTY VS_DEBUGGER_WORKING_DIRECTORY "$<TARGET_FILE_DIR:${PROGRAM}>")
+    target_link_libraries(${PROGRAM} ${LIBRARIES})
 
     if(MSVC)
       set_target_properties(${PROGRAM} PROPERTIES MSVC_RUNTIME_LIBRARY ${CH_MSVC_RUNTIME_LIBRARY})
     endif()
 
-    INSTALL(TARGETS ${PROGRAM} CONFIGURATIONS Release DESTINATION ${CH_INSTALL_DEMO})
-ENDFOREACH(PROGRAM)
+    install(TARGETS ${PROGRAM} CONFIGURATIONS Release DESTINATION ${CH_INSTALL_DEMO})
+endforeach(PROGRAM)

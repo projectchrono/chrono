@@ -34,7 +34,7 @@ mark_as_advanced(CLEAR CH_USE_MULTICORE_DOUBLE)
 # ------------------------------------------------------------------------------
 # ----- Double precision support -----
 
-OPTION(CH_USE_MULTICORE_DOUBLE "Compile Chrono::Multicore with double precision math" ON)
+option(CH_USE_MULTICORE_DOUBLE "Compile Chrono::Multicore with double precision math" ON)
 
 if(CH_USE_MULTICORE_DOUBLE)
   set(CHRONO_MULTICORE_USE_DOUBLE "#define CHRONO_MULTICORE_USE_DOUBLE")

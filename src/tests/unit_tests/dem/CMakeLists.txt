@@ -1,4 +1,4 @@
-SET(TESTS
+set(TESTS
     #utest_DEM_mini
     utest_DEM_frictionrolling
     utest_DEM_meshrolling
@@ -7,10 +7,10 @@ SET(TESTS
     utest_DEM_pyramid
 )
 
-SET(LIBS
+set(LIBS
     Chrono_core
     Chrono_dem
 )
 
-MESSAGE(STATUS "Add unit test programs for DEM module")
+message(STATUS "Add unit test programs for DEM module")
 build_utests(YES "${TESTS}" "dem" "${LIBS}")

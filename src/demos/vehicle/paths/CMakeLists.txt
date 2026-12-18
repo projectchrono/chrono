@@ -3,9 +3,9 @@
 # Requires Chrono:Postprocess for Gnuplot visualization.
 #=============================================================================
 
-IF(NOT CH_ENABLE_MODULE_POSTPROCESS)
-    RETURN()
-ENDIF()
+if(NOT CH_ENABLE_MODULE_POSTPROCESS)
+    return()
+endif()
 
 set(PROGRAM demo_VEH_paths)
 
@@ -14,11 +14,11 @@ set(PROGRAM demo_VEH_paths)
 
 # MESSAGE(STATUS "...add ${PROGRAM}")
 
-ADD_EXECUTABLE(${PROGRAM} ${PROGRAM}.cpp)
-SOURCE_GROUP("" FILES ${PROGRAM}.cpp)
+add_executable(${PROGRAM} ${PROGRAM}.cpp)
+source_group("" FILES ${PROGRAM}.cpp)
 
-SET_PROPERTY(TARGET ${PROGRAM} PROPERTY VS_DEBUGGER_WORKING_DIRECTORY "$<TARGET_FILE_DIR:${PROGRAM}>")
-TARGET_LINK_LIBRARIES(${PROGRAM}
+set_property(TARGET ${PROGRAM} PROPERTY VS_DEBUGGER_WORKING_DIRECTORY "$<TARGET_FILE_DIR:${PROGRAM}>")
+target_link_libraries(${PROGRAM}
                       Chrono_vehicle
                       Chrono_postprocess)
 
@@ -26,4 +26,4 @@ if(MSVC)
   set_target_properties(${PROGRAM} PROPERTIES MSVC_RUNTIME_LIBRARY ${CH_MSVC_RUNTIME_LIBRARY})
 endif()
 
-INSTALL(TARGETS ${PROGRAM} CONFIGURATIONS Release DESTINATION ${CH_INSTALL_DEMO})
+install(TARGETS ${PROGRAM} CONFIGURATIONS Release DESTINATION ${CH_INSTALL_DEMO})
