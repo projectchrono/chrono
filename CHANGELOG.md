@@ -5,6 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Fixed\] Clutches and brakes with linear solvers](#fixed-clutches-and-brakes-with-linear-solvers)
   - [\[Added\] Sparse matrices in PyChrono](#added-sparse-matrices-in-pychrono)
   - [\[Changed\] Versions and labels of the PyChrono conda packages](#changed-versions-and-labels-of-the-pychrono-conda-packages)
   - [\[Added\] Python and C# wrappers for Chrono::Multicore](#added-python-and-c-wrappers-for-chronomulticore)
@@ -162,6 +163,12 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Fixed] Clutches and brakes with linear solvers
+
+`ChShaftsClutch`, the clutch or brake between two shafts, now works with the linear solvers: the direct solvers (SparseLU, SparseQR, Pardiso MKL and MUMPS) and the Krylov solvers (MINRES, GMRES and BiCGSTAB). Until now, only the VI solvers (PSOR, APGD, BB, ADMM and the other `ChSolverVI` solvers) bounded its torque. A linear solver ignored the torque limits and locked the two shafts, even when the clutch was released (modulation 0). In Chrono::Vehicle, this locked the wheels on shaft brakes (`ChBrakeShafts`, `ChTrackBrakeShafts`) and, through their lock clutches, the differentials of shaft drivelines: an HMMWV with these subsystems did not move with Pardiso MKL, and SparseLU failed on its singular system matrix.
+
+With a linear solver, the clutch is now either stuck or slipping for a whole step, as decided at the start of the step. A stuck clutch holds the relative rotation of its shafts. A slipping clutch applies its limit torque against the slip and keeps its constraint row, which then has no effect, so that the number of constraints and the sparsity pattern of the system matrix do not change. The clutch starts slipping when its reaction exceeded the same limit in the last two steps, and sticks again when the slip stopped or reversed. `ChShaftsClutch::IsSlipping()` returns the state, which checkpoints save. The VI solvers handle the clutch as before.
 
 ## [Added] Sparse matrices in PyChrono
 

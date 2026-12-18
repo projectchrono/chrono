@@ -16,6 +16,10 @@
 //
 // =============================================================================
 
+#include <string>
+
+#include "chrono/core/ChDataPath.h"
+#include "chrono/input_output/ChCheckpointASCII.h"
 #include "chrono/physics/ChShaftBodyConstraint.h"
 #include "chrono/physics/ChShaftsClutch.h"
 #include "chrono/physics/ChShaftsGear.h"
@@ -24,6 +28,8 @@
 
 #include "chrono/physics/ChSystemNSC.h"
 #include "chrono/physics/ChSystemSMC.h"
+#include "chrono/solver/ChIterativeSolverVI.h"
+#include "chrono/timestepper/ChTimestepperHHT.h"
 
 #include "gtest/gtest.h"
 
@@ -398,3 +404,147 @@ TEST_P(ChShaftTest, shaft_shaft_shaft) {
 }
 
 INSTANTIATE_TEST_SUITE_P(Physics, ChShaftTest, ::testing::Values(ChContactMethod::NSC, ChContactMethod::SMC));
+
+// -----------------------------------------------------------------------------
+// A clutch between two shafts of unit inertia, with the torque T = 30 on the first one and the torque limit Tc = 10.
+// The clutch slips and transmits Tc, so the shafts accelerate at T - Tc and Tc; a released clutch (modulation 0)
+// transmits nothing. The VI solvers bound the clutch torque within each step. With a linear solver (direct or Krylov),
+// the clutch is stuck or slipping for a whole step, as decided at its start, so that a change lags by up to one step.
+// -----------------------------------------------------------------------------
+
+struct ClutchCase {
+    const char* name;
+    ChSolver::Type solver;
+    ChTimestepper::Type integrator;
+};
+
+// Two shafts of unit inertia joined by a clutch with torque limit 10, solved with the given solver and integrator
+struct ClutchModel {
+    ChSystemNSC sys;
+    std::shared_ptr<ChShaft> shaft1;
+    std::shared_ptr<ChShaft> shaft2;
+    std::shared_ptr<ChShaftsClutch> clutch;
+
+    explicit ClutchModel(const ClutchCase& c) {
+        sys.SetGravitationalAcceleration(VNULL);
+        sys.SetSolverType(c.solver);
+        sys.SetTimestepperType(c.integrator);
+        if (auto vi = std::dynamic_pointer_cast<ChIterativeSolverVI>(sys.GetSolver())) {
+            vi->SetMaxIterations(200);
+            vi->SetTolerance(1e-12);
+        }
+        if (auto hht = std::dynamic_pointer_cast<ChTimestepperHHT>(sys.GetTimestepper()))
+            hht->SetStepControl(false);
+        shaft1 = chrono_types::make_shared<ChShaft>();
+        shaft1->SetInertia(1);
+        sys.AddShaft(shaft1);
+        shaft2 = chrono_types::make_shared<ChShaft>();
+        shaft2->SetInertia(1);
+        sys.AddShaft(shaft2);
+        clutch = chrono_types::make_shared<ChShaftsClutch>();
+        clutch->Initialize(shaft1, shaft2);
+        clutch->SetTorqueLimit(10);
+        sys.Add(clutch);
+    }
+
+    bool Advance(double time_end) {
+        while (sys.GetChTime() < time_end - 1e-9)
+            if (!sys.DoStepDynamics(1e-3))
+                return false;
+        return true;
+    }
+
+    bool LinearSolver() { return !std::dynamic_pointer_cast<ChIterativeSolverVI>(sys.GetSolver()); }
+};
+
+class ChShaftsClutchTest : public ::testing::TestWithParam<ClutchCase> {};
+
+// A lag of one step changes the speeds by up to the step times the torque in excess of the limit
+const double clutch_tolerance = 1e-3 * 30;
+
+TEST_P(ChShaftsClutchTest, slip_and_release) {
+    for (double modulation : {1.0, 0.0}) {
+        ClutchModel m(GetParam());
+        m.shaft1->SetAppliedLoad(30);
+        m.clutch->SetModulation(modulation);
+        ASSERT_TRUE(m.Advance(1));
+        const double transmitted = 10 * modulation;
+        EXPECT_NEAR(m.shaft1->GetPosDt(), 30 - transmitted, clutch_tolerance) << "modulation " << modulation;
+        EXPECT_NEAR(m.shaft2->GetPosDt(), transmitted, clutch_tolerance) << "modulation " << modulation;
+        EXPECT_NEAR(m.clutch->GetReaction1(), -transmitted, 1e-6) << "modulation " << modulation;
+        EXPECT_EQ(m.clutch->IsSlipping(), m.LinearSolver()) << "modulation " << modulation;
+    }
+}
+
+TEST_P(ChShaftsClutchTest, reengagement) {
+    // The drive stops at 0.5 s, when the shafts turn at 10 and 5. The clutch torque then brings them to the common speed
+    // 7.5 (at 0.75 s), after which the clutch stays stuck and transmits nothing.
+    ClutchModel m(GetParam());
+    m.shaft1->SetAppliedLoad(30);
+    ASSERT_TRUE(m.Advance(0.5));
+    EXPECT_NEAR(m.shaft1->GetPosDt(), 10, clutch_tolerance);
+    EXPECT_NEAR(m.shaft2->GetPosDt(), 5, clutch_tolerance);
+    m.shaft1->SetAppliedLoad(0);
+    ASSERT_TRUE(m.Advance(1));
+    EXPECT_NEAR(m.shaft1->GetPosDt(), 7.5, clutch_tolerance);
+    EXPECT_NEAR(m.shaft2->GetPosDt(), 7.5, clutch_tolerance);
+    EXPECT_NEAR(m.shaft1->GetPosDt() - m.shaft2->GetPosDt(), 0, 1e-6);
+    EXPECT_NEAR(m.clutch->GetReaction1(), 0, 1e-6);
+    EXPECT_FALSE(m.clutch->IsSlipping());
+}
+
+TEST_P(ChShaftsClutchTest, brake) {
+    // A brake (shaft 2 fixed) stops a shaft that starts at speed 5, at 0.5 s, and then holds it
+    ClutchModel m(GetParam());
+    m.shaft2->SetFixed(true);
+    m.shaft1->SetPosDt(5);
+    ASSERT_TRUE(m.Advance(0.25));
+    EXPECT_NEAR(m.shaft1->GetPosDt(), 2.5, clutch_tolerance);
+    EXPECT_NEAR(m.clutch->GetReaction1(), -10, 1e-6);
+    EXPECT_EQ(m.clutch->IsSlipping(), m.LinearSolver());
+    ASSERT_TRUE(m.Advance(1));
+    EXPECT_NEAR(m.shaft1->GetPosDt(), 0, 1e-6);
+    EXPECT_NEAR(m.clutch->GetReaction1(), 0, 1e-6);
+    EXPECT_FALSE(m.clutch->IsSlipping());
+}
+
+TEST_P(ChShaftsClutchTest, checkpoint_restart) {
+    // A restart from a checkpoint taken while the clutch slips repeats the run (to roundoff, with iterative solvers)
+    const std::string out_dir = GetChronoTestOutputPath() + "/ch_shafts/";
+    ASSERT_TRUE(CreateOutputDirectory(out_dir));
+    const std::string file = out_dir + "clutch_" + GetParam().name + ".txt";
+    ClutchModel run(GetParam());
+    run.shaft1->SetAppliedLoad(30);
+    ASSERT_TRUE(run.Advance(0.3));
+    {
+        ChCheckpointASCII cp(ChCheckpoint::Type::SYSTEM);
+        cp.Save(&run.sys);
+        cp.WriteFile(file);
+    }
+    ASSERT_TRUE(run.Advance(0.6));
+    EXPECT_NEAR(run.shaft1->GetPosDt() - run.shaft2->GetPosDt(), 6, clutch_tolerance);  // still slipping
+
+    ClutchModel restart(GetParam());
+    restart.shaft1->SetAppliedLoad(30);
+    {
+        ChCheckpointASCII cp(ChCheckpoint::Type::SYSTEM);
+        cp.ReadFile(file);
+        cp.Load(&restart.sys);
+    }
+    ASSERT_TRUE(restart.Advance(0.6));
+    EXPECT_NEAR(restart.shaft1->GetPosDt(), run.shaft1->GetPosDt(), 1e-10);
+    EXPECT_NEAR(restart.shaft2->GetPosDt(), run.shaft2->GetPosDt(), 1e-10);
+    EXPECT_NEAR(restart.clutch->GetReaction1(), run.clutch->GetReaction1(), 1e-10);
+    EXPECT_EQ(restart.clutch->IsSlipping(), run.clutch->IsSlipping());
+}
+
+INSTANTIATE_TEST_SUITE_P(Physics,
+                         ChShaftsClutchTest,
+                         ::testing::Values(ClutchCase{"PSOR_EulerLinearized", ChSolver::Type::PSOR, ChTimestepper::Type::EULER_IMPLICIT_LINEARIZED},
+                                           ClutchCase{"APGD_EulerLinearized", ChSolver::Type::APGD, ChTimestepper::Type::EULER_IMPLICIT_LINEARIZED},
+                                           ClutchCase{"SparseLU_EulerLinearized", ChSolver::Type::SPARSE_LU, ChTimestepper::Type::EULER_IMPLICIT_LINEARIZED},
+                                           ClutchCase{"SparseQR_EulerLinearized", ChSolver::Type::SPARSE_QR, ChTimestepper::Type::EULER_IMPLICIT_LINEARIZED},
+                                           ClutchCase{"SparseLU_Euler", ChSolver::Type::SPARSE_LU, ChTimestepper::Type::EULER_IMPLICIT},
+                                           ClutchCase{"SparseLU_HHT", ChSolver::Type::SPARSE_LU, ChTimestepper::Type::HHT},
+                                           ClutchCase{"MINRES_HHT", ChSolver::Type::MINRES, ChTimestepper::Type::HHT}),
+                         [](const ::testing::TestParamInfo<ClutchCase>& info) { return std::string(info.param.name); });
