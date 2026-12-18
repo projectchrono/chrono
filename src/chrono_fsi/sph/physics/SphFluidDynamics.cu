@@ -252,6 +252,12 @@ __global__ void UpdateActivityD(const Real4* posRadD,
     extendedActivityIdD[index] = 1;
     if (has_ad && time >= paramsD.free_flow_duration) {
         checkActivityD(pos, ad_body_D, ad_node1D_D, ad_node2D_D, activityIdentifierD[index], extendedActivityIdD[index]);
+        // Solid BCE markers (rigid bodies and FEA meshes) are always active: the BCE state update and the force
+        // reductions index them through the sorted arrays, which only contain active markers
+        if (IsBceSolidMarker(rhoPreMuD[index].w)) {
+            activityIdentifierD[index] = 1;
+            extendedActivityIdD[index] = 1;
+        }
         if (activityIdentifierD[index] == 0)
             velMasD[index] = mR3(0.0);
     }
