@@ -5,6 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Changed\] Contact restitution of the M113 and Marder models](#changed-contact-restitution-of-the-m113-and-marder-models)
   - [\[Fixed\] Driveshaft speed of the simple vehicle drivelines](#fixed-driveshaft-speed-of-the-simple-vehicle-drivelines)
   - [\[Fixed\] Shaft-based transmissions with the HHT, Newmark and implicit Euler integrators](#fixed-shaft-based-transmissions-with-the-hht-newmark-and-implicit-euler-integrators)
   - [\[Fixed\] Clutches, brakes and freewheels with linear solvers](#fixed-clutches-brakes-and-freewheels-with-linear-solvers)
@@ -165,6 +166,12 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Changed] Contact restitution of the M113 and Marder models
+
+The contact materials of the M113 and Marder models, in the C++ classes and in the JSON files (`M113`, `M113_RS` and `Marder` data folders), now have a coefficient of restitution of 0.1 instead of 0.75: track shoes, sprockets, road wheels, idler wheels and support rollers. This is the value used by the other contact materials of the Chrono::Vehicle models. A contact takes the smaller restitution of its two materials, so the materials of the vehicle now set the restitution of the track contacts on any terrain.
+
+With SMC contact, a restitution of 0.75 left the track contacts with little damping (a damping ratio of about 0.08 with the Hertz model). Since the SMC contact forces are evaluated at the start of each step, this kept HHT from running the M113 with steps larger than about 2e-4: at 2.5e-4 the vehicle barely moved, and at 5e-4 the simulation failed. HHT now runs the M113 at 5e-4. The results of these models change with every integrator, since the track contacts dissipate more energy. With SMC contact, the more damped contacts also need smaller steps with the implicit Euler integrators: in a straight-line acceleration test of the M113, the mean speed with a step of 5e-4 is about 10% higher than with steps of 2.5e-4 or less, while HHT at 5e-4 agrees with the smaller steps.
 
 ## [Fixed] Driveshaft speed of the simple vehicle drivelines
 

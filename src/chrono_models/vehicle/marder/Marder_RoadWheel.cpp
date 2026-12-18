@@ -48,7 +48,7 @@ Marder_RoadWheel::Marder_RoadWheel(const std::string& name) : ChDoubleTrackWheel
 void Marder_RoadWheel::CreateContactMaterial(ChContactMethod contact_method) {
     ChContactMaterialData minfo;
     minfo.mu = 0.4f;
-    minfo.cr = 0.75f;
+    minfo.cr = 0.1f;
     minfo.Y = 1e7f;
     m_material = minfo.CreateMaterial(contact_method);
 }

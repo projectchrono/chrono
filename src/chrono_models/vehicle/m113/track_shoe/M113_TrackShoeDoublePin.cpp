@@ -54,14 +54,14 @@ M113_TrackShoeDoublePin::M113_TrackShoeDoublePin(const std::string& name, Double
 
     // Material for connectors (sprocket contact)
     m_shoe_sprk_minfo.mu = 0.8f;
-    m_shoe_sprk_minfo.cr = 0.75f;
+    m_shoe_sprk_minfo.cr = 0.1f;
     m_shoe_sprk_minfo.Y = 1e9f;
 
     // Material 0: pad bottom (ground contact)
     {
         ChContactMaterialData minfo;
         minfo.mu = 0.8f;
-        minfo.cr = 0.75f;
+        minfo.cr = 0.1f;
         minfo.Y = 1e7f;
         m_geometry.materials.push_back(minfo);
     }
@@ -70,7 +70,7 @@ M113_TrackShoeDoublePin::M113_TrackShoeDoublePin(const std::string& name, Double
     {
         ChContactMaterialData minfo;
         minfo.mu = 0.8f;
-        minfo.cr = 0.75f;
+        minfo.cr = 0.1f;
         minfo.Y = 1e7f;
         m_geometry.materials.push_back(minfo);
     }
@@ -79,7 +79,7 @@ M113_TrackShoeDoublePin::M113_TrackShoeDoublePin(const std::string& name, Double
     {
         ChContactMaterialData minfo;
         minfo.mu = 0.8f;
-        minfo.cr = 0.75f;
+        minfo.cr = 0.1f;
         minfo.Y = 1e7f;
         m_geometry.materials.push_back(minfo);
     }

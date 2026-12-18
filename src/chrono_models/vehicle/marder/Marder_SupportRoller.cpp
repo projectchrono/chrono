@@ -48,7 +48,7 @@ Marder_SupportRoller::Marder_SupportRoller(const std::string& name) : ChDoubleTr
 void Marder_SupportRoller::CreateContactMaterial(ChContactMethod contact_method) {
     ChContactMaterialData minfo;
     minfo.mu = 0.4f;
-    minfo.cr = 0.75f;
+    minfo.cr = 0.1f;
     minfo.Y = 1e7f;
     m_material = minfo.CreateMaterial(contact_method);
 }
