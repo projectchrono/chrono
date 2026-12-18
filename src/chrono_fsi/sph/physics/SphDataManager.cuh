@@ -35,6 +35,7 @@
 #include "chrono_fsi/sph/ChFsiParamsSPH.h"
 
 #include "chrono_fsi/sph/physics/SphMarkerType.cuh"
+#include "chrono_fsi/sph/physics/SphWorldLayout.h"
 #include "chrono_fsi/sph/utils/SphUtilsDevice.cuh"
 
 namespace chrono {
@@ -214,6 +215,7 @@ struct GPUDeviceInfo {
 ///  -  (3) particles attached to rigid bodies (type = 1)
 ///  -  (4) particles attached to flexible bodies (type = 2)
 struct Counters {
+    SphWorldLayout worlds;    ///< original marker ranges and neighbor grids for independent worlds
     size_t numFsiBodies;      ///< number of rigid bodies
     size_t numFsiMeshes1D;    ///< number of 1-D FEA meshes
     size_t numFsiMeshes2D;    ///< number of 2-D FEA meshes
@@ -245,6 +247,8 @@ struct Counters {
 /// Data manager for the SPH-based FSI system.
 struct FsiDataManager {
   public:
+    SphWorldPlan world_plan;
+    thrust::device_vector<SphWorldEnd> world_ends_D;  ///< allocated only for heterogeneous batches
     FsiDataManager(std::shared_ptr<ChFsiParamsSPH> params);
     virtual ~FsiDataManager();
 

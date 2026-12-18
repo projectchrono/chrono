@@ -186,9 +186,30 @@ __device__ int32_t inAABB(const Real3& pos, const Real3& min, const Real3& max) 
     return 0;
 }
 
-// Check if the specified point is within any object AABB (active=1) and within any extended object AABB (ext_active=1).
-// An inverted AABB does not change activity.
+__device__ bool checkBoxesD(const Real3& pos, const ActiveDomain* boxes, uint begin, uint end, bool& has_box, int32_t& active, int32_t& ext_active) {
+    for (uint i = begin; i < end; ++i) {
+        const auto& box = boxes[i];
+        if (box.inverted)
+            continue;
+        has_box = true;
+        // Keep the same nearest periodic image as the neighbor search, including boxes crossing a seam.
+        Real3 image = pos;
+        if (paramsD.x_periodic || paramsD.y_periodic || paramsD.z_periodic) {
+            Real3 center = (box.a_min + box.a_max) * Real(0.5);
+            image.x += MinimumImageShift(center.x - pos.x, paramsD.x_periodic ? paramsD.boxDims.x : Real(0));
+            image.y += MinimumImageShift(center.y - pos.y, paramsD.y_periodic ? paramsD.boxDims.y : Real(0));
+            image.z += MinimumImageShift(center.z - pos.z, paramsD.z_periodic ? paramsD.boxDims.z : Real(0));
+        }
+        active |= inAABB(image, box.a_min, box.a_max);
+        ext_active |= inAABB(image, box.e_min, box.e_max);
+        if (active && ext_active)
+            return true;
+    }
+    return false;
+}
+
 __device__ void checkActivityD(const Real3& pos,
+                               uint world,
                                const ActiveDomain* __restrict__ ad_body_D,
                                const ActiveDomain* __restrict__ ad_node1D_D,
                                const ActiveDomain* __restrict__ ad_node2D_D,
@@ -196,40 +217,29 @@ __device__ void checkActivityD(const Real3& pos,
                                int32_t& ext_active) {
     active = 0;
     ext_active = 0;
+    bool has_box = false;
+    const auto& layout = countersD.worlds;
+    if (checkBoxesD(pos, ad_body_D, layout.FirstBody(world), layout.FirstBody(world + 1), has_box, active, ext_active))
+        return;
 
-    for (uint ib = 0; ib < countersD.numFsiBodies; ib++) {
-        if (ad_body_D[ib].inverted)
-            continue;
-        active |= inAABB(pos, ad_body_D[ib].a_min, ad_body_D[ib].a_max);
-        ext_active |= inAABB(pos, ad_body_D[ib].e_min, ad_body_D[ib].e_max);
-        if (active == 1 && ext_active == 1)
+    if (countersD.numFsiNodes1D || countersD.numFsiNodes2D) {
+        const auto* ends = layout.ends;
+        const auto begin = ends && world ? ends[world - 1] : SphWorldEnd{};
+        const uint end1D = ends ? ends[world].nodes1D : countersD.numFsiNodes1D;
+        const uint end2D = ends ? ends[world].nodes2D : countersD.numFsiNodes2D;
+        if (checkBoxesD(pos, ad_node1D_D, begin.nodes1D, end1D, has_box, active, ext_active))
             return;
+        checkBoxesD(pos, ad_node2D_D, begin.nodes2D, end2D, has_box, active, ext_active);
     }
 
-    for (uint ib = 0; ib < countersD.numFsiNodes1D; ib++) {
-        if (ad_node1D_D[ib].inverted)
-            continue;
-        active |= inAABB(pos, ad_node1D_D[ib].a_min, ad_node1D_D[ib].a_max);
-        ext_active |= inAABB(pos, ad_node1D_D[ib].e_min, ad_node1D_D[ib].e_max);
-        if (active == 1 && ext_active == 1)
-            return;
-    }
-
-    for (uint ib = 0; ib < countersD.numFsiNodes2D; ib++) {
-        if (ad_node2D_D[ib].inverted)
-            continue;
-        active |= inAABB(pos, ad_node2D_D[ib].a_min, ad_node2D_D[ib].a_max);
-        ext_active |= inAABB(pos, ad_node2D_D[ib].e_min, ad_node2D_D[ib].e_max);
-        if (active == 1 && ext_active == 1)
-            return;
-    }
+    // A different world may have enabled active domains for the solver.
+    if (layout.count > 1 && !has_box)
+        active = ext_active = 1;
 }
 
 __global__ void UpdateActivityD(const Real4* posRadD,
                                 Real3* velMasD,
-                                const Real3* pos_bodies_D,
-                                const Real3* pos_nodes1D_D,
-                                const Real3* pos_nodes2D_D,
+                                const uint* rigid_body_ids,
                                 bool has_ad,
                                 const ActiveDomain* __restrict__ ad_body_D,
                                 const ActiveDomain* __restrict__ ad_node1D_D,
@@ -251,7 +261,11 @@ __global__ void UpdateActivityD(const Real4* posRadD,
     activityIdentifierD[index] = 1;
     extendedActivityIdD[index] = 1;
     if (has_ad && time >= paramsD.free_flow_duration) {
-        checkActivityD(pos, ad_body_D, ad_node1D_D, ad_node2D_D, activityIdentifierD[index], extendedActivityIdD[index]);
+        const uint world = countersD.worlds.WorldOf(index, rigid_body_ids);
+        checkActivityD(pos, world, ad_body_D, ad_node1D_D, ad_node2D_D, activityIdentifierD[index], extendedActivityIdD[index]);
+        // Rigid and flexible load transfers dereference every moving marker's sorted index.
+        if (countersD.worlds.count > 1 && index >= countersD.startRigidMarkers)
+            extendedActivityIdD[index] = 1;
         if (activityIdentifierD[index] == 0)
             velMasD[index] = mR3(0.0);
     }
@@ -283,7 +297,9 @@ __global__ void UpdateActivityD(const Real4* posRadD,
 
         if (outside_domain) {
             activityIdentifierD[index] = -1;
-            extendedActivityIdD[index] = -1;
+            // Ordinary outflow leaves the search. Keep an escaped particle in the list
+            // until calcHashD reports it, before any neighbor or force evaluation.
+            extendedActivityIdD[index] = OutsideFluidGuard(pos) ? 1 : -1;
             velMasD[index] = mR3(0.0);
         }
     }
@@ -295,9 +311,9 @@ void SphFluidDynamics::UpdateActivity(std::shared_ptr<SphMarkerDataD> sphMarkers
     uint numBlocks, numThreads;
     computeGridSize((uint)m_data_mgr.countersH->numAllMarkers, 1024, numBlocks, numThreads);
 
-    UpdateActivityD<<<numBlocks, numThreads>>>(                                                                                         //
-        mR4CAST(sphMarkersD->posRadD), mR3CAST(sphMarkersD->velMasD),                                                                   //
-        mR3CAST(m_data_mgr.fsiBodyState_D->pos), mR3CAST(m_data_mgr.fsiMesh1DState_D->pos), mR3CAST(m_data_mgr.fsiMesh2DState_D->pos),  //
+    UpdateActivityD<<<numBlocks, numThreads>>>(                         //
+        mR4CAST(sphMarkersD->posRadD), mR3CAST(sphMarkersD->velMasD),   //
+        thrust::raw_pointer_cast(m_data_mgr.rigid_BCEsolids_D.data()),  //
         m_data_mgr.has_ad,
         thrust::raw_pointer_cast(m_data_mgr.ad_body_D.data()),                                                           //
         thrust::raw_pointer_cast(m_data_mgr.ad_node1D_D.data()),                                                         //
@@ -312,9 +328,8 @@ void SphFluidDynamics::UpdateActivity(std::shared_ptr<SphMarkerDataD> sphMarkers
 // Custom functor for exclusive scan that treats -1 (zombie particles) the same as 0 (sleep particles)
 struct ActivityScanOp {
     __host__ __device__ int operator()(const int& a, const int& b) const {
-        // Treat -1 the same as 0 (only add positive values)
-        int b_value = (b <= 0) ? 0 : b;
-        return a + b_value;
+        // Either operand may be an unscanned flag in a parallel reduction.
+        return (a > 0 ? a : 0) + (b > 0 ? b : 0);
     }
 };
 
@@ -337,7 +352,8 @@ bool SphFluidDynamics::CheckActivityArrayResize() {
 
     countersH->numExtendedParticles = lastPrefixVal + lastFlag;
 
-    return countersH->numExtendedParticles < countersH->numAllMarkers;
+    // A growing domain can reactivate the entire bed after a previously compacted step.
+    return countersH->numExtendedParticles < countersH->numAllMarkers || countersH->numExtendedParticles != m_data_mgr.sortedSphMarkers2_D->size();
 }
 
 // -----------------------------------------------------------------------------

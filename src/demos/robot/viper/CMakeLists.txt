@@ -1,3 +1,7 @@
+if(CH_ENABLE_MODULE_FSI_SPH)
+  build_demos("demo_ROBOT_Viper_CRM_Batch" "Chrono_core;ChronoModels_robot;Chrono_fsisph")
+endif()
+
 if(NOT CH_ENABLE_MODULE_VEHICLE)
   return()
 endif()
