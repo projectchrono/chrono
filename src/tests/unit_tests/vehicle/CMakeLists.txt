@@ -1,6 +1,7 @@
 set(TESTS
     utest_VEH_destructors
     utest_VEH_tire_contact
+    utest_VEH_transmission_shafts
     utest_VEH_scm_backend
     utest_VEH_scm
     utest_VEH_scm_gpu_fallback

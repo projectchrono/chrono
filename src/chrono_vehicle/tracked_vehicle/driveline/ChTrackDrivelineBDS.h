@@ -87,6 +87,9 @@ class CH_VEHICLE_API ChTrackDrivelineBDS : public ChDrivelineTV {
     /// This represents the output from the driveline subsystem that is passed to the transmission subsystem.
     virtual double GetOutputDriveshaftSpeed() const override { return m_driveshaft->GetPosDt(); }
 
+    /// Return the driveshaft, the shaft that receives the transmission torque.
+    virtual std::shared_ptr<ChShaft> GetDriveshaft() const override { return m_driveshaft; }
+
   protected:
     /// Return the inertia of the driveshaft.
     virtual double GetDriveshaftInertia() const = 0;

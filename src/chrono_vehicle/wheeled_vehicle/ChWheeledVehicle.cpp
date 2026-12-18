@@ -48,7 +48,8 @@ void ChWheeledVehicle::InitializeTire(std::shared_ptr<ChTire> tire, std::shared_
 // (throttle between 0 and 1, steering between -1 and +1, braking between 0 and 1), and a reference to the terrain
 // system.
 void ChWheeledVehicle::Synchronize(double time, const DriverInputs& driver_inputs) {
-    double powertrain_torque = m_powertrain_assembly ? m_powertrain_assembly->GetOutputTorque() : 0;
+    // A powertrain connected to the driveline shaft passes no torque
+    double powertrain_torque = m_powertrain_assembly && !m_powertrain_assembly->IsConnectedToDriveline() ? m_powertrain_assembly->GetOutputTorque() : 0;
     double driveline_speed = m_driveline ? m_driveline->GetOutputDriveshaftSpeed() : 0;
 
     // Set driveshaft speed for the transmission output shaft

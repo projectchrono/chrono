@@ -5,6 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Fixed\] Shaft-based transmissions with the HHT, Newmark and implicit Euler integrators](#fixed-shaft-based-transmissions-with-the-hht-newmark-and-implicit-euler-integrators)
   - [\[Fixed\] Clutches, brakes and freewheels with linear solvers](#fixed-clutches-brakes-and-freewheels-with-linear-solvers)
   - [\[Added\] Sparse matrices in PyChrono](#added-sparse-matrices-in-pychrono)
   - [\[Changed\] Versions and labels of the PyChrono conda packages](#changed-versions-and-labels-of-the-pychrono-conda-packages)
@@ -163,6 +164,22 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Fixed] Shaft-based transmissions with the HHT, Newmark and implicit Euler integrators
+
+A shaft-based transmission (`ChAutomaticTransmissionShafts`, `ChManualTransmissionShafts`) now drives a shaft-based driveline (`ChShaftsDriveline2WD`, `ChShaftsDriveline4WD`, `ChShaftsDriveline6WD`, `ChShaftsDriveline8WD`, `ChTrackDrivelineBDS`) through a constraint: `ChVehicle::InitializePowertrain` connects the transmission driveshaft to the driveline driveshaft with a 1:1 `ChShaftsGear`. Before, the two exchanged torque and speed at each step: the transmission set the speed of its driveshaft to the driveline speed, and passed the reaction of its gearbox on that shaft to the driveline. Only the linearized Euler integrator turned the speed mismatch into a reaction torque. HHT, Newmark and the implicit Euler integrator (`EULER_IMPLICIT`) iterate from the state with the overwritten speed, so the driveline received only the torque that accelerated the transmission driveshaft: with HHT, an HMMWV with the shaft-based engine and automatic transmission reached 0.1 m/s after 1 s at half throttle, and Newton stopped converging once the unloaded torque converter reached its coupling point.
+
+A gear shift of these transmissions now also projects the system velocities on the constraints (`ChSystem::DoAssembly` at velocity level). The gearbox constrains the shaft speeds without a position-level residual, so the integrators that iterate from the current state kept the speed mismatch left by a change of gear ratio. The projection is an instantaneous engagement that conserves momentum, as the linearized Euler integrator did within its next step.
+
+Results change slightly with the linearized Euler integrator: the speed exchange acted as a viscous coupling (with a coefficient equal to the inertia of the transmission driveshaft divided by the step size), while the shafts are now rigidly connected. The HMMWV above reaches 9.207 m/s after 4 s at half throttle, against 9.160 m/s before (9.205 m/s with HHT).
+
+New functions:
+- `ChDriveline::GetDriveshaft()` returns the shaft that receives the transmission torque (null for a driveline without shafts).
+- `ChTransmission::ConnectDriveshaft()` connects the transmission to that shaft; it returns false for a transmission without shafts.
+- `ChPowertrainAssembly::IsConnectedToDriveline()` reports the connection, and `ChPowertrainAssembly::Initialize()` takes the driveline shaft as an optional argument.
+- `ChVehicle::GetDrivelineShaft()` returns the driveline shaft of a vehicle, for `InitializePowertrain`.
+
+Other combinations (map-based transmissions, simple drivelines) still exchange torque and speed at each step, and a shaft-based transmission with a simple driveline still works only with the linearized Euler integrator.
 
 ## [Fixed] Clutches, brakes and freewheels with linear solvers
 

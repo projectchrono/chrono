@@ -260,6 +260,9 @@ class CH_VEHICLE_API ChWheeledVehicle : public ChVehicle {
                      ChContactMethod contact_method = ChContactMethod::NSC  ///< [in] contact method
     );
 
+    /// Return the driveline shaft that receives the transmission torque, if the driveline is modeled with shafts.
+    virtual std::shared_ptr<ChShaft> GetDrivelineShaft() const override { return m_driveline ? m_driveline->GetDriveshaft() : nullptr; }
+
     /// Construct a vehicle system using the specified ChSystem.
     ChWheeledVehicle(const std::string& name,  ///< [in] vehicle name
                      ChSystem* system          ///< [in] containing mechanical system
