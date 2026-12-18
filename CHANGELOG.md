@@ -5,6 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Added\] Sparse matrices in PyChrono](#added-sparse-matrices-in-pychrono)
   - [\[Changed\] Versions and labels of the PyChrono conda packages](#changed-versions-and-labels-of-the-pychrono-conda-packages)
   - [\[Added\] Python and C# wrappers for Chrono::Multicore](#added-python-and-c-wrappers-for-chronomulticore)
   - [\[Fixed\] Lifetime of Python callbacks in PyChrono](#fixed-lifetime-of-python-callbacks-in-pychrono)
@@ -161,6 +162,14 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Added] Sparse matrices in PyChrono
+
+`pychrono.core` now wraps `ChSparseMatrix`. Functions with sparse matrix arguments, such as `ChSystem.GetMassMatrix`, `GetStiffnessMatrix`, `GetDampingMatrix`, and `GetConstraintJacobianMatrix`, were wrapped before but could not be used, since Python could neither create nor read their matrices; they now work.
+
+- `SetFromTriplets(rows, cols, values)` replaces the entries with those given as triplets (lists, tuples, or NumPy arrays; duplicate entries are summed), and `GetTriplets()` returns the stored entries in row-major order.
+- `GetItem` and `SetElement`, or indexing (`M[i, j]`), read and set single entries; `GetRows`, `GetColumns`, and `GetNumNonZeros` give the size.
+- `to_scipy()` and `ChSparseMatrix.from_scipy()` convert to and from SciPy sparse matrices. SciPy is needed only for these two.
 
 ## [Changed] Versions and labels of the PyChrono conda packages
 

@@ -175,6 +175,168 @@ namespace Eigen {
 typedef long long Index;
 }
 
+#ifdef SWIGPYTHON  // --------------------------------------------------------------------- PYTHON
+
+// ChSparseMatrix, the Eigen sparse matrix with double values, row-major storage and int indices. As for ChMatrixDynamic,
+// SWIG sees only this declaration of the Eigen class, so that every function with a ChSparseMatrix argument or result
+// can be used. The matrix is set and read as triplets: row indices, column indices and values.
+
+%{
+#include <climits>
+#include <stdexcept>
+
+// Items of a Python sequence (list, tuple, NumPy array) as indices; throws if the object is not a sequence or an item
+// is not an integer.
+static std::vector<int> ChSequenceToIndices(PyObject* sequence, const char* name) {
+    PyObject* fast = PySequence_Fast(sequence, "");
+    if (!fast) {
+        PyErr_Clear();
+        throw std::invalid_argument(std::string("ChSparseMatrix: ") + name + " is not a sequence");
+    }
+    const Py_ssize_t size = PySequence_Fast_GET_SIZE(fast);
+    std::vector<int> indices(size);
+    for (Py_ssize_t i = 0; i < size; ++i) {
+        PyObject* index = PyNumber_Index(PySequence_Fast_GET_ITEM(fast, i));
+        long value = index ? PyLong_AsLong(index) : -1;
+        Py_XDECREF(index);
+        if (PyErr_Occurred() || value < INT_MIN || value > INT_MAX) {
+            PyErr_Clear();
+            Py_DECREF(fast);
+            throw std::invalid_argument(std::string("ChSparseMatrix: ") + name + " holds an item that is not an integer index");
+        }
+        indices[i] = int(value);
+    }
+    Py_DECREF(fast);
+    return indices;
+}
+
+// Items of a Python sequence (list, tuple, NumPy array) as numbers; throws if the object is not a sequence or an item is
+// not a number.
+static std::vector<double> ChSequenceToValues(PyObject* sequence, const char* name) {
+    PyObject* fast = PySequence_Fast(sequence, "");
+    if (!fast) {
+        PyErr_Clear();
+        throw std::invalid_argument(std::string("ChSparseMatrix: ") + name + " is not a sequence");
+    }
+    const Py_ssize_t size = PySequence_Fast_GET_SIZE(fast);
+    std::vector<double> values(size);
+    for (Py_ssize_t i = 0; i < size; ++i) {
+        values[i] = PyFloat_AsDouble(PySequence_Fast_GET_ITEM(fast, i));
+        if (PyErr_Occurred()) {
+            PyErr_Clear();
+            Py_DECREF(fast);
+            throw std::invalid_argument(std::string("ChSparseMatrix: ") + name + " holds an item that is not a number");
+        }
+    }
+    Py_DECREF(fast);
+    return values;
+}
+%}
+
+namespace Eigen {
+template <typename Scalar, int Options = 0, typename StorageIndex = int>
+class SparseMatrix {
+  public:
+    SparseMatrix();
+};
+}
+
+%template(ChSparseMatrix) Eigen::SparseMatrix<double, Eigen::RowMajor, int>;
+
+%extend Eigen::SparseMatrix<double, Eigen::RowMajor, int> {
+    public:
+        // A rows x cols matrix with no entries.
+        SparseMatrix(int rows, int cols) {
+            if (rows < 0 || cols < 0)
+                throw std::invalid_argument("ChSparseMatrix: negative number of rows or columns");
+            return new Eigen::SparseMatrix<double, Eigen::RowMajor, int>(rows, cols);
+        }
+
+        int GetRows() const { return int($self->rows()); }
+
+        int GetColumns() const { return int($self->cols()); }
+
+        // Number of stored entries.
+        int GetNumNonZeros() const { return int($self->nonZeros()); }
+
+        // Value of an entry, zero if it is not stored.
+        double GetItem(int row, int col) const {
+            if (row < 0 || row >= $self->rows() || col < 0 || col >= $self->cols())
+                throw std::out_of_range("ChSparseMatrix: entry (" + std::to_string(row) + ", " + std::to_string(col) + ") is outside the matrix");
+            return $self->coeff(row, col);
+        }
+
+        // Set an entry, or add to it, inserting it if it is not stored.
+        void SetElement(int row, int col, double value, bool overwrite = true) {
+            if (row < 0 || row >= $self->rows() || col < 0 || col >= $self->cols())
+                throw std::out_of_range("ChSparseMatrix: entry (" + std::to_string(row) + ", " + std::to_string(col) + ") is outside the matrix");
+            $self->SetElement(row, col, value, overwrite);
+        }
+
+        // Replace all entries with the given triplets (sequences of equal length); duplicate entries are summed.
+        void SetFromTriplets(PyObject* rows, PyObject* cols, PyObject* values) {
+            const std::vector<int> r = ChSequenceToIndices(rows, "rows");
+            const std::vector<int> c = ChSequenceToIndices(cols, "cols");
+            const std::vector<double> v = ChSequenceToValues(values, "values");
+            if (r.size() != v.size() || c.size() != v.size())
+                throw std::invalid_argument("ChSparseMatrix: rows, cols and values have different lengths");
+            std::vector<Eigen::Triplet<double>> triplets;
+            triplets.reserve(v.size());
+            for (size_t k = 0; k < v.size(); ++k) {
+                if (r[k] < 0 || r[k] >= $self->rows() || c[k] < 0 || c[k] >= $self->cols())
+                    throw std::out_of_range("ChSparseMatrix: triplet " + std::to_string(k) + " is outside the matrix");
+                triplets.emplace_back(r[k], c[k], v[k]);
+            }
+            $self->setFromTriplets(triplets.begin(), triplets.end());
+        }
+
+        // The stored entries in row-major order, as a tuple of three lists: row indices, column indices and values.
+        PyObject* GetTriplets() const {
+            std::vector<int> r, c;
+            std::vector<double> v;
+            for (int i = 0; i < $self->outerSize(); ++i) {
+                for (Eigen::SparseMatrix<double, Eigen::RowMajor, int>::InnerIterator it(*$self, i); it; ++it) {
+                    r.push_back(int(it.row()));
+                    c.push_back(int(it.col()));
+                    v.push_back(it.value());
+                }
+            }
+            const Py_ssize_t size = Py_ssize_t(v.size());
+            PyObject* rows = PyList_New(size);
+            PyObject* cols = PyList_New(size);
+            PyObject* values = PyList_New(size);
+            for (Py_ssize_t k = 0; k < size; ++k) {
+                PyList_SET_ITEM(rows, k, PyLong_FromLong(r[k]));
+                PyList_SET_ITEM(cols, k, PyLong_FromLong(c[k]));
+                PyList_SET_ITEM(values, k, PyFloat_FromDouble(v[k]));
+            }
+            return Py_BuildValue("(NNN)", rows, cols, values);
+        }
+};
+
+%pythoncode %{
+
+def _ChSparseMatrix_from_scipy(matrix):
+    """Return a new ChSparseMatrix with the entries of a SciPy sparse matrix or array (duplicate entries are summed)."""
+    coo = matrix.tocoo()
+    result = ChSparseMatrix(coo.shape[0], coo.shape[1])
+    result.SetFromTriplets(coo.row.tolist(), coo.col.tolist(), coo.data.tolist())
+    return result
+
+def _ChSparseMatrix_to_scipy(self):
+    """Return a SciPy CSR matrix with the entries of this matrix (requires SciPy)."""
+    import scipy.sparse
+    rows, cols, values = self.GetTriplets()
+    return scipy.sparse.csr_matrix((values, (rows, cols)), shape=(self.GetRows(), self.GetColumns()))
+
+ChSparseMatrix.from_scipy = staticmethod(_ChSparseMatrix_from_scipy)
+ChSparseMatrix.to_scipy = _ChSparseMatrix_to_scipy
+ChSparseMatrix.__getitem__ = lambda self, index: self.GetItem(index[0], index[1])
+ChSparseMatrix.__setitem__ = lambda self, index, value: self.SetElement(index[0], index[1], value)
+%}
+
+#endif             // --------------------------------------------------------------------- PYTHON
+
 template <typename Real = double>
 class chrono::ChMatrixDynamic : public Eigen::Matrix<Real, Eigen::Dynamic, Eigen::Dynamic, Eigen::RowMajor> {
     public:
