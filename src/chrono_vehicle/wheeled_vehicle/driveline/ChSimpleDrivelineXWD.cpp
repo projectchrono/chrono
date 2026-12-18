@@ -95,10 +95,12 @@ void ChSimpleDrivelineXWD::Synchronize(double time, const DriverInputs& driver_i
 
     double alpha = 1.0 / double(m_shaft_left.size());
 
-    // Set driveshaft speed (output to transmission)
+    // Set driveshaft speed (output to transmission).
+    // A positive driveshaft torque drives the wheel axles in their negative direction (see below), so the driveshaft
+    // speed is the opposite of the average axle speed.
     m_driveshaft_speed = 0;
     for (int i = 0; i < m_shaft_left.size(); i++) {
-        m_driveshaft_speed += alpha * 0.5 * (m_shaft_left[i]->GetPosDt() + m_shaft_right[i]->GetPosDt());
+        m_driveshaft_speed -= alpha * 0.5 * (m_shaft_left[i]->GetPosDt() + m_shaft_right[i]->GetPosDt());
     }
 
     // Split the input torque over all driven axles.

@@ -5,6 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Fixed\] Driveshaft speed of the simple vehicle drivelines](#fixed-driveshaft-speed-of-the-simple-vehicle-drivelines)
   - [\[Fixed\] Shaft-based transmissions with the HHT, Newmark and implicit Euler integrators](#fixed-shaft-based-transmissions-with-the-hht-newmark-and-implicit-euler-integrators)
   - [\[Fixed\] Clutches, brakes and freewheels with linear solvers](#fixed-clutches-brakes-and-freewheels-with-linear-solvers)
   - [\[Added\] Sparse matrices in PyChrono](#added-sparse-matrices-in-pychrono)
@@ -164,6 +165,17 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Fixed] Driveshaft speed of the simple vehicle drivelines
+
+The simple drivelines of Chrono::Vehicle (`ChSimpleDriveline`, `ChSimpleDrivelineXWD` and `ChSimpleTrackDriveline`) now report to the transmission the driveshaft speed that matches the torques they apply: positive when the vehicle moves forward under a positive torque, as with the shaft-based drivelines, and, for `ChSimpleDriveline`, the axle speed divided by the conical gear ratio. Before, the reported speed had the opposite sign, and `ChSimpleDriveline` multiplied the axle speed by the conical gear ratio instead of dividing it: with the ratio 0.25 of the HMMWV, Polaris, MAN 5t, FMTV, mrole and generic models, the reported speed was 1/16 of the actual one.
+
+Results change for vehicles with these drivelines:
+- With the map-based and CVT transmissions, which use the magnitude of the speed, the engine of a vehicle with `ChSimpleDriveline` now runs at its actual speed, 16 times faster than before, and the transmission shifts up. For example, the Polaris of the CRM terrain demos reaches fourth gear in 6 s at half throttle, with its engine between 1700 and 2350 rpm; before, it stayed in first gear with its engine below 500 rpm.
+- With the shaft-based transmissions, the torque converter turbine now turns forward with the vehicle. Before, it was driven backward and the converter stayed at stall: an HMMWV with the simple driveline reached 27 m/s in 4 s at half throttle (now 9.5 m/s). This includes the default configuration of the M113 model.
+- With `ChSimpleDrivelineXWD` and `ChSimpleTrackDriveline`, only the sign changes, which the map-based and CVT transmissions ignore.
+
+A driveshaft torque within the zero band of `ChSimpleDriveline` (20 N·m by default, `SetZeroTorqueBand()`) is now applied to the wheels as zero. Before, it left the previous axle torques and driveshaft speed in place, so that a vehicle braked to a stop could keep the last drive torque on its wheels.
 
 ## [Fixed] Shaft-based transmissions with the HHT, Newmark and implicit Euler integrators
 
