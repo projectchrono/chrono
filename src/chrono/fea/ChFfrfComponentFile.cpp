@@ -13,9 +13,11 @@
 // =============================================================================
 //
 // Component model file of a floating-frame reduction: a versioned JSON document holding everything ChFfrfBody and
-// ChFfrfReductionResult::Recover use. Matrices are objects {"rows", "cols", "data"} with row-major data; quaternions
-// are [e0, e1, e2, e3]. Numbers are written in their shortest round-trip form and parsed at full precision, so a read
-// reproduces the written doubles exactly.
+// ChFfrfReductionResult::Recover use, and the surface and the section shapes for display. Matrices are objects
+// {"rows", "cols", "data"} with row-major data; quaternions are [e0, e1, e2, e3]; the surface is a flat list of node
+// indices, three per triangle; a section shape is a list of polylines, each a flat list [y0, z0, y1, z1, ...]. Numbers
+// are written in their shortest round-trip form and parsed at full precision, so a read reproduces the written doubles
+// exactly.
 //
 // =============================================================================
 
@@ -28,6 +30,7 @@
 
 #include "chrono/ChVersion.h"
 #include "chrono/fea/ChFfrfReduction.h"
+#include "chrono/fea/ChFfrfSurface.h"
 #include "chrono_thirdparty/rapidjson/document.h"
 #include "chrono_thirdparty/rapidjson/ostreamwrapper.h"
 #include "chrono_thirdparty/rapidjson/prettywriter.h"
@@ -145,6 +148,25 @@ class Reader {
         }
         return q;
     }
+    // Polylines of y, z pairs, each with at least two points.
+    std::shared_ptr<ChBeamSectionShape> SectionShape(const rapidjson::Value& v, const char* key) const {
+        const auto& value = Member(v, key);
+        if (!value.IsArray() || value.Empty())
+            Fail(std::string("entry '") + key + "' is not a nonempty array of lines");
+        std::vector<std::vector<ChVector3d>> lines;
+        for (const auto& line : value.GetArray()) {
+            if (!line.IsArray() || line.Size() < 4 || line.Size() % 2)
+                Fail(std::string("entry '") + key + "' holds a line that is not a list of at least two (y, z) points");
+            std::vector<ChVector3d> points;
+            for (rapidjson::SizeType i = 0; i < line.Size(); i += 2) {
+                if (!line[i].IsNumber() || !line[i + 1].IsNumber() || !std::isfinite(line[i].GetDouble()) || !std::isfinite(line[i + 1].GetDouble()))
+                    Fail(std::string("entry '") + key + "' holds a nonnumeric or nonfinite value");
+                points.emplace_back(0, line[i].GetDouble(), line[i + 1].GetDouble());
+            }
+            lines.push_back(std::move(points));
+        }
+        return chrono_types::make_shared<ChBeamSectionShapePolyline>(lines);
+    }
     [[noreturn]] void Fail(const std::string& what) const { throw std::invalid_argument("FFRF component file " + file + " " + what + ""); }
 
   private:
@@ -174,6 +196,12 @@ void ChFfrfReductionResult::WriteFile(const std::string& file) const {
     WriteIndices(writer, "node_dof_offsets", node_dof_offsets);
     WriteMatrix(writer, "reference_positions", reference_positions);
     WriteQuaternions(writer, "reference_rotations", reference_rotations);
+    writer.Key("surface");
+    writer.StartArray();
+    for (const auto& triangle : surface)
+        for (unsigned int node : triangle)
+            writer.Uint(node);
+    writer.EndArray();
     WriteIndices(writer, "boundary_indices", boundary_indices);
     writer.Key("num_requested_modes");
     writer.Uint(num_requested_modes);
@@ -206,6 +234,28 @@ void ChFfrfReductionResult::WriteFile(const std::string& file) const {
         writer.Key("node_b");
         writer.Uint(beam.node_b);
         WriteQuaternions(writer, "reference_rotation", {beam.reference_rotation});
+        // The section shape as polylines of y, z pairs; lines of fewer than two points draw nothing and are left out.
+        std::vector<std::vector<ChVector3d>> lines;
+        if (beam.section_shape)
+            for (unsigned int i = 0; i < beam.section_shape->GetNumLines(); ++i) {
+                std::vector<ChVector3d> points(beam.section_shape->GetNumPoints(i));
+                beam.section_shape->GetPoints(i, points);
+                if (points.size() >= 2)
+                    lines.push_back(std::move(points));
+            }
+        if (!lines.empty()) {
+            writer.Key("section_shape");
+            writer.StartArray();
+            for (const auto& line : lines) {
+                writer.StartArray();
+                for (const auto& point : line) {
+                    WriteNumber(writer, point.y());
+                    WriteNumber(writer, point.z());
+                }
+                writer.EndArray();
+            }
+            writer.EndArray();
+        }
         WriteMatrix(writer, "stiffness", beam.stiffness);
         writer.EndObject();
     }
@@ -294,6 +344,8 @@ ChFfrfReductionResult ChFfrfReductionResult::ReadFile(const std::string& file) {
             result.node_dof_offsets[beam.node_b + 1] - result.node_dof_offsets[beam.node_b] != 6)
             read.Fail("has a beam whose end nodes are not 6-DOF nodes of the table");
         beam.reference_rotation = read.Quaternions(value, "reference_rotation", 1)[0];
+        if (value.HasMember("section_shape"))
+            beam.section_shape = read.SectionShape(value, "section_shape");
         beam.stiffness = read.Matrix(value, "stiffness", 12, 12);
         result.beam_recovery.push_back(beam);
     }
@@ -313,6 +365,19 @@ ChFfrfReductionResult ChFfrfReductionResult::ReadFile(const std::string& file) {
         }
         solid.stress = read.Matrix(value, "stress", 6, 12);
         result.solid_recovery.push_back(solid);
+    }
+    if (document.HasMember("surface")) {
+        const auto nodes = read.Indices(document, "surface", n);
+        if (nodes.size() % 3)
+            read.Fail("entry 'surface' does not hold triangles (a multiple of three node indices)");
+        for (size_t i = 0; i < nodes.size(); i += 3)
+            result.surface.push_back({nodes[i], nodes[i + 1], nodes[i + 2]});
+    } else {
+        // Without the entry, the surface is that of the tetrahedra.
+        ffrf_surface::SurfaceBuilder surface;
+        for (const auto& solid : result.solid_recovery)
+            surface.AddTetrahedron(solid.nodes, result.reference_positions);
+        result.surface = surface.Build(result.reference_positions);
     }
     return result;
 }

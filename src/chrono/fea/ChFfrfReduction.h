@@ -26,6 +26,7 @@
 #include <vector>
 
 #include "chrono/core/ChApiCE.h"
+#include "chrono/fea/ChBeamSectionShape.h"
 #include "chrono/fea/ChMesh.h"
 #include "chrono/fea/ChNodeFEAxyz.h"
 #include "chrono/fea/ChNodeFEAxyzrot.h"
@@ -55,13 +56,22 @@ struct ChApi ChFfrfReducedModel {
     ChMatrixDynamic<> H;                             ///< 3nq square, 3x3 blocks D_k^T M D_l in elastic-column order
 };
 
+struct ChFfrfRecoveredBeam;
+
 /// Reference Euler element data owned by the reduction, independent of the source mesh lifetime.
 struct ChApi ChFfrfBeamRecovery {
-    unsigned int element_index;            ///< source element index
-    unsigned int node_a;                   ///< source node index of end A
-    unsigned int node_b;                   ///< source node index of end B
-    ChQuaternion<> reference_rotation;     ///< element-to-reference-frame orientation
-    ChMatrixNM<double, 12, 12> stiffness;  ///< reference element axes, translations and small rotations
+    unsigned int element_index;                         ///< source element index
+    unsigned int node_a;                                ///< source node index of end A
+    unsigned int node_b;                                ///< source node index of end B
+    ChQuaternion<> reference_rotation;                  ///< element-to-reference-frame orientation
+    ChMatrixNM<double, 12, 12> stiffness;               ///< reference element axes, translations and small rotations
+    std::shared_ptr<ChBeamSectionShape> section_shape;  ///< draw shape of the source section, element axes; may be null
+
+    /// Recover the end loads and section axes of this element from the frame and the elastic state of its end nodes.
+    /// u holds the elastic displacement and rotation vector of node A, then those of node B, in frame axes: the rows of
+    /// Psi q of the two nodes. Same results as ChFfrfReductionResult::Recover for this element. Throws if an elastic
+    /// rotation reaches the principal chart cut (pi).
+    ChFfrfRecoveredBeam Recover(const ChFrame<>& frame, const ChVectorN<double, 12>& u) const;
 };
 
 /// Four-node tetrahedron of a model given as matrices, for stress recovery (ChFfrfReduction::BuildFromMatrices).
@@ -126,6 +136,12 @@ struct ChApi ChFfrfReductionResult {
     std::vector<ChFfrfBeamRecovery> beam_recovery;    ///< Euler element reference data in source element order
     std::vector<ChFfrfSolidRecovery> solid_recovery;  ///< linear tetrahedra, in source element order
 
+    /// Triangles of the outer surface of the solid elements, for display.
+    /// Node-table indices, counterclockwise seen from outside, in element order. The faces of 4- and 10-node tetrahedra
+    /// and 8- and 20-node hexahedra that belong to one element only, on their corner nodes, with quadrilateral faces
+    /// split in two triangles.
+    std::vector<std::array<unsigned int, 3>> surface;
+
     /// On-demand linear recovery from the current frame and complete elastic q (ChFfrfBody::Evaluate().q).
     /// Positions use x_F + R_F (X + Psi q); beam orientations use R_F Exp(theta) R_0.
     /// Beam end loads use the reference element stiffness, expressed in each end's current section axes with the same
@@ -140,14 +156,16 @@ struct ChApi ChFfrfReductionResult {
     void WriteVTK(const std::string& file, const ChFrame<>& frame, const ChVectorDynamic<>& q) const;
 
     /// Write the component to a versioned JSON file (format chrono-ffrf-component, version 1).
-    /// The file holds the reduced model, node table, boundary map, basis Psi and the beam and solid recovery data, with
-    /// every number in round-trip double precision.
+    /// The file holds the reduced model, node table, boundary map, basis Psi, the beam and solid recovery data and the
+    /// surface, with every number in round-trip double precision. Section shapes are written as polylines.
     /// The full M and K are not written; a component read back has them empty. Numbers are written as they are, in the
     /// units of the model.
     void WriteFile(const std::string& file) const;
     /// Read a component written by WriteFile.
     /// ChFfrfBody and Recover then work exactly as with the in-memory result; inconsistent dimensions or indices are
-    /// rejected.
+    /// rejected. Section shapes are read as ChBeamSectionShapePolyline. The surface and the section shapes are optional
+    /// entries: without them, the surface is that of the tetrahedra of the solid recovery data, and the beams have no
+    /// section shape.
     static ChFfrfReductionResult ReadFile(const std::string& file);
 };
 
@@ -195,7 +213,7 @@ class ChApi ChFfrfReduction {
     /// coherent unit system of the receiving model (positions, M, K and the tetrahedron moduli alike).
     /// Translational mass blocks must be scalar times identity (lumped or consistent solid mass). boundary: node
     /// indices to retain, in boundary order. Same reduction as Build on a mesh with these matrices; loads and
-    /// constraints of the source model are not checked. Optional tetrahedra add stress recovery.
+    /// constraints of the source model are not checked. Optional tetrahedra add stress recovery and the surface.
     static ChFfrfReductionResult BuildFromMatrices(const ChMatrixDynamic<>& positions,
                                                    const ChSparseMatrix& M,
                                                    const ChSparseMatrix& K,

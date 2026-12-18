@@ -23,6 +23,7 @@
 // Recover exposes physical outputs. Raw per-element operators stay internal.
 %ignore chrono::fea::ChFfrfReductionResult::beam_recovery;
 %ignore chrono::fea::ChFfrfReductionResult::solid_recovery;
+%ignore chrono::fea::ChFfrfReductionResult::surface;
 %ignore chrono::fea::ChFfrfBeamRecovery;
 %ignore chrono::fea::ChFfrfTetrahedron;
 %ignore chrono::fea::ChFfrfSolidRecovery;

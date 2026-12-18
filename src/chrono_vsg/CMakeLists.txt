@@ -77,6 +77,12 @@ set(CE_VSG_PLUGINS_FILES
     plugins/ChModalVisualizationVSG.cpp
     plugins/ChModalVisualizationVSG.h
 )
+if(CH_ENABLE_MODULE_FEA)
+    list(APPEND CE_VSG_PLUGINS_FILES
+        plugins/ChFfrfVisualizationVSG.cpp
+        plugins/ChFfrfVisualizationVSG.h
+    )
+endif()
 source_group("plugins" FILES ${CE_VSG_PLUGINS_FILES})
 
 set(CE_VSG_IMPL_FILES

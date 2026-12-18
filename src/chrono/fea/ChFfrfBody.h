@@ -49,8 +49,8 @@ namespace fea {
 /// Use HHT and a direct solver; explicit integrators are not supported.
 /// In the system state the body's block holds its boundary nodes, then the frame translation, the frame rotation and
 /// the modal tail. Detach links and loads on boundary nodes before removing the body from its system; links between
-/// bodies in different assemblies belong in their common parent assembly. Run-time visualization does not draw the
-/// boundary nodes.
+/// bodies in different assemblies belong in their common parent assembly. The visual systems draw neither the body nor
+/// its boundary nodes; the VSG plugin vsg3d::ChFfrfVisualizationVSG draws the deformed body from its reduction data.
 /// The frame translation velocity is absolute; its angular velocity uses the body basis.
 /// Uniform gravity acts through the inertia invariants; constant damping acts on deformation rates only.
 /// Rotational boundary deformations use the principal rotation-vector chart, away from its pi cut.

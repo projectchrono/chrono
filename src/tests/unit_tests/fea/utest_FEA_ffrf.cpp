@@ -18,6 +18,7 @@
 // =============================================================================
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
@@ -25,6 +26,7 @@
 #include <functional>
 #include <iostream>
 #include <limits>
+#include <map>
 #include <random>
 #include <sstream>
 #include <stdexcept>
@@ -38,7 +40,9 @@
 #include "chrono/fea/ChElementBeamEuler.h"
 #include "chrono/fea/ChElementHexaANCF_3813.h"
 #include "chrono/fea/ChElementHexaCorot_8.h"
+#include "chrono/fea/ChElementHexaCorot_20.h"
 #include "chrono/fea/ChElementTetraCorot_4.h"
+#include "chrono/fea/ChElementTetraCorot_10.h"
 #include "chrono/fea/ChLinkNodeFrame.h"
 #include "chrono/functions/ChFunctionPoly.h"
 #include "chrono/functions/ChFunctionRamp.h"
@@ -667,6 +671,153 @@ SpinResult Spin(const ChFfrfReductionResult& data, int steps, double boost) {
     }
     return result;
 }
+
+using Triangles = std::vector<std::array<unsigned int, 3>>;
+
+// Boxes of 0.25 x 0.1 x 0.15 in a row along x, each split into six tetrahedra of positive volume around its diagonal.
+// Quadratic tetrahedra have a node at the middle of each edge, shared with the neighboring elements; the corner nodes
+// come first and are numbered as in the linear mesh. The boundary nodes are the corners of the two end faces.
+ChFfrfReductionResult TetrahedronBar(int boxes, bool quadratic) {
+    ChSystemNSC source;
+    auto mesh = chrono_types::make_shared<ChMesh>();
+    auto material = chrono_types::make_shared<ChContinuumElastic>();
+    material->SetYoungModulus(70e9);
+    material->SetPoissonRatio(0.3);
+    material->SetDensity(2700);
+    std::vector<std::shared_ptr<ChNodeFEAxyz>> corners;
+    for (int i = 0; i <= boxes; ++i)
+        for (int c = 0; c < 4; ++c) {
+            auto node = chrono_types::make_shared<ChNodeFEAxyz>(ChVector3d(0.25 * i, 0.1 * (c & 1), 0.15 * (c >> 1)));
+            node->SetMass(0);
+            corners.push_back(node);
+            mesh->AddNode(node);
+        }
+    std::map<std::pair<ChNodeFEAxyz*, ChNodeFEAxyz*>, std::shared_ptr<ChNodeFEAxyz>> middles;
+    auto middle = [&](const std::shared_ptr<ChNodeFEAxyz>& a, const std::shared_ptr<ChNodeFEAxyz>& b) {
+        auto& node = middles[std::minmax(a.get(), b.get())];
+        if (!node) {
+            node = chrono_types::make_shared<ChNodeFEAxyz>(0.5 * (a->GetPos() + b->GetPos()));
+            node->SetMass(0);
+            mesh->AddNode(node);
+        }
+        return node;
+    };
+    const int paths[6][2] = {{1, 2}, {1, 4}, {2, 1}, {2, 4}, {4, 1}, {4, 2}};
+    for (int i = 0; i < boxes; ++i)
+        for (const auto& p : paths) {
+            // Corner c of box i: bit 0 is x, bits 1 and 2 are y and z.
+            auto corner = [&](int c) { return corners[4 * (i + (c & 1)) + (c >> 1)]; };
+            std::array<std::shared_ptr<ChNodeFEAxyz>, 4> n = {corner(0), corner(p[0]), corner(p[0] | p[1]), corner(7)};
+            if (Vdot(Vcross(n[1]->GetPos() - n[0]->GetPos(), n[2]->GetPos() - n[0]->GetPos()), n[3]->GetPos() - n[0]->GetPos()) < 0)
+                std::swap(n[1], n[2]);
+            if (quadratic) {
+                auto element = chrono_types::make_shared<ChElementTetraCorot_10>();
+                element->SetNodes(n[0], n[1], n[2], n[3], middle(n[0], n[1]), middle(n[1], n[2]), middle(n[2], n[0]), middle(n[0], n[3]), middle(n[1], n[3]), middle(n[2], n[3]));
+                element->SetMaterial(material);
+                mesh->AddElement(element);
+            } else {
+                auto element = chrono_types::make_shared<ChElementTetraCorot_4>();
+                element->SetNodes(n[0], n[1], n[2], n[3]);
+                element->SetMaterial(material);
+                mesh->AddElement(element);
+            }
+        }
+    source.Add(mesh);
+    source.Update(UpdateFlags::UPDATE_ALL_NO_VISUAL);
+    source.Setup();
+    std::vector<std::shared_ptr<ChNodeFEAxyz>> boundary(corners.begin(), corners.begin() + 4);
+    boundary.insert(boundary.end(), corners.end() - 4, corners.end());
+    return ChFfrfReduction::Build(*mesh, boundary, 2, false);
+}
+
+// The two hexahedra of Block(2) as 20-node elements, with a node at the middle of each edge.
+ChFfrfReductionResult QuadraticHexahedronPair() {
+    ChSystemNSC source;
+    auto mesh = chrono_types::make_shared<ChMesh>();
+    auto material = chrono_types::make_shared<ChContinuumElastic>();
+    material->SetYoungModulus(70e9);
+    material->SetPoissonRatio(0.3);
+    material->SetDensity(2700);
+    std::vector<std::shared_ptr<ChNodeFEAxyz>> corners;
+    const double y[] = {-0.1, -0.1, 0.1, 0.1}, z[] = {0.075, -0.075, -0.075, 0.075};
+    for (int i = 0; i <= 2; ++i)
+        for (int j = 0; j < 4; ++j) {
+            auto node = chrono_types::make_shared<ChNodeFEAxyz>(ChVector3d(i, y[j], z[j]));
+            node->SetMass(0);
+            corners.push_back(node);
+            mesh->AddNode(node);
+        }
+    std::map<std::pair<ChNodeFEAxyz*, ChNodeFEAxyz*>, std::shared_ptr<ChNodeFEAxyz>> middles;
+    auto middle = [&](const std::shared_ptr<ChNodeFEAxyz>& a, const std::shared_ptr<ChNodeFEAxyz>& b) {
+        auto& node = middles[std::minmax(a.get(), b.get())];
+        if (!node) {
+            node = chrono_types::make_shared<ChNodeFEAxyz>(0.5 * (a->GetPos() + b->GetPos()));
+            node->SetMass(0);
+            mesh->AddNode(node);
+        }
+        return node;
+    };
+    // Mid-edge nodes in the order of ChElementHexaCorot_20: the edges of the faces 0-3 and 4-7, then 0-4 to 3-7.
+    const int edges[12][2] = {{0, 1}, {1, 2}, {2, 3}, {3, 0}, {4, 5}, {5, 6}, {6, 7}, {7, 4}, {0, 4}, {1, 5}, {2, 6}, {3, 7}};
+    for (int i = 0; i < 2; ++i) {
+        auto c = [&](int k) { return corners[4 * i + k]; };
+        auto m = [&](int e) { return middle(c(edges[e][0]), c(edges[e][1])); };
+        auto element = chrono_types::make_shared<ChElementHexaCorot_20>();
+        element->SetNodes(c(0), c(1), c(2), c(3), c(4), c(5), c(6), c(7), m(0), m(1), m(2), m(3), m(4), m(5), m(6), m(7), m(8), m(9), m(10), m(11));
+        element->SetMaterial(material);
+        mesh->AddElement(element);
+    }
+    source.Add(mesh);
+    source.Update(UpdateFlags::UPDATE_ALL_NO_VISUAL);
+    source.Setup();
+    std::vector<std::shared_ptr<ChNodeFEAxyz>> boundary(corners.begin(), corners.begin() + 4);
+    boundary.insert(boundary.end(), corners.end() - 4, corners.end());
+    return ChFfrfReduction::Build(*mesh, boundary, 2, false);
+}
+
+// The oriented triangles in a canonical form (smallest node first, orientation kept), sorted.
+Triangles Canonical(Triangles triangles) {
+    for (auto& t : triangles)
+        std::rotate(t.begin(), std::min_element(t.begin(), t.end()), t.end());
+    std::sort(triangles.begin(), triangles.end());
+    return triangles;
+}
+
+// A closed surface turned outward: every edge is used once in each direction, and the volume that the triangles enclose
+// (divergence theorem) is the volume of the mesh.
+void ExpectClosedOutwardSurface(const ChFfrfReductionResult& data, size_t num_triangles, double volume) {
+    ASSERT_EQ(data.surface.size(), num_triangles);
+    std::map<std::pair<unsigned int, unsigned int>, int> edges;
+    double enclosed = 0;
+    for (const auto& t : data.surface) {
+        for (int k = 0; k < 3; ++k)
+            ++edges[{t[k], t[(k + 1) % 3]}];
+        const Eigen::Vector3d a = data.reference_positions.row(t[0]).transpose(), b = data.reference_positions.row(t[1]).transpose(),
+                              c = data.reference_positions.row(t[2]).transpose();
+        enclosed += a.dot(b.cross(c)) / 6;
+    }
+    for (const auto& edge : edges) {
+        EXPECT_EQ(edge.second, 1);
+        EXPECT_EQ(edges.count({edge.first.second, edge.first.first}), 1u);
+    }
+    EXPECT_NEAR(enclosed, volume, 1e-12 * volume);
+}
+
+// Two section shapes with the same lines, point by point; two missing shapes are the same.
+bool SameSectionShape(const std::shared_ptr<ChBeamSectionShape>& a, const std::shared_ptr<ChBeamSectionShape>& b) {
+    if (!a || !b)
+        return !a && !b;
+    if (a->GetNumLines() != b->GetNumLines())
+        return false;
+    for (unsigned int i = 0; i < a->GetNumLines(); ++i) {
+        std::vector<ChVector3d> pa(a->GetNumPoints(i)), pb(b->GetNumPoints(i));
+        a->GetPoints(i, pa);
+        b->GetPoints(i, pb);
+        if (pa != pb)
+            return false;
+    }
+    return true;
+}
 }  // namespace
 
 // Component file round trip: every stored double comes back exactly, and a run from the file repeats the in-memory run.
@@ -684,17 +835,24 @@ void CheckComponentFile(ChFfrfReductionResult data) {
         EXPECT_EQ(a.reference_rotations, b.reference_rotations);
         EXPECT_EQ(a.model.boundary_rotations, b.model.boundary_rotations);
         EXPECT_EQ(b.M.nonZeros() + b.K.nonZeros(), 0);
+        EXPECT_EQ(a.surface, b.surface);
+        EXPECT_EQ(a.beam_recovery.size(), b.beam_recovery.size());
+        for (size_t i = 0; i < std::min(a.beam_recovery.size(), b.beam_recovery.size()); ++i)
+            EXPECT_TRUE(SameSectionShape(a.beam_recovery[i].section_shape, b.beam_recovery[i].section_shape));
         return b;
     };
+    ASSERT_EQ(data.surface.size(), 20u);
     ChFfrfReduction::SetRayleighDamping(data.model, 0.5, 1e-5);
     auto read = round_trip(data);
     auto a = Spin(data, 40, 0), b = Spin(read, 40, 0);
     EXPECT_TRUE(a.energy == b.energy && a.linear == b.linear && a.angular == b.angular);
     for (size_t i = 0; i < a.displacement.size(); ++i)
         EXPECT_EQ((a.displacement[i] - b.displacement[i]).cwiseAbs().sum(), 0);
-    // Euler beam with rotational boundaries: recovery data and quaternions survive too.
+    // Euler beam with rotational boundaries: recovery data, quaternions, and the section shape survive too.
     BeamSource source;
     auto beam = source.Reduce(1);
+    ASSERT_TRUE(beam.beam_recovery[0].section_shape);
+    ASSERT_EQ(beam.beam_recovery[0].section_shape->GetNumLines(), 4u);
     ChFfrfReduction::SetModalDamping(beam.model, 0.02);
     auto beam_read = round_trip(beam);
     ASSERT_EQ(beam_read.beam_recovery.size(), 1u);
@@ -724,6 +882,26 @@ void CheckComponentFile(ChFfrfReductionResult data) {
     // Indices and sizes beyond the signed range must not wrap past the bounds checks.
     edited(beam, "\"node_a\": 0", "\"node_a\": 4294967295", "end nodes");
     edited(beam, "\"rows\": 12", "\"rows\": 4294967295", "too large");
+    edited(data, "\"surface\": [", "\"surface\": [0, ", "multiple of three");
+    edited(data, "\"surface\": [", "\"surface\": [4294967295, 0, 0, ", "'surface' holds an index outside");
+    edited(beam, "\"section_shape\": [[", "\"section_shape\": [[0, ", "'section_shape'");
+    // The surface and the section shapes are optional entries. Without them, the surface is that of the tetrahedra,
+    // and the beams have no section shape.
+    auto without = [&](const ChFfrfReductionResult& source, const std::string& key) {
+        source.WriteFile(file);
+        std::ifstream in(file);
+        std::string kept;
+        for (std::string line; std::getline(in, line);)
+            if (line.find("\"" + key + "\"") == std::string::npos)
+                kept += line + '\n';
+        in.close();
+        std::ofstream(file) << kept;
+        return ChFfrfReductionResult::ReadFile(file);
+    };
+    auto bar = TetrahedronBar(2, false);
+    EXPECT_EQ(Canonical(without(bar, "surface").surface), Canonical(bar.surface));
+    EXPECT_TRUE(without(data, "surface").surface.empty());
+    EXPECT_FALSE(without(beam, "section_shape").beam_recovery[0].section_shape);
     std::filesystem::remove(file);
 }
 
@@ -884,6 +1062,28 @@ TEST(ChFfrf, SpinConservationAndBoost) {
 
 TEST(ChFfrf, ComponentFileRoundTrip) {
     CheckComponentFile(Block(2));
+}
+
+// The outer surface of solid elements, for display: closed, turned outward, on the corner nodes.
+TEST(ChFfrf, OuterSurfaceOfSolids) {
+    // Two boxes of six tetrahedra each: 4 x 2 side faces and 2 end faces, of two triangles each.
+    const double bar_volume = 2 * 0.25 * 0.1 * 0.15;
+    auto linear = TetrahedronBar(2, false), quadratic = TetrahedronBar(2, true);
+    ExpectClosedOutwardSurface(linear, 20, bar_volume);
+    ExpectClosedOutwardSurface(quadratic, 20, bar_volume);
+    EXPECT_EQ(Canonical(quadratic.surface), Canonical(linear.surface));
+    // Two hexahedra: 10 quadrilateral faces, split in two triangles each.
+    const double block_volume = 2 * 0.2 * 0.15;
+    ExpectClosedOutwardSurface(Block(2), 20, block_volume);
+    ExpectClosedOutwardSurface(QuadraticHexahedronPair(), 20, block_volume);
+    // A model given as matrices has the surface of the tetrahedra it is given, and none without them.
+    Mat positions = linear.reference_positions.rowwise() + linear.reference_center.eigen().transpose();
+    std::vector<ChFfrfTetrahedron> tetrahedra;
+    for (const auto& solid : linear.solid_recovery)
+        tetrahedra.push_back({solid.nodes, 70e9, 0.3});
+    auto matrix = ChFfrfReduction::BuildFromMatrices(positions, linear.M, linear.K, linear.boundary_indices, 2, false, tetrahedra);
+    EXPECT_EQ(Canonical(matrix.surface), Canonical(linear.surface));
+    EXPECT_TRUE(ChFfrfReduction::BuildFromMatrices(positions, linear.M, linear.K, linear.boundary_indices, 2, false).surface.empty());
 }
 
 TEST(ChFfrf, InvarianceOnElementTypesAndBoundaryKinds) {

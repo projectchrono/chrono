@@ -19,6 +19,7 @@
 
 #include "chrono/fea/ChFfrfReduction.h"
 #include "chrono/fea/ChFfrfRotation.h"
+#include "chrono/fea/ChFfrfSurface.h"
 #include "chrono/fea/ChFfrfTolerances.h"
 #include "chrono/physics/ChSystem.h"
 #include "chrono/physics/ChLoadContainer.h"
@@ -26,6 +27,8 @@
 #include "chrono/fea/ChContactSurfaceMesh.h"
 #include "chrono/fea/ChElementBeamEuler.h"
 #include "chrono/fea/ChElementTetraCorot_4.h"
+#include "chrono/fea/ChHexahedronFace.h"
+#include "chrono/fea/ChTetrahedronFace.h"
 #include "chrono/solver/ChGeneralizedEigenSolverSym.h"
 
 #include <Eigen/Eigenvalues>
@@ -47,6 +50,7 @@
 namespace chrono {
 namespace fea {
 namespace {
+using ffrf_surface::SurfaceBuilder;
 using ffrf_tolerances::MeasuredLimit;
 using ffrf_tolerances::ScaleOperator;
 
@@ -154,6 +158,39 @@ ChQuaternion<> ChFfrfRecoveredBeam::SectionRotation(double eta) const {
     return (rotation_a * (0.5 * (1 - eta)) + b * (0.5 * (1 + eta))).GetNormalized();
 }
 
+ChFfrfRecoveredBeam ChFfrfBeamRecovery::Recover(const ChFrame<>& frame, const ChVectorN<double, 12>& u) const {
+    ChVectorN<double, 12> local;
+    const unsigned int nodes[2] = {node_a, node_b};
+    Eigen::Vector3d theta[2];
+    for (int i = 0; i < 2; ++i) {
+        theta[i] = u.segment<3>(6 * i + 3);
+        if (theta[i].norm() > CH_PI - 1e-6)
+            throw std::invalid_argument("FFRF recovery: elastic rotation of node " + std::to_string(nodes[i]) + " reaches the principal chart cut");
+        local.segment<3>(6 * i) = reference_rotation.RotateBack(ChVector3d(u.segment<3>(6 * i))).eigen();
+        local.segment<3>(6 * i + 3) = reference_rotation.RotateBack(ChVector3d(theta[i])).eigen();
+    }
+    // K_e u_e is the gradient of the element energy with respect to the end displacements and to the elastic
+    // rotation vectors theta of the end nodes. ChFfrfBody couples a rotational node through theta, so the torque
+    // it applies to the node is L(theta)^T times the moment part, L the inverse left Jacobian, in frame axes.
+    // Written in the end's current section axes Exp(theta) R_b, that torque is L(theta) times the moment part,
+    // because Exp(-theta) L(theta)^T = L(theta). The force only changes basis. The two bodies sharing a node then
+    // report the moment each applies to it, in the node's own axes.
+    const ChVectorN<double, 12> gradient = stiffness * local;
+    const Eigen::Matrix3d rb = ChMatrix33<>(reference_rotation);  // element axes to frame axes
+    ChFfrfRecoveredBeam recovered;
+    ChWrenchd* loads[2] = {&recovered.end_a, &recovered.end_b};
+    ChQuaternion<>* axes[2] = {&recovered.rotation_a, &recovered.rotation_b};
+    for (int i = 0; i < 2; ++i) {
+        ChQuaternion<> elastic;
+        elastic.SetFromRotVec(ChVector3d(theta[i]));
+        Eigen::Vector3d force = rb * gradient.segment<3>(6 * i), moment = rb * gradient.segment<3>(6 * i + 3);
+        loads[i]->force = reference_rotation.RotateBack(elastic.RotateBack(ChVector3d(force)));
+        loads[i]->torque = ChVector3d(Eigen::Vector3d(rb.transpose() * (ffrf_rotation::InverseLeft(theta[i]) * moment)));
+        *axes[i] = frame.GetRot() * elastic * reference_rotation;
+    }
+    return recovered;
+}
+
 ChFfrfRecoveredState ChFfrfReductionResult::Recover(const ChFrame<>& frame, const ChVectorDynamic<>& q) const {
     if (q.size() != Psi.cols() || !q.allFinite())
         throw std::invalid_argument("FFRF recovery q is nonfinite or incomplete");
@@ -173,37 +210,9 @@ ChFfrfRecoveredState ChFfrfReductionResult::Recover(const ChFrame<>& frame, cons
         state.nodes.emplace_back(frame.TransformPointLocalToParent(x), rotation);
     }
     for (const auto& beam : beam_recovery) {
-        ChVectorN<double, 12> local;
-        const int nodes[2] = {int(beam.node_a), int(beam.node_b)};
-        Eigen::Vector3d theta[2];
-        for (int i = 0; i < 2; ++i) {
-            int row = node_dof_offsets[nodes[i]];
-            theta[i] = u.segment<3>(row + 3);
-            if (theta[i].norm() > CH_PI - 1e-6)
-                throw std::invalid_argument("FFRF recovery: elastic rotation of node " + std::to_string(nodes[i]) + " reaches the principal chart cut");
-            local.segment<3>(6 * i) = beam.reference_rotation.RotateBack(ChVector3d(u.segment<3>(row))).eigen();
-            local.segment<3>(6 * i + 3) = beam.reference_rotation.RotateBack(ChVector3d(theta[i])).eigen();
-        }
-        // K_e u_e is the gradient of the element energy with respect to the end displacements and to the elastic
-        // rotation vectors theta of the end nodes. ChFfrfBody couples a rotational node through theta, so the torque
-        // it applies to the node is L(theta)^T times the moment part, L the inverse left Jacobian, in frame axes.
-        // Written in the end's current section axes Exp(theta) R_b, that torque is L(theta) times the moment part,
-        // because Exp(-theta) L(theta)^T = L(theta). The force only changes basis. The two bodies sharing a node then
-        // report the moment each applies to it, in the node's own axes.
-        const ChVectorN<double, 12> gradient = beam.stiffness * local;
-        const Eigen::Matrix3d rb = ChMatrix33<>(beam.reference_rotation);  // element axes to frame axes
-        ChFfrfRecoveredBeam recovered;
-        ChWrenchd* loads[2] = {&recovered.end_a, &recovered.end_b};
-        ChQuaternion<>* axes[2] = {&recovered.rotation_a, &recovered.rotation_b};
-        for (int i = 0; i < 2; ++i) {
-            ChQuaternion<> elastic;
-            elastic.SetFromRotVec(ChVector3d(theta[i]));
-            Eigen::Vector3d force = rb * gradient.segment<3>(6 * i), moment = rb * gradient.segment<3>(6 * i + 3);
-            loads[i]->force = beam.reference_rotation.RotateBack(elastic.RotateBack(ChVector3d(force)));
-            loads[i]->torque = ChVector3d(Eigen::Vector3d(rb.transpose() * (ffrf_rotation::InverseLeft(theta[i]) * moment)));
-            *axes[i] = frame.GetRot() * elastic * beam.reference_rotation;
-        }
-        state.beams.push_back(recovered);
+        ChVectorN<double, 12> ends;
+        ends << u.segment<6>(node_dof_offsets[beam.node_a]), u.segment<6>(node_dof_offsets[beam.node_b]);
+        state.beams.push_back(beam.Recover(frame, ends));
     }
     state.solids.reserve(solid_recovery.size());
     for (const auto& solid : solid_recovery) {
@@ -325,6 +334,7 @@ ChFfrfReductionResult ChFfrfReduction::BuildImpl(const fea::ChMesh& mesh,
     std::unordered_map<fea::ChNodeFEAbase*, int> index;
     std::vector<ChFfrfTetrahedron> tetrahedra;
     std::vector<unsigned int> tetrahedron_elements;
+    SurfaceBuilder surface;
     for (int i = 0; i < n; ++i) {
         auto base = mesh.GetNodes()[i];
         auto node = std::dynamic_pointer_cast<fea::ChNodeFEAxyz>(base);
@@ -465,6 +475,7 @@ ChFfrfReductionResult ChFfrfReduction::BuildImpl(const fea::ChMesh& mesh,
             for (int i = 0; i < 4; ++i)
                 rotation.block<3, 3>(3 * i, 3 * i) = ChMatrix33<>(data.reference_rotation);
             data.stiffness = rotation.transpose() * ke * rotation;
+            data.section_shape = euler->GetSection()->GetDrawShape();
             result.beam_recovery.push_back(std::move(data));
         } else if (auto tet = std::dynamic_pointer_cast<fea::ChElementTetraCorot_4>(element)) {
             std::array<unsigned int, 4> nodes;
@@ -473,8 +484,31 @@ ChFfrfReductionResult ChFfrfReduction::BuildImpl(const fea::ChMesh& mesh,
             tetrahedra.push_back({nodes, tet->GetMaterial()->GetYoungModulus(), tet->GetMaterial()->GetPoissonRatio()});
             tetrahedron_elements.push_back(element_index);
         }
+        // Faces of the solid elements on their corner nodes, for the surface.
+        if (auto tetrahedron = std::dynamic_pointer_cast<fea::ChElementTetrahedron>(element)) {
+            Eigen::Vector3d center = Eigen::Vector3d::Zero();
+            for (int i = 0; i < 4; ++i)
+                center += result.reference_positions.row(index.at(tetrahedron->GetTetrahedronNode(i).get())).transpose() / 4;
+            for (int f = 0; f < 4; ++f) {
+                fea::ChTetrahedronFace face(tetrahedron, char(f));
+                surface.AddSolidFace({unsigned(index.at(face.GetNode(0).get())), unsigned(index.at(face.GetNode(1).get())), unsigned(index.at(face.GetNode(2).get())), 0}, 3,
+                                     center);
+            }
+        } else if (auto hexahedron = std::dynamic_pointer_cast<fea::ChElementHexahedron>(element)) {
+            Eigen::Vector3d center = Eigen::Vector3d::Zero();
+            for (int i = 0; i < 8; ++i)
+                center += result.reference_positions.row(index.at(hexahedron->GetHexahedronNode(i).get())).transpose() / 8;
+            for (int f = 0; f < 6; ++f) {
+                fea::ChHexahedronFace face(hexahedron, char(f));
+                std::array<unsigned int, 4> nodes;
+                for (int k = 0; k < 4; ++k)
+                    nodes[k] = index.at(face.GetNode(k).get());
+                surface.AddSolidFace(nodes, 4, center);
+            }
+        }
         ++element_index;
     }
+    result.surface = surface.Build(result.reference_positions);
     result.M.setFromTriplets(mass_entries.begin(), mass_entries.end());
     result.K.setFromTriplets(stiffness_entries.begin(), stiffness_entries.end());
     // Release assembly storage before factorization and the rectangular invariant products.
@@ -629,6 +663,10 @@ ChFfrfReductionResult ChFfrfReduction::BuildFromMatrices(const ChMatrixDynamic<>
     for (unsigned int t = 0; t < order.size(); ++t)
         order[t] = t;
     AppendSolidRecovery(result, tetrahedra, order);
+    SurfaceBuilder surface;
+    for (const auto& tet : tetrahedra)
+        surface.AddTetrahedron(tet.nodes, positions);
+    result.surface = surface.Build(positions);
     std::vector<bool> retained(n, false);
     for (int boundary_index = 0; boundary_index < int(boundary.size()); ++boundary_index) {
         const unsigned int id = boundary[boundary_index];

@@ -34,6 +34,9 @@ endif()
 
 # Add demos that require VSG run-time visualization
 if(CH_ENABLE_MODULE_VSG)
+    set(FEA_DEMOS ${FEA_DEMOS}
+        demo_FEA_ffrf_visualization
+    )
     if(CH_ENABLE_MODULE_PARDISO_MKL)
     set(FEA_DEMOS ${FEA_DEMOS}
         demo_FEA_checkpoint

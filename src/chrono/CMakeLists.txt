@@ -541,6 +541,7 @@ set(Chrono_fea_ffrf_HEADERS
     fea/ChFfrfHistoryWriter.h
     fea/ChFfrfNastranLoader.h
     fea/ChFfrfRotation.h
+    fea/ChFfrfSurface.h
     fea/ChFfrfTolerances.h
     )
 source_group(fea\\ffrf FILES ${Chrono_fea_ffrf_SOURCES} ${Chrono_fea_ffrf_HEADERS})
