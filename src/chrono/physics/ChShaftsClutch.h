@@ -25,9 +25,13 @@ namespace chrono {
 /// torque, against the slip. The VI solvers (ChSolverVI: PSOR, APGD, BB, ADMM and the others) solve the clutch as a
 /// constraint with a bounded reaction, within each step. The linear solvers (ChSolverLS: the direct and the Krylov
 /// solvers) solve equalities only. With them, the clutch is either stuck (the relative rotation of the two shafts is
-/// held) or slipping (the limit torque acts against the slip) for a whole step, as decided at the start of the step:
-/// it starts slipping when its reaction exceeded the same limit in the last two steps, and sticks again when the slip
-/// stopped or reversed. A change then lags by one or two steps.
+/// held) or slipping (the limit torque acts against the slip) for a whole step, as decided at the start of the step: it
+/// starts slipping when its reaction exceeded the same limit in the last two steps, and sticks again when the slip
+/// stopped or reversed. A change then lags by one or two steps. With a direct solver, a stuck clutch is slightly
+/// compliant (relative to the inertias of its shafts), so that stuck couplings that over-constrain their shafts, such
+/// as a locked differential with both brakes of its axle, can still be solved. With HHT, the shaft speeds oscillate for
+/// some tens of steps after the clutch sticks, strongly so when an imposed motion acts through it; the implicit Euler
+/// integrators show no such oscillation.
 class ChApi ChShaftsClutch : public ChShaftsCouple {
   public:
     ChShaftsClutch();

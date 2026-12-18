@@ -18,12 +18,28 @@
 #include "chrono/physics/ChShaft.h"
 #include "chrono/physics/ChShaftsClutch.h"
 #include "chrono/physics/ChSystem.h"
+#include "chrono/solver/ChDirectSolverLS.h"
 #include "chrono/solver/ChSolverLS.h"
 
 namespace chrono {
 
 // Register into the object factory, to enable run-time dynamic creation and persistence
 CH_FACTORY_REGISTER(ChShaftsClutch)
+
+// Compliance of a stuck clutch with a direct solver, relative to the sum of the inverse inertias of its shafts. It
+// keeps the system matrix regular when stuck couplings over-constrain the shafts (for example a locked differential
+// with both brakes of its axle), and it changes the motion of the shafts by a negligible amount.
+static const double stuck_compliance = 1e-8;
+
+// Sum of the inverse inertias of the active shafts
+static double InverseInertia(const ChShaft* shaft_1, const ChShaft* shaft_2) {
+    double w = 0;
+    if (shaft_1->IsActive())
+        w += 1 / shaft_1->GetInertia();
+    if (shaft_2->IsActive())
+        w += 1 / shaft_2->GetInertia();
+    return w;
+}
 
 ChShaftsClutch::ChShaftsClutch()
     : active(true),
@@ -257,11 +273,13 @@ void ChShaftsClutch::ConstraintsFbLoadForces(double factor) {
 
 void ChShaftsClutch::LoadConstraintJacobians() {
     // A slipping clutch (linear solvers): no Jacobian, and a compliance so that the multiplier is zero. The number of
-    // constraints, and the sparsity pattern of the system matrix, do not change.
+    // constraints, and the sparsity pattern of the system matrix, do not change. A stuck clutch with a direct solver: a
+    // small compliance (see stuck_compliance).
     const bool slipping = IsSlipping();
+    const bool direct = m_linear && std::dynamic_pointer_cast<ChDirectSolverLS>(system->GetSolver());
     constraint.Get_Cq_a()(0) = slipping ? 0.0 : 1.0;
     constraint.Get_Cq_b()(0) = slipping ? 0.0 : -1.0;
-    constraint.SetComplianceTerm(slipping ? 1.0 : 0.0);
+    constraint.SetComplianceTerm(slipping ? 1.0 : (direct ? stuck_compliance * InverseInertia(shaft1, shaft2) : 0.0));
 }
 
 void ChShaftsClutch::ConstraintsFetch_react(double factor) {
