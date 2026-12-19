@@ -19,11 +19,15 @@
 #include <string>
 
 #include "chrono/core/ChDataPath.h"
+#include "chrono/functions/ChFunctionConst.h"
 #include "chrono/input_output/ChCheckpointASCII.h"
 #include "chrono/physics/ChShaftBodyConstraint.h"
 #include "chrono/physics/ChShaftsClutch.h"
 #include "chrono/physics/ChShaftsFreewheel.h"
 #include "chrono/physics/ChShaftsGear.h"
+#include "chrono/physics/ChShaftsGearbox.h"
+#include "chrono/physics/ChShaftsGearboxAngled.h"
+#include "chrono/physics/ChShaftsMotorSpeed.h"
 #include "chrono/physics/ChShaftsPlanetary.h"
 #include "chrono/physics/ChShaftsTorsionSpring.h"
 
@@ -782,3 +786,223 @@ TEST_P(ChShaftsFreewheelTest, redundant) {
 }
 
 INSTANTIATE_TEST_SUITE_P(Physics, ChShaftsFreewheelTest, ::testing::ValuesIn(solver_cases), SolverCaseName);
+
+// -----------------------------------------------------------------------------
+// Constraints imposed at velocity level only: gearboxes with a body as truss, shaft-body couplings, and gears, planetary
+// gears and speed motors that do not track the phase or the angle. A step of any integrator, and the velocity level of
+// the assembly, remove an error of the constrained speeds: those that solve for the new velocities impose the speed
+// relations on them, and those that iterate on increments drive the residuals of the speed relations to zero.
+// -----------------------------------------------------------------------------
+
+const SolverCase speed_cases[] = {{"SparseQR_EulerLinearized", ChSolver::Type::SPARSE_QR, ChTimestepper::Type::EULER_IMPLICIT_LINEARIZED},
+                                  {"SparseQR_EulerProjected", ChSolver::Type::SPARSE_QR, ChTimestepper::Type::EULER_IMPLICIT_PROJECTED},
+                                  {"SparseQR_Euler", ChSolver::Type::SPARSE_QR, ChTimestepper::Type::EULER_IMPLICIT},
+                                  {"SparseQR_Trapezoidal", ChSolver::Type::SPARSE_QR, ChTimestepper::Type::TRAPEZOIDAL},
+                                  {"SparseQR_TrapezoidalLinearized", ChSolver::Type::SPARSE_QR, ChTimestepper::Type::TRAPEZOIDAL_LINEARIZED},
+                                  {"SparseQR_Newmark", ChSolver::Type::SPARSE_QR, ChTimestepper::Type::NEWMARK},
+                                  {"SparseQR_HHT", ChSolver::Type::SPARSE_QR, ChTimestepper::Type::HHT}};
+
+// Shafts of unit inertia joined to each other, and to a free body that spins and moves, by all the constraints imposed
+// at velocity level only, with initial speeds that violate every speed relation
+struct SpeedConstraintModel {
+    ChSystemNSC sys;
+    std::shared_ptr<ChBody> body;
+    std::shared_ptr<ChShaft> gearbox_in, gearbox_out;    // gearbox with ratio 0.24, on the body about z
+    std::shared_ptr<ChShaft> angled_in, angled_out;      // angled gearbox with ratio 2, on the body about x and y
+    std::shared_ptr<ChShaft> rotation_shaft;             // rotation of the body about rotation_dir
+    std::shared_ptr<ChShaft> translation_shaft;          // speed of a point of the body along translation_dir
+    std::shared_ptr<ChShaft> gear_in, gear_out;          // gear with ratio 3
+    std::shared_ptr<ChShaft> carrier, planet1, planet2;  // differential: w_carrier = (w_planet1 + w_planet2) / 2
+    std::shared_ptr<ChShaft> motor_out, motor_in;        // speed motor with speed 3
+    ChVector3d gearbox_dir = VECT_Z;
+    ChVector3d angled_dir1 = VECT_X;
+    ChVector3d angled_dir2 = VECT_Y;
+    ChVector3d rotation_dir = ChVector3d(0, 0.6, 0.8);
+    ChVector3d translation_dir = VECT_X;
+    ChVector3d translation_pos = ChVector3d(0.2, 0.1, -0.3);
+
+    std::shared_ptr<ChShaft> AddShaft(double speed) {
+        auto shaft = chrono_types::make_shared<ChShaft>();
+        shaft->SetInertia(1);
+        shaft->SetPosDt(speed);
+        sys.AddShaft(shaft);
+        return shaft;
+    }
+
+    explicit SpeedConstraintModel(const SolverCase& c) {
+        sys.SetGravitationalAcceleration(VNULL);
+        sys.SetSolverType(c.solver);
+        sys.SetTimestepperType(c.integrator);
+        if (auto hht = std::dynamic_pointer_cast<ChTimestepperHHT>(sys.GetTimestepper()))
+            hht->SetStepControl(false);
+
+        body = chrono_types::make_shared<ChBody>();
+        body->SetMass(2);
+        body->SetInertiaXX(ChVector3d(1, 2, 3));
+        body->SetRot(QuatFromAngleZ(CH_PI / 6));
+        body->SetPosDt(ChVector3d(1, 2, 0));
+        body->SetAngVelLocal(ChVector3d(0.5, -0.3, 0.8));
+        sys.AddBody(body);
+
+        gearbox_in = AddShaft(10);
+        gearbox_out = AddShaft(0);
+        auto gearbox = chrono_types::make_shared<ChShaftsGearbox>();
+        gearbox->Initialize(gearbox_in, gearbox_out, body, gearbox_dir);
+        gearbox->SetTransmissionRatio(0.24);
+        sys.Add(gearbox);
+
+        angled_in = AddShaft(3);
+        angled_out = AddShaft(-1);
+        auto angled = chrono_types::make_shared<ChShaftsGearboxAngled>();
+        angled->Initialize(angled_in, angled_out, body, angled_dir1, angled_dir2);
+        angled->SetTransmissionRatio(2);
+        sys.Add(angled);
+
+        rotation_shaft = AddShaft(4);
+        auto rotation = chrono_types::make_shared<ChShaftBodyRotation>();
+        rotation->Initialize(rotation_shaft, body, rotation_dir);
+        sys.Add(rotation);
+
+        translation_shaft = AddShaft(0);
+        auto translation = chrono_types::make_shared<ChShaftBodyTranslation>();
+        translation->Initialize(translation_shaft, body, translation_dir, translation_pos);
+        sys.Add(translation);
+
+        gear_in = AddShaft(1);
+        gear_out = AddShaft(0);
+        auto gear = chrono_types::make_shared<ChShaftsGear>();
+        gear->Initialize(gear_in, gear_out);
+        gear->SetTransmissionRatio(3);
+        gear->AvoidPhaseDrift(false);
+        sys.Add(gear);
+
+        carrier = AddShaft(1);
+        planet1 = AddShaft(4);
+        planet2 = AddShaft(0);
+        auto planetary = chrono_types::make_shared<ChShaftsPlanetary>();
+        planetary->Initialize(carrier, planet1, planet2);
+        planetary->SetTransmissionRatios(1, -0.5, -0.5);
+        planetary->AvoidPhaseDrift(false);
+        sys.Add(planetary);
+
+        motor_out = AddShaft(0);
+        motor_in = AddShaft(0);
+        auto motor = chrono_types::make_shared<ChShaftsMotorSpeed>();
+        motor->Initialize(motor_out, motor_in);
+        motor->SetSpeedFunction(chrono_types::make_shared<ChFunctionConst>(3));
+        motor->AvoidDrift(false);
+        sys.Add(motor);
+    }
+
+    // Residuals of the speed relations, as the left-hand sides of the constraint equations
+    std::vector<double> SpeedResiduals() const {
+        ChVector3d w = body->GetAngVelLocal();
+        ChVector3d v = body->GetPosDt();
+        return {0.24 * gearbox_in->GetPosDt() - gearbox_out->GetPosDt() + 0.76 * Vdot(gearbox_dir, w),
+                2 * angled_in->GetPosDt() - angled_out->GetPosDt() + Vdot(2 * angled_dir1 - angled_dir2, w),
+                Vdot(Vnorm(rotation_dir), w) - rotation_shaft->GetPosDt(),
+                Vdot(body->TransformDirectionLocalToParent(translation_dir), v) + Vdot(Vcross(translation_pos, translation_dir), w) - translation_shaft->GetPosDt(),
+                3 * gear_in->GetPosDt() - gear_out->GetPosDt(),
+                carrier->GetPosDt() - 0.5 * planet1->GetPosDt() - 0.5 * planet2->GetPosDt(),
+                motor_out->GetPosDt() - motor_in->GetPosDt() - 3};
+    }
+
+    // Residuals of the speed relations differentiated in time, as the left-hand sides of the acceleration-level
+    // constraint equations; for the point of the body, d/dt (R d) = R (w x d) with the angular velocity w in the body frame
+    std::vector<double> AccelerationResiduals() const {
+        ChVector3d w = body->GetAngVelLocal();
+        ChVector3d wdt = body->GetAngAccLocal();
+        ChVector3d v = body->GetPosDt();
+        ChVector3d vdt = body->GetPosDt2();
+        return {0.24 * gearbox_in->GetPosDt2() - gearbox_out->GetPosDt2() + 0.76 * Vdot(gearbox_dir, wdt),
+                2 * angled_in->GetPosDt2() - angled_out->GetPosDt2() + Vdot(2 * angled_dir1 - angled_dir2, wdt),
+                Vdot(Vnorm(rotation_dir), wdt) - rotation_shaft->GetPosDt2(),
+                Vdot(body->TransformDirectionLocalToParent(Vcross(w, translation_dir)), v) + Vdot(body->TransformDirectionLocalToParent(translation_dir), vdt) +
+                    Vdot(Vcross(translation_pos, translation_dir), wdt) - translation_shaft->GetPosDt2(),
+                3 * gear_in->GetPosDt2() - gear_out->GetPosDt2(),
+                carrier->GetPosDt2() - 0.5 * planet1->GetPosDt2() - 0.5 * planet2->GetPosDt2(),
+                motor_out->GetPosDt2() - motor_in->GetPosDt2()};
+    }
+};
+
+class ChShaftsSpeedConstraintTest : public ::testing::TestWithParam<SolverCase> {};
+
+TEST_P(ChShaftsSpeedConstraintTest, speed_errors) {
+    SpeedConstraintModel m(GetParam());
+    for (double res : m.SpeedResiduals())
+        ASSERT_GT(std::abs(res), 0.1);
+
+    // The integrators that solve one linear system per step take the Jacobians at the start of the step (or at a
+    // predicted state), so the relation of the point of the body (index 3), whose Jacobian turns with the body, holds to
+    // first order in the step size
+    auto type = GetParam().integrator;
+    bool linearized =
+        type == ChTimestepper::Type::EULER_IMPLICIT_LINEARIZED || type == ChTimestepper::Type::EULER_IMPLICIT_PROJECTED || type == ChTimestepper::Type::TRAPEZOIDAL_LINEARIZED;
+    auto tolerance = [&](size_t i) { return i == 3 && linearized ? 2e-3 : 1e-6; };
+
+    // One step removes the errors, and the speed relations hold while the body spins and moves
+    ASSERT_TRUE(m.sys.DoStepDynamics(1e-3));
+    auto res1 = m.SpeedResiduals();
+    for (size_t i = 0; i < res1.size(); i++)
+        EXPECT_NEAR(res1[i], 0, tolerance(i)) << "after one step, relation " << i;
+
+    while (m.sys.GetChTime() < 0.2 - 1e-9)
+        ASSERT_TRUE(m.sys.DoStepDynamics(1e-3));
+    auto res2 = m.SpeedResiduals();
+    for (size_t i = 0; i < res2.size(); i++)
+        EXPECT_NEAR(res2[i], 0, tolerance(i)) << "at 0.2 s, relation " << i;
+}
+
+TEST_P(ChShaftsSpeedConstraintTest, overwritten_speed) {
+    // An input shaft driven by the torque T = 500 through a gearbox with ratio t = 0.24 on a fixed truss, with the speed
+    // of the output shaft set to zero before every step, as by a shaft transmission on a driveline that keeps it still.
+    // Through the stopped output shaft, the gearbox holds the input shaft: in each step of size h, the input shaft
+    // reaches the speed h T / (J t^2) = 8.681, with J = 0.5 the inertia of each shaft, at which the gearbox passes the
+    // torque T / t = 2083.3 to the output shaft.
+    ChSystemNSC sys;
+    sys.SetGravitationalAcceleration(VNULL);
+    sys.SetSolverType(GetParam().solver);
+    sys.SetTimestepperType(GetParam().integrator);
+    if (auto hht = std::dynamic_pointer_cast<ChTimestepperHHT>(sys.GetTimestepper()))
+        hht->SetStepControl(false);
+    auto truss = chrono_types::make_shared<ChBody>();
+    truss->SetFixed(true);
+    sys.AddBody(truss);
+    auto input = chrono_types::make_shared<ChShaft>();
+    input->SetInertia(0.5);
+    input->SetAppliedLoad(500);
+    sys.AddShaft(input);
+    auto output = chrono_types::make_shared<ChShaft>();
+    output->SetInertia(0.5);
+    sys.AddShaft(output);
+    auto gearbox = chrono_types::make_shared<ChShaftsGearbox>();
+    ChVector3d dir = VECT_X;
+    gearbox->Initialize(input, output, truss, dir);
+    gearbox->SetTransmissionRatio(0.24);
+    sys.Add(gearbox);
+
+    const double step = 5e-4;
+    while (sys.GetChTime() < 0.3 - 1e-9) {
+        output->SetPosDt(0);
+        ASSERT_TRUE(sys.DoStepDynamics(step));
+    }
+    EXPECT_NEAR(0.24 * input->GetPosDt() - output->GetPosDt(), 0, 1e-6);
+    EXPECT_NEAR(input->GetPosDt(), step * 500 / (0.5 * 0.24 * 0.24), 1e-2 * 8.681);
+    EXPECT_NEAR(gearbox->GetReaction2(), 500 / 0.24, 1e-2 * 2083.3);
+}
+
+INSTANTIATE_TEST_SUITE_P(Physics, ChShaftsSpeedConstraintTest, ::testing::ValuesIn(speed_cases), SolverCaseName);
+
+TEST(ChShaftsSpeedConstraint, assembly) {
+    // The velocity level of the assembly removes the errors of the constrained speeds, and its acceleration level
+    // satisfies the speed relations differentiated in time, including the term of the point of the body that turns
+    // with it
+    SpeedConstraintModel m(speed_cases[0]);
+    ASSERT_EQ(m.sys.DoAssembly(AssemblyAnalysis::Level::VELOCITY | AssemblyAnalysis::Level::ACCELERATION), AssemblyAnalysis::ExitFlag::SUCCESS);
+    auto res = m.SpeedResiduals();
+    for (size_t i = 0; i < res.size(); i++)
+        EXPECT_NEAR(res[i], 0, 1e-10) << "speed relation " << i;
+    auto acc = m.AccelerationResiduals();
+    for (size_t i = 0; i < acc.size(); i++)
+        EXPECT_NEAR(acc[i], 0, 1e-6) << "acceleration relation " << i;
+}

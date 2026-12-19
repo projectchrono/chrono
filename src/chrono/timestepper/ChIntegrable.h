@@ -224,9 +224,10 @@ class ChApi ChIntegrable {
     /// Increment a vector Qc (usually the residual in a Newton Raphson iteration
     /// for solving an implicit integration step, constraint part) with the term C:
     ///    Qc += c*C
+    /// Constraints imposed at velocity level only add c_vel times the residual of their speed relation Cq*v + b = 0.
     virtual void LoadConstraint_C(ChVectorDynamic<>& Qc,        ///< result: the Qc residual, Qc += c*C
                                   const double c,               ///< scaling factor
-                                  const double c_vel,           ///< scaling factor for constraints at speed level 
+                                  const double c_vel,           ///< scaling factor for constraints at speed level
                                   const bool do_clamp = false,  ///< enable optional clamping of Qc
                                   const double mclam = 1e30     ///< clamping value
     ) {
@@ -236,6 +237,7 @@ class ChApi ChIntegrable {
     /// Increment a vector Qc (usually the residual in a Newton Raphson iteration
     /// for solving an implicit integration step, constraint part) with the term Ct = partial derivative dC/dt:
     ///    Qc += c*Ct
+    /// Constraints imposed at velocity level only add c_vel times the term b of their speed relation Cq*v + b = 0.
     virtual void LoadConstraint_Ct(ChVectorDynamic<>& Qc,  ///< result: the Qc residual, Qc += c*Ct
                                    const double c,         ///< a scaling factor
                                    const double c_vel      ///< scaling factor for constraints at speed level
@@ -421,9 +423,10 @@ class ChApi ChIntegrableIIorder : public ChIntegrable {
     /// Increment a vector Qc (usually the residual in a Newton Raphson iteration
     /// for solving an implicit integration step, constraint part) with the term C:
     ///    Qc += c*C
+    /// Constraints imposed at velocity level only add c_vel times the residual of their speed relation Cq*v + b = 0.
     virtual void LoadConstraint_C(ChVectorDynamic<>& Qc,        ///< result: the Qc residual, Qc += c*C
                                   const double c,               ///< scaling factor
-                                  const double c_vel,           ///< scaling factor for constraints at speed level 
+                                  const double c_vel,           ///< scaling factor for constraints at speed level
                                   const bool do_clamp = false,  ///< enable optional clamping of Qc
                                   const double mclam = 1e30     ///< clamping value
                                   ) override {
@@ -435,6 +438,7 @@ class ChApi ChIntegrableIIorder : public ChIntegrable {
     /// Increment a vector Qc (usually the residual in a Newton Raphson iteration
     /// for solving an implicit integration step, constraint part) with the term Ct = partial derivative dC/dt:
     ///    Qc += c*Ct
+    /// Constraints imposed at velocity level only add c_vel times the term b of their speed relation Cq*v + b = 0.
     virtual void LoadConstraint_Ct(ChVectorDynamic<>& Qc,  ///< result: the Qc residual, Qc += c*Ct
                                    const double c,         ///< a scaling factor
                                    const double c_vel      ///< scaling factor for constraints at speed level
@@ -454,11 +458,11 @@ class ChApi ChIntegrableIIorder : public ChIntegrable {
 
     /// Increment a vector Qc with the bias b of the acceleration-level constraint equations Cq*a + b = 0.
     ///    Qc += c*b
-    /// For a constraint at position level, b is the derivative of the velocity residual Cq*v + Ct along the motion at
-    /// fixed v. For a constraint at speed level, b is the derivative of the constraint itself (the Jacobian of such a
-    /// constraint must not depend on x). Both are obtained by finite differences: the states (x + s*v, v, T + s) at two
-    /// times s are scattered to the system with the given update flags (which must include the Jacobians), and the state
-    /// (x, v, T) is scattered back at the end.
+    /// The bias b is the derivative of the velocity residual Cq*v + Ct along the motion at fixed v. For a constraint
+    /// imposed at velocity level only, Ct is the term of its speed relation that is not Cq*v (see LoadConstraint_Ct), so
+    /// that this residual is the speed relation itself. The bias is obtained by finite differences: the states
+    /// (x + s*v, v, T + s) at two times s are scattered to the system with the given update flags (which must include the
+    /// Jacobians), and the state (x, v, T) is scattered back at the end.
     /// - If look_ahead is true, s = 2*interval and s = interval. No state before the current one is used, so b is the
     ///   derivative with which the motion continues, also where the command of a motor starts, or its acceleration jumps.
     /// - Otherwise, s = interval and s = -interval (central differences). At a jump of the acceleration, b is the mean of

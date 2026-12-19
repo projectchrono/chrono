@@ -145,14 +145,16 @@ void ChShaftsMotorSpeed::IntLoadConstraint_C(const unsigned int off_L,  // offse
                                              bool do_clamp,             // apply clamping to c*C?
                                              double recovery_clamp      // value for min/max clamping of c*C
 ) {
+    if (!avoid_drift) {
+        // Imposed at velocity level only: residual of the speed relation
+        Qc(off_L) += c_vel * (GetMotorPosDt() - motor_function->GetVal(GetChTime()));
+        return;
+    }
+
     // Add the time-dependent term in residual C as
     //   C = d_error - d_setpoint - d_offset
     // with d_error = x_pos_A-x_pos_B, and d_setpoint = x(t)
-    double C;
-    if (avoid_drift)
-        C = GetMotorPos() - aux_dt - rot_offset;
-    else
-        C = 0.0;
+    double C = GetMotorPos() - aux_dt - rot_offset;
 
     double res = c * C;
 
@@ -167,8 +169,9 @@ void ChShaftsMotorSpeed::IntLoadConstraint_Ct(const unsigned int off_L,  // offs
                                               const double c,            ///< a scaling factor
                                               const double c_vel         ///< the scaling factor if the constraint is at speed level
 ) {
+    // Term -f(t) of the speed relation; with drift avoidance, the constraint is at position level
     double ct = -motor_function->GetVal(GetChTime());
-    Qc(off_L) += c * ct;
+    Qc(off_L) += (avoid_drift ? c : c_vel) * ct;
 }
 
 void ChShaftsMotorSpeed::IntToDescriptor(const unsigned int off_v,  // offset in v, R

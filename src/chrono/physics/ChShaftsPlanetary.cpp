@@ -105,9 +105,13 @@ void ChShaftsPlanetary::IntLoadConstraint_C(const unsigned int off_L,  // offset
     if (!m_active)
         return;
 
+    if (!m_avoid_phase_drift) {
+        // speed relation only: residual is  c_vel * speed violation
+        Qc(off_L) += c_vel * (m_r1 * m_shaft1->GetPosDt() + m_r2 * m_shaft2->GetPosDt() + m_r3 * m_shaft3->GetPosDt());
+        return;
+    }
+
     double res = m_r1 * (m_shaft1->GetPos() - m_phase1) + m_r2 * (m_shaft2->GetPos() - m_phase2) + m_r3 * (m_shaft3->GetPos() - m_phase3);
-    if (!m_avoid_phase_drift)
-        res = 0;
 
     double cnstr_violation = c * res;
 

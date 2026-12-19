@@ -72,15 +72,10 @@ void ChShaftBodyRotation::IntLoadConstraint_C(const unsigned int off_L,  // offs
                                               bool do_clamp,             // apply clamping to c*C?
                                               double recovery_clamp      // value for min/max clamping of c*C
 ) {
-    double res = 0;  // no residual, allow drifting
+    // Imposed at velocity level only (the shaft may drift in phase): residual of the speed relation
+    double res = Vdot(shaft_dir, body->GetAngVelLocal()) - shaft->GetPosDt();
 
-    double cnstr_violation = c * res;
-
-    if (do_clamp) {
-        cnstr_violation = std::min(std::max(cnstr_violation, -recovery_clamp), recovery_clamp);
-    }
-
-    Qc(off_L) += cnstr_violation;
+    Qc(off_L) += c_vel * res;
 }
 
 void ChShaftBodyRotation::IntToDescriptor(const unsigned int off_v,
@@ -229,15 +224,11 @@ void ChShaftBodyTranslation::IntLoadConstraint_C(const unsigned int off_L,  // o
                                                  bool do_clamp,             // apply clamping to c*C?
                                                  double recovery_clamp      // value for min/max clamping of c*C
 ) {
-    double res = 0;  // no residual, allow drifting
+    // Imposed at velocity level only (the shaft may drift in position): residual of the speed relation, with the speed
+    // of the point along the direction, both fixed to the body
+    double res = Vdot(body->TransformDirectionLocalToParent(shaft_dir), body->GetPosDt()) + Vdot(Vcross(shaft_pos, shaft_dir), body->GetAngVelLocal()) - shaft->GetPosDt();
 
-    double cnstr_violation = c * res;
-
-    if (do_clamp) {
-        cnstr_violation = std::min(std::max(cnstr_violation, -recovery_clamp), recovery_clamp);
-    }
-
-    Qc(off_L) += cnstr_violation;
+    Qc(off_L) += c_vel * res;
 }
 
 void ChShaftBodyTranslation::IntToDescriptor(const unsigned int off_v,

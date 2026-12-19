@@ -124,11 +124,13 @@ void ChShaftsGear::IntLoadConstraint_C(const unsigned int off_L,
     if (this->is_compliant) {
         // nothing to do - Qc as zero in case of compliant gear teeth
 
+    } else if (!avoid_phase_drift) {
+        // speed relation only: residual is  c_vel * speed violation
+        Qc(off_L) += c_vel * (this->ratio * this->shaft1->GetPosDt() - this->shaft2->GetPosDt());
+
     } else {
         // rigid constraint: residual is  c * constraint violation
         double res = this->ratio * (this->shaft1->GetPos() - phase1) + -1.0 * (this->shaft2->GetPos() - phase2);
-        if (!avoid_phase_drift)
-            res = 0;
 
         double cnstr_violation = c * res;
 

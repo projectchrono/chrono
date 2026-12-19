@@ -870,6 +870,7 @@ class ChApi ChSystem : public ChIntegrableIIorder {
 
     /// Increment a vector Qc with the term C:
     ///    Qc += c*C
+    /// Constraints imposed at velocity level only add c_vel times the residual of their speed relation Cq*v + b = 0.
     virtual void LoadConstraint_C(ChVectorDynamic<>& Qc,        ///< result: the Qc residual, Qc += c*C
                                   const double c,               ///< a scaling factor
                                   const double c_vel,           ///< scaling factor for constraints at speed level
@@ -879,6 +880,7 @@ class ChApi ChSystem : public ChIntegrableIIorder {
 
     /// Increment a vector Qc with the term Ct = partial derivative dC/dt:
     ///    Qc += c*Ct
+    /// Constraints imposed at velocity level only add c_vel times the term b of their speed relation Cq*v + b = 0.
     virtual void LoadConstraint_Ct(ChVectorDynamic<>& Qc,  ///< result: the Qc residual, Qc += c*Ct
                                    const double c,         ///< a scaling factor
                                    const double c_vel      ///< scaling factor for constraints at speed level

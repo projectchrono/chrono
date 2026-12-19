@@ -95,15 +95,10 @@ void ChShaftsGearbox::IntLoadConstraint_C(const unsigned int off_L,
                                           const double c_vel,  
                                           bool do_clamp,
                                           double recovery_clamp) {
-    double res = 0;  // no residual anyway! allow drifting...
+    // Imposed at velocity level only (the shafts may drift in phase): residual of the speed relation
+    double res = r1 * shaft1->GetPosDt() + r2 * shaft2->GetPosDt() + r3 * Vdot(shaft_dir, body->GetAngVelLocal());
 
-    double cnstr_violation = c * res;
-
-    if (do_clamp) {
-        cnstr_violation = std::min(std::max(cnstr_violation, -recovery_clamp), recovery_clamp);
-    }
-
-    Qc(off_L) += cnstr_violation;
+    Qc(off_L) += c_vel * res;
 }
 
 void ChShaftsGearbox::IntToDescriptor(const unsigned int off_v,
