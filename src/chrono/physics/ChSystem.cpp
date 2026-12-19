@@ -2383,7 +2383,7 @@ void ChSystem::ArchiveOut(ChArchiveOut& archive_out) {
     archive_out.VersionWrite<ChSystem>();
 
     // serialize underlying assembly
-    archive_out << CHNVP(assembly);
+    archive_out << CHNVP(assembly, NVP_MIGRATION_TRAVERSE);
 
     // serialize all member data:
 
@@ -2415,7 +2415,7 @@ void ChSystem::ArchiveIn(ChArchiveIn& archive_in) {
     /*int version =*/archive_in.VersionRead<ChSystem>();
 
     // deserialize underlying assembly
-    archive_in >> CHNVP(assembly);
+    archive_in >> CHNVP(assembly, NVP_MIGRATION_TRAVERSE);
 
     // stream in all member data:
 

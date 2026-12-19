@@ -61,6 +61,9 @@ class ChApi ChForce : public ChObj {
     /// Sets the parent body (the force belongs to this rigid body)
     void SetBody(ChBody* newRB) { Body = newRB; }
 
+    /// Delegate spatial migration filtering to the parent body.
+    bool TestMigrationFilter(ChFilter& filter);
+
     /// Sets the mode (force or torque)
     void SetMode(ForceType m_mode) { mode = m_mode; }
     ForceType GetMode() const { return mode; }

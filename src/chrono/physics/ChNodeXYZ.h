@@ -38,6 +38,9 @@ class ChApi ChNodeXYZ : public virtual ChNodeBase, public ChLoadableUVW {
     // Position of the node - in absolute csys.
     const ChVector3d& GetPos() const { return pos; }
 
+    /// Test the absolute node position against a migration filter.
+    bool TestMigrationFilter(ChFilter& filter);
+
     // Position of the node - in absolute csys.
     void SetPos(const ChVector3d& mpos) { pos = mpos; }
 

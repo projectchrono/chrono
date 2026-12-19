@@ -627,6 +627,103 @@ void my_reflection_example() {
     }
 }
 
+// Example on how to use filtered migration through the same ArchiveIn/ArchiveOut API.
+class myMigrationEmployee {
+  public:
+    myMigrationEmployee(int age = 0, int tag = -1) : age(age), tag(tag) {}
+
+    void ArchiveOut(ChArchiveOut& archive_out) { archive_out << CHNVP(age) << CHNVP(tag); }
+    void ArchiveIn(ChArchiveIn& archive_in) { archive_in >> CHNVP(age) >> CHNVP(tag); }
+
+    bool TestMigrationFilter(ChFilter& filter);
+
+    int GetTag() const { return tag; }
+    void SetTag(int value) { tag = value; }
+
+    int age;
+    int tag;
+};
+
+class myFilterAge : public ChFilter {
+  public:
+    myFilterAge(int minimum, int maximum) : minimum(minimum), maximum(maximum) {}
+    bool TestIsInside(int age) const { return age >= minimum && age <= maximum; }
+
+  private:
+    int minimum;
+    int maximum;
+};
+
+bool myMigrationEmployee::TestMigrationFilter(ChFilter& filter) {
+    if (auto age_filter = dynamic_cast<myFilterAge*>(&filter))
+        return age_filter->TestIsInside(age);
+    return true;
+}
+
+class myEmployeeOffice {
+  public:
+    myEmployeeOffice(int tag = 0) : tag(tag) {}
+
+    void AddEmployee(std::shared_ptr<myMigrationEmployee> employee) { office_employees.push_back(std::move(employee)); }
+    void RemoveEmployee(std::shared_ptr<myMigrationEmployee> employee) {
+        auto found = std::find(office_employees.begin(), office_employees.end(), employee);
+        if (found != office_employees.end())
+            office_employees.erase(found);
+    }
+
+    void ArchiveOut(ChArchiveOut& archive_out) {
+        archive_out << CHNVP(office_employees, "employees", NVP_MIGRATION, CH_MIGRATION_MEMBER(RemoveEmployee));
+    }
+    void ArchiveIn(ChArchiveIn& archive_in) {
+        archive_in >> CHNVP(office_employees, "employees", NVP_MIGRATION, CH_MIGRATION_MEMBER(AddEmployee));
+    }
+
+    int GetTag() const { return tag; }
+    void SetTag(int value) { tag = value; }
+
+    std::vector<std::shared_ptr<myMigrationEmployee>> office_employees;
+
+  private:
+    int tag;
+};
+
+void my_migration_example() {
+    myEmployeeOffice officeA(100);
+    myEmployeeOffice officeB(100);
+    officeA.AddEmployee(std::make_shared<myMigrationEmployee>(20, 20));
+    officeA.AddEmployee(std::make_shared<myMigrationEmployee>(27, 27));
+    officeA.AddEmployee(std::make_shared<myMigrationEmployee>(35, 35));
+    officeA.AddEmployee(std::make_shared<myMigrationEmployee>(99, 99));
+
+    std::stringstream migration_buffer;
+    myFilterAge is_in_source(0, 30);
+    myFilterAge is_in_destination(25, 90);
+    {
+        ChArchiveOutJSON archive_out(migration_buffer);
+        archive_out.SetFilterIsInSource(is_in_source);
+        archive_out.SetFilterIsInDestination(is_in_destination);
+        archive_out.MigrateOut(officeA, "office");
+    }
+    {
+        ChArchiveInJSON archive_in(migration_buffer);
+        archive_in.MigrateIn(officeB, "office");
+    }
+
+    auto print_office = [](const char* name, const myEmployeeOffice& office) {
+        std::cout << name << ": ";
+        for (const auto& employee : office.office_employees)
+            std::cout << employee->age << " ";
+        std::cout << std::endl;
+    };
+    print_office("Office A ages after migration", officeA);
+    print_office("Office B ages after migration", officeB);
+
+    if (officeA.office_employees.size() != 2 || officeA.office_employees[0]->age != 20 ||
+        officeA.office_employees[1]->age != 27 || officeB.office_employees.size() != 2 ||
+        officeB.office_employees[0]->age != 27 || officeB.office_employees[1]->age != 35)
+        throw std::runtime_error("Filtered migration example produced unexpected office contents.");
+}
+
 int main(int argc, char* argv[]) {
     std::cout << "Copyright (c) 2017 projectchrono.org\nChrono version: " << CHRONO_VERSION << std::endl;
 
@@ -741,6 +838,10 @@ int main(int argc, char* argv[]) {
     my_reflection_example();
 
     std::cout << "Reflection test ended with success." << std::endl;
+
+    my_migration_example();
+
+    std::cout << "Filtered migration test ended with success." << std::endl;
 
     return 0;
 }

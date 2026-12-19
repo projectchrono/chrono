@@ -153,6 +153,9 @@ class ChApi ChBody : public ChPhysicsItem, public ChBodyFrame, public ChContacta
     /// The body AABB is the AABB of its collision model (if any).
     virtual ChAABB GetTotalAABB() const override;
 
+    /// Test this body's collision AABB, or its position when no collision model exists, against a migration filter.
+    bool TestMigrationFilter(ChFilter& filter);
+
     // DATABASE HANDLING
 
     /// Attach a marker to this body.

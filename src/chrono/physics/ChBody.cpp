@@ -699,6 +699,15 @@ ChAABB ChBody::GetTotalAABB() const {
     return ChAABB();  // default: inverted bounding box
 }
 
+bool ChBody::TestMigrationFilter(ChFilter& filter) {
+    if (auto shape_filter = dynamic_cast<ChFilterIsInsideShape*>(&filter)) {
+        if (GetCollisionModel())
+            return shape_filter->TestAABBOverlap(GetTotalAABB());
+        return shape_filter->TestPointInside(GetPos());
+    }
+    return true;
+}
+
 void ChBody::ContactableGetStateBlockPosLevel(ChState& x) {
     x.segment(0, 3) = GetCoordsys().pos.eigen();
     x.segment(3, 4) = GetCoordsys().rot.eigen();

@@ -80,6 +80,9 @@ class ChApi ChLinkBase : public ChPhysicsItem {
     /// Return true: the internal state of this link is restored from a checkpoint (see ChPhysicsItem).
     virtual bool SupportsCheckpoint() const override { return true; }
 
+    /// Test both endpoint positions against a migration filter.
+    bool TestMigrationFilter(ChFilter& filter);
+
     /// Method to allow serialization of transient data to archives.
     virtual void ArchiveOut(ChArchiveOut& archive_out) override;
 

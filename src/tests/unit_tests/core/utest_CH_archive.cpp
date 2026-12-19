@@ -1080,3 +1080,334 @@ TEST(ChArchiveJSON, ChVectorDynamicTest) {
     ASSERT_DOUBLE_EQ(myVect_before.y(), myVect.y());
     ASSERT_DOUBLE_EQ(myVect_before.z(), myVect.z());
 }
+
+namespace {
+
+class MigrationAgeFilter : public ChFilter {
+  public:
+    MigrationAgeFilter(int minimum, int maximum) : minimum(minimum), maximum(maximum) {}
+    bool TestIsInside(int age) const { return age >= minimum && age <= maximum; }
+
+  private:
+    int minimum;
+    int maximum;
+};
+
+class MigrationEmployee {
+  public:
+    MigrationEmployee(int age = 0, int tag = -1) : age(age), tag(tag) {}
+
+    void ArchiveOut(ChArchiveOut& archive_out) {
+        archive_out << CHNVP(age);
+        archive_out << CHNVP(tag);
+    }
+    void ArchiveIn(ChArchiveIn& archive_in) {
+        archive_in >> CHNVP(age);
+        archive_in >> CHNVP(tag);
+    }
+
+    bool TestMigrationFilter(ChFilter& filter) {
+        if (auto age_filter = dynamic_cast<MigrationAgeFilter*>(&filter))
+            return age_filter->TestIsInside(age);
+        return true;
+    }
+
+    int GetTag() const { return tag; }
+    void SetTag(int value) { tag = value; }
+
+    int age;
+    int tag;
+};
+
+class MigrationOffice {
+  public:
+    MigrationOffice(int tag = 0) : tag(tag) {}
+
+    void AddEmployee(std::shared_ptr<MigrationEmployee> employee) {
+        employees.push_back(std::move(employee));
+        ++add_count;
+    }
+    void RemoveEmployee(std::shared_ptr<MigrationEmployee> employee) {
+        auto found = std::find(employees.begin(), employees.end(), employee);
+        if (found != employees.end()) {
+            employees.erase(found);
+            ++remove_count;
+        }
+    }
+
+    void ArchiveOut(ChArchiveOut& archive_out) {
+        archive_out << CHNVP(employees, "employees", NVP_MIGRATION, CH_MIGRATION_MEMBER(RemoveEmployee));
+    }
+    void ArchiveIn(ChArchiveIn& archive_in) {
+        archive_in >> CHNVP(employees, "employees", NVP_MIGRATION, CH_MIGRATION_MEMBER(AddEmployee));
+    }
+
+    int GetTag() const { return tag; }
+    void SetTag(int value) { tag = value; }
+
+    int tag;
+    int add_count = 0;
+    int remove_count = 0;
+    std::vector<std::shared_ptr<MigrationEmployee>> employees;
+};
+
+class MigrationGroup {
+  public:
+    void ArchiveOut(ChArchiveOut& archive_out) {
+        archive_out << CHNVP(offices, "offices", NVP_MIGRATION_TRAVERSE);
+    }
+    void ArchiveIn(ChArchiveIn& archive_in) {
+        archive_in >> CHNVP(offices, "offices", NVP_MIGRATION_TRAVERSE);
+    }
+
+    std::vector<std::shared_ptr<MigrationOffice>> offices;
+};
+
+std::vector<int> EmployeeTags(const MigrationOffice& office) {
+    std::vector<int> tags;
+    for (const auto& employee : office.employees)
+        tags.push_back(employee->GetTag());
+    return tags;
+}
+
+template <class OutArchive, class InArchive>
+void TestOfficeMigration() {
+    MigrationOffice source(10);
+    MigrationOffice destination(10);
+    auto employee20 = std::make_shared<MigrationEmployee>(20, 20);
+    auto employee27 = std::make_shared<MigrationEmployee>(27, 27);
+    auto employee35 = std::make_shared<MigrationEmployee>(35, 35);
+    auto employee99 = std::make_shared<MigrationEmployee>(99, 99);
+    std::weak_ptr<MigrationEmployee> discarded = employee99;
+    source.AddEmployee(employee20);
+    source.AddEmployee(employee27);
+    source.AddEmployee(employee35);
+    source.AddEmployee(employee99);
+    destination.AddEmployee(std::make_shared<MigrationEmployee>(50, 50));
+
+    std::stringstream buffer;
+    MigrationAgeFilter in_source(0, 30);
+    MigrationAgeFilter in_destination(25, 90);
+    {
+        OutArchive archive_out(buffer);
+        archive_out.SetFilterIsInSource(in_source);
+        archive_out.SetFilterIsInDestination(in_destination);
+        archive_out.MigrateOut(source, "office");
+    }
+    EXPECT_EQ(EmployeeTags(source), (std::vector<int>{20, 27}));
+    EXPECT_EQ(source.remove_count, 2);
+    employee99.reset();
+    EXPECT_TRUE(discarded.expired());
+
+    {
+        InArchive archive_in(buffer);
+        archive_in.MigrateIn(destination, "office");
+    }
+    EXPECT_EQ(EmployeeTags(destination), (std::vector<int>{50, 27, 35}));
+    EXPECT_EQ(destination.add_count, 3);
+    EXPECT_EQ(destination.employees[1]->age, 27);
+    EXPECT_EQ(destination.employees[2]->age, 35);
+
+    buffer.seekg(0);
+    {
+        InArchive archive_in(buffer);
+        archive_in.MigrateIn(destination, "office");
+    }
+    EXPECT_EQ(EmployeeTags(destination), (std::vector<int>{50, 27, 35}));
+    EXPECT_EQ(destination.add_count, 3);
+}
+
+template <class OutArchive, class InArchive>
+void TestNestedMigration() {
+    MigrationGroup source;
+    MigrationGroup destination;
+    source.offices.push_back(std::make_shared<MigrationOffice>(11));
+    destination.offices.push_back(std::make_shared<MigrationOffice>(11));
+    source.offices[0]->AddEmployee(std::make_shared<MigrationEmployee>(20, 20));
+    source.offices[0]->AddEmployee(std::make_shared<MigrationEmployee>(40, 40));
+
+    std::stringstream buffer;
+    MigrationAgeFilter in_source(0, 30);
+    MigrationAgeFilter in_destination(25, 90);
+    {
+        OutArchive archive_out(buffer);
+        archive_out.SetFilterIsInSource(in_source);
+        archive_out.SetFilterIsInDestination(in_destination);
+        archive_out.MigrateOut(source, "group");
+    }
+    {
+        InArchive archive_in(buffer);
+        archive_in.MigrateIn(destination, "group");
+    }
+    EXPECT_EQ(EmployeeTags(*source.offices[0]), (std::vector<int>{20}));
+    EXPECT_EQ(EmployeeTags(*destination.offices[0]), (std::vector<int>{40}));
+}
+
+class MigrationNode {
+  public:
+    MigrationNode(int value = 0, int tag = -1) : value(value), tag(tag) {}
+    void ArchiveOut(ChArchiveOut& archive_out) { archive_out << CHNVP(value) << CHNVP(tag); }
+    void ArchiveIn(ChArchiveIn& archive_in) { archive_in >> CHNVP(value) >> CHNVP(tag); }
+    int GetTag() const { return tag; }
+    void SetTag(int new_tag) { tag = new_tag; }
+
+    int value;
+    int tag;
+};
+
+class MigrationReference {
+  public:
+    void ArchiveOut(ChArchiveOut& archive_out) { archive_out << CHNVP(raw) << CHNVP(shared); }
+    void ArchiveIn(ChArchiveIn& archive_in) { archive_in >> CHNVP(raw) >> CHNVP(shared); }
+
+    MigrationNode* raw = nullptr;
+    std::shared_ptr<MigrationNode> shared;
+};
+
+class MigrationReferenceOffice {
+  public:
+    void ArchiveOut(ChArchiveOut& archive_out) {
+        archive_out << CHNVP(references, "references", NVP_MIGRATION);
+    }
+    void ArchiveIn(ChArchiveIn& archive_in) { archive_in >> CHNVP(references, "references", NVP_MIGRATION); }
+    int GetTag() const { return 12; }
+
+    std::vector<std::shared_ptr<MigrationReference>> references;
+};
+
+template <class OutArchive, class InArchive>
+void TestExternalMigrationReferences() {
+    MigrationReferenceOffice source;
+    MigrationReferenceOffice destination;
+    auto source_node = std::make_shared<MigrationNode>(42, 200);
+    auto source_reference = std::make_shared<MigrationReference>();
+    source_reference->raw = source_node.get();
+    source_reference->shared = source_node;
+    source.references.push_back(source_reference);
+    auto destination_node = std::make_shared<MigrationNode>(7, 200);
+
+    std::stringstream buffer;
+    {
+        OutArchive archive_out(buffer);
+        archive_out.ExternalTags().insert(200);
+        archive_out.MigrateOut(source, "references");
+    }
+    EXPECT_EQ(source.references.size(), 1u);
+    {
+        InArchive archive_in(buffer);
+        archive_in.RebindExternalPointer(destination_node, 200);
+        archive_in.RebindExternalPointer(destination_node.get(), 200);
+        archive_in.MigrateIn(destination, "references");
+    }
+    ASSERT_EQ(destination.references.size(), 1u);
+    EXPECT_EQ(destination.references[0]->raw, destination_node.get());
+    EXPECT_EQ(destination.references[0]->shared, destination_node);
+    EXPECT_EQ(destination_node->value, 7);
+    EXPECT_EQ(destination_node.use_count(), 2);
+}
+
+}  // namespace
+
+TEST(ChArchiveMigration, JSONOffice) {
+    TestOfficeMigration<ChArchiveOutJSON, ChArchiveInJSON>();
+}
+
+TEST(ChArchiveMigration, XMLOffice) {
+    TestOfficeMigration<ChArchiveOutXML, ChArchiveInXML>();
+}
+
+TEST(ChArchiveMigration, BinaryOffice) {
+    TestOfficeMigration<ChArchiveOutBinary, ChArchiveInBinary>();
+}
+
+TEST(ChArchiveMigration, JSONNestedTraversal) {
+    TestNestedMigration<ChArchiveOutJSON, ChArchiveInJSON>();
+}
+
+TEST(ChArchiveMigration, XMLNestedTraversal) {
+    TestNestedMigration<ChArchiveOutXML, ChArchiveInXML>();
+}
+
+TEST(ChArchiveMigration, BinaryNestedTraversal) {
+    TestNestedMigration<ChArchiveOutBinary, ChArchiveInBinary>();
+}
+
+TEST(ChArchiveMigration, JSONExternalReferences) {
+    TestExternalMigrationReferences<ChArchiveOutJSON, ChArchiveInJSON>();
+}
+
+TEST(ChArchiveMigration, XMLExternalReferences) {
+    TestExternalMigrationReferences<ChArchiveOutXML, ChArchiveInXML>();
+}
+
+TEST(ChArchiveMigration, BinaryExternalReferences) {
+    TestExternalMigrationReferences<ChArchiveOutBinary, ChArchiveInBinary>();
+}
+
+TEST(ChArchiveMigration, JSONSystemBodies) {
+    ChSystemNSC source;
+    ChSystemNSC destination;
+    const std::vector<ChVector3d> positions = {ChVector3d(-0.5, 0, 0), ChVector3d(0.5, 0, 0),
+                                                ChVector3d(1.5, 0, 0), ChVector3d(1.75, 0, 0),
+                                                ChVector3d(3.0, 0, 0), ChVector3d(4.0, 0, 0)};
+    for (size_t i = 0; i < positions.size(); ++i) {
+        auto body = chrono_types::make_shared<ChBody>();
+        body->SetPos(positions[i]);
+        body->SetTag(static_cast<int>(i + 1));
+        source.AddBody(body);
+    }
+
+    auto migrating_link = chrono_types::make_shared<ChLinkMateRevolute>();
+    migrating_link->SetTag(11);
+    migrating_link->Initialize(source.GetBodies()[2], source.GetBodies()[3], ChFrame<>(positions[2]));
+    source.AddLink(migrating_link);
+    auto retained_link = chrono_types::make_shared<ChLinkMateRevolute>();
+    retained_link->SetTag(12);
+    retained_link->Initialize(source.GetBodies()[0], source.GetBodies()[1], ChFrame<>(positions[0]));
+    source.AddLink(retained_link);
+    auto discarded_link = chrono_types::make_shared<ChLinkMateRevolute>();
+    discarded_link->SetTag(13);
+    discarded_link->Initialize(source.GetBodies()[4], source.GetBodies()[5], ChFrame<>(positions[4]));
+    source.AddLink(discarded_link);
+
+    ChAABB source_aabb(ChVector3d(-1, -1, -1), ChVector3d(1, 1, 1));
+    ChAABB destination_aabb(ChVector3d(0, -1, -1), ChVector3d(2, 1, 1));
+    ChOverlapTestAABB source_overlap(source_aabb);
+    ChOverlapTestAABB destination_overlap(destination_aabb);
+    ChFilterIsInsideShape in_source(source_overlap);
+    ChFilterIsInsideShape in_destination(destination_overlap);
+
+    std::stringstream buffer;
+    {
+        ChArchiveOutJSON archive_out(buffer);
+        archive_out.SetFilterIsInSource(in_source);
+        archive_out.SetFilterIsInDestination(in_destination);
+        archive_out.MigrateOut(source, "system");
+    }
+    source.Setup();
+    {
+        ChArchiveInJSON archive_in(buffer);
+        archive_in.MigrateIn(destination, "system");
+    }
+
+    ASSERT_EQ(source.GetBodies().size(), 2u);
+    ASSERT_EQ(destination.GetBodies().size(), 3u);
+    ASSERT_EQ(source.GetLinks().size(), 1u);
+    ASSERT_EQ(destination.GetLinks().size(), 1u);
+    EXPECT_EQ(source.GetLinks()[0]->GetTag(), 12);
+    EXPECT_EQ(destination.GetLinks()[0]->GetTag(), 11);
+    EXPECT_EQ(source.GetBodies()[0]->GetTag(), 1);
+    EXPECT_EQ(source.GetBodies()[1]->GetTag(), 2);
+    EXPECT_EQ(destination.GetBodies()[0]->GetTag(), 2);
+    EXPECT_EQ(destination.GetBodies()[1]->GetTag(), 3);
+    EXPECT_EQ(destination.GetBodies()[2]->GetTag(), 4);
+    EXPECT_EQ(destination.GetBodies()[0]->GetSystem(), &destination);
+    EXPECT_EQ(destination.GetBodies()[1]->GetSystem(), &destination);
+    EXPECT_EQ(destination.GetBodies()[2]->GetSystem(), &destination);
+    auto received_link = std::dynamic_pointer_cast<ChLinkMateRevolute>(destination.GetLinks()[0]);
+    ASSERT_NE(received_link, nullptr);
+    EXPECT_EQ(received_link->GetBody1(), destination.GetBodies()[1].get());
+    EXPECT_EQ(received_link->GetBody2(), destination.GetBodies()[2].get());
+    EXPECT_EQ(source.GetNumCoordsPosLevel(), 14u);
+    EXPECT_EQ(destination.GetNumCoordsPosLevel(), 21u);
+}

@@ -22,11 +22,11 @@
 #include <stdexcept>
 #include <vector>
 
+#include "chrono/solver/ChKrylovSchurEig.h"
+
 #include <Eigen/Core>
 #include <Eigen/Eigenvalues>
 #include <Eigen/SparseCore>
-
-#include "chrono/solver/ChKrylovSchurEig.h"
 
 namespace chrono {
 

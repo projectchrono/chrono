@@ -280,6 +280,10 @@ CH_ENUM_VAL(BODY_DIR)
 CH_ENUM_VAL(WORLD_DIR)
 CH_ENUM_MAPPER_END(ChForce_AlignmentFrame_mapper)
 
+bool ChForce::TestMigrationFilter(ChFilter& filter) {
+    return Body ? Body->TestMigrationFilter(filter) : true;
+}
+
 void ChForce::ArchiveOut(ChArchiveOut& archive_out) {
     // class version number
     archive_out.VersionWrite<ChForce>();

@@ -66,6 +66,9 @@ class ChApi ChElementBase {
     /// Access the nth node.
     virtual std::shared_ptr<ChNodeFEAbase> GetNode(unsigned int n) = 0;
 
+    /// Test the AABB of XYZ nodes against a migration filter.
+    bool TestMigrationFilter(ChFilter& filter);
+
     // FEM functions
 
     /// Fill the D vector with the current field values at the nodes of the element, with proper ordering.

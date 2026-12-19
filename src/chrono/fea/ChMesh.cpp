@@ -21,6 +21,7 @@
 #include <string>
 
 #include "chrono/core/ChFrame.h"
+#include "chrono/geometry/ChAABB.h"
 #include "chrono/physics/ChLoad.h"
 #include "chrono/physics/ChObject.h"
 #include "chrono/physics/ChSystem.h"
@@ -157,6 +158,20 @@ void ChMesh::EmptyAccumulators(const std::vector<unsigned int>& indices) {
         else if (auto xyzrot = std::dynamic_pointer_cast<ChNodeFEAxyzrot>(vnodes[i]))
             xyzrot->EmptyAccumulator(indices[i]);
     }
+}
+
+bool ChElementBase::TestMigrationFilter(ChFilter& filter) {
+    auto shape_filter = dynamic_cast<ChFilterIsInsideShape*>(&filter);
+    if (!shape_filter)
+        return true;
+    ChAABB bounds;
+    for (unsigned int i = 0; i < GetNumNodes(); ++i) {
+        auto xyz_node = std::dynamic_pointer_cast<ChNodeXYZ>(GetNode(i));
+        if (!xyz_node)
+            return true;
+        bounds += xyz_node->GetPos();
+    }
+    return bounds.IsInverted() || shape_filter->TestAABBOverlap(bounds);
 }
 
 void ChMesh::AddNode(std::shared_ptr<ChNodeFEAbase> node) {

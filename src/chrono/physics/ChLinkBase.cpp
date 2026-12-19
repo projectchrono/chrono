@@ -13,6 +13,7 @@
 // =============================================================================
 
 #include "chrono/core/ChDataPath.h"
+#include "chrono/geometry/ChAABB.h"
 #include "chrono/physics/ChLinkBase.h"
 
 namespace chrono {
@@ -24,6 +25,13 @@ ChLinkBase::ChLinkBase(const ChLinkBase& other) : ChPhysicsItem(other) {
     disabled = other.disabled;
     valid = other.valid;
     broken = other.broken;
+}
+
+bool ChLinkBase::TestMigrationFilter(ChFilter& filter) {
+    if (auto shape_filter = dynamic_cast<ChFilterIsInsideShape*>(&filter))
+        return shape_filter->TestPointInside(GetFrame1Abs().GetPos()) &&
+               shape_filter->TestPointInside(GetFrame2Abs().GetPos());
+    return true;
 }
 
 void ChLinkBase::ArchiveOut(ChArchiveOut& archive_out) {

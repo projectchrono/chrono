@@ -24,6 +24,8 @@
 #include <memory>
 #include <algorithm>
 #include <complex>
+#include <functional>
+#include <cstdint>
 
 #include "chrono/core/ChApiCE.h"
 
@@ -314,6 +316,42 @@ enum class ChVariabilityType { constant, fixed, tunable, discrete, continuous };
 template <class T>
 class ChValueSpecific;
 
+template <class T>
+class _wrap_migration_container_out;
+template <class T>
+class _wrap_migration_container_in;
+template <class T>
+class _wrap_migration_object_out;
+template <class T>
+class _wrap_migration_object_in;
+template <class T>
+class _wrap_migration_traversal_out;
+template <class T>
+class _wrap_migration_traversal_in;
+template <class T>
+class _wrap_migration_traverse_element_out;
+template <class T>
+class _wrap_migration_traverse_element_in;
+
+template <class T>
+struct ChMigrationIsWrapper : std::false_type {};
+template <class T>
+struct ChMigrationIsWrapper<_wrap_migration_container_out<T>> : std::true_type {};
+template <class T>
+struct ChMigrationIsWrapper<_wrap_migration_container_in<T>> : std::true_type {};
+template <class T>
+struct ChMigrationIsWrapper<_wrap_migration_object_out<T>> : std::true_type {};
+template <class T>
+struct ChMigrationIsWrapper<_wrap_migration_object_in<T>> : std::true_type {};
+template <class T>
+struct ChMigrationIsWrapper<_wrap_migration_traversal_out<T>> : std::true_type {};
+template <class T>
+struct ChMigrationIsWrapper<_wrap_migration_traversal_in<T>> : std::true_type {};
+template <class T>
+struct ChMigrationIsWrapper<_wrap_migration_traverse_element_out<T>> : std::true_type {};
+template <class T>
+struct ChMigrationIsWrapper<_wrap_migration_traverse_element_in<T>> : std::true_type {};
+
 /// Name-value pairs use the same typed wrapper for static archive dispatch and type-erased reflection.
 template <class T>
 using ChNameValue = ChValueSpecific<T>;
@@ -330,6 +368,97 @@ static const char NVP_SHALLOW = (1 << 1);
 // whose serialization could be set to zero elements if the optional SetEmptyShallowContainers(true) is used. This because
 // you may want to serialize/deserialize contained items later, in incremental stages.
 static const char NVP_SHALLOWCONTAINER = (1 << 2);
+
+// Flag to mark a ChValueSpecific for a C++ class member container whose elements participate in object migration.
+static const char NVP_MIGRATION = (1 << 3);
+
+// Flag to mark a ChValueSpecific for an object or container traversed to reach nested migration members.
+static const char NVP_MIGRATION_TRAVERSE = (1 << 4);
+
+/// Base class for user-defined migration filters.
+class ChApi ChFilter {
+  public:
+    virtual ~ChFilter() = default;
+};
+
+CH_CREATE_MEMBER_DETECTOR(TestMigrationFilter)
+
+template <class T, class Enable = void>
+struct ChMigrationElement {
+    using type = T;
+};
+
+template <class T>
+struct ChMigrationElement<T, std::void_t<typename T::value_type>> {
+    using type = typename T::value_type;
+};
+
+template <class T>
+using ChMigrationElementType = typename ChMigrationElement<T>::type;
+
+class ChMigrationCallbackBase {
+  public:
+    virtual ~ChMigrationCallbackBase() = default;
+};
+
+template <class T>
+class ChMigrationCallbackSpecific : public ChMigrationCallbackBase {
+  public:
+    std::function<void(T)> callback;
+};
+
+template <class T>
+struct ChMigrationPointee {
+    using type = T;
+    static T& Get(T& value) { return value; }
+};
+
+template <class T>
+struct ChMigrationPointee<T*> {
+    using type = T;
+    static T& Get(T*& value) { return *value; }
+};
+
+template <class T>
+struct ChMigrationPointee<std::shared_ptr<T>> {
+    using type = T;
+    static T& Get(std::shared_ptr<T>& value) { return *value; }
+};
+
+template <class T>
+struct ChMigrationIsSharedPtr : std::false_type {};
+
+template <class T>
+struct ChMigrationIsSharedPtr<std::shared_ptr<T>> : std::true_type {};
+
+template <class T>
+bool ChTestMigrationFilter(T& value, ChFilter* filter) {
+    if (!filter)
+        return true;
+    if constexpr (std::is_pointer<T>::value || ChMigrationIsSharedPtr<T>::value) {
+        if (!value)
+            return false;
+    }
+    using ValueType = typename ChMigrationPointee<T>::type;
+    if constexpr (ChDetect_TestMigrationFilter<ValueType>::value)
+        return ChMigrationPointee<T>::Get(value).TestMigrationFilter(*filter);
+    else
+        return true;
+}
+
+template <class T>
+int ChMigrationGetTag(T& value) {
+    if constexpr (std::is_pointer<T>::value || ChMigrationIsSharedPtr<T>::value) {
+        if (!value)
+            return 0;
+    }
+    using ValueType = typename ChMigrationPointee<T>::type;
+    if constexpr (ChDetect_GetTag<ValueType>::value)
+        return ChMigrationPointee<T>::Get(value).GetTag();
+    else
+        return 0;
+}
+
 
 template <class T>
 ChValueSpecific<T> make_ChNameValue(const std::string& auto_name,
@@ -349,6 +478,25 @@ ChValueSpecific<T> make_ChNameValue(const std::string& auto_name,
                                 ChCausalityType causality = ChCausalityType::local,
                                 ChVariabilityType variability = ChVariabilityType::continuous) {
     return ChValueSpecific<T>(auto_name, t, flags, causality, variability);
+}
+
+template <class T,
+          class F,
+          typename std::enable_if<std::is_invocable<F&, ChMigrationElementType<T>>::value, int>::type = 0>
+ChValueSpecific<T> make_ChNameValue(const std::string& auto_name, const T& t, const std::string& custom_name, char flags,
+                                    F&& callback) {
+    auto value = make_ChNameValue(auto_name, t, custom_name, flags);
+    value.SetMigrationCallback(std::forward<F>(callback));
+    return value;
+}
+
+template <class T,
+          class F,
+          typename std::enable_if<std::is_invocable<F&, ChMigrationElementType<T>>::value, int>::type = 0>
+ChValueSpecific<T> make_ChNameValue(const std::string& auto_name, const T& t, char flags, F&& callback) {
+    auto value = make_ChNameValue(auto_name, t, flags);
+    value.SetMigrationCallback(std::forward<F>(callback));
+    return value;
 }
 
 // Macros to create ChValueSpecific objects easier
@@ -372,6 +520,9 @@ ChValueSpecific<T> make_ChNameValue(const std::string& auto_name,
 /// or, not providing the mnemonic name, the name will be get from the C name of the variable:
 ///    myarchive << CHNVP (myvalue)
 #define CHNVP(...) make_ChNameValue("" STRINGIFY(FIRST(__VA_ARGS__)) "", FIRST(__VA_ARGS__) REST(__VA_ARGS__))
+
+/// Bind an add/remove member function for an annotated migration container.
+#define CH_MIGRATION_MEMBER(function) [this](auto value) { this->function(std::move(value)); }
 
 ///////////////////////////////
 
@@ -502,6 +653,7 @@ template <class TClass>
 class ChValueSpecific : public ChValue {
   private:
     TClass* _ptr_to_val;  // pointer to value
+    std::shared_ptr<ChMigrationCallbackBase> migration_callback;
   public:
     ChValueSpecific(const std::string& mname,
                     const TClass& mvalue,
@@ -537,7 +689,21 @@ class ChValueSpecific : public ChValue {
 
     const TClass& const_value() const { return *(this->_ptr_to_val); }
 
-    virtual ChValue* new_clone() { return new ChValueSpecific<TClass>(_ptr_to_val, _name, _flags, _causality, _variability); }
+    template <class F>
+    void SetMigrationCallback(F&& callback) {
+        using ElementType = ChMigrationElementType<TClass>;
+        auto holder = std::make_shared<ChMigrationCallbackSpecific<ElementType>>();
+        holder->callback = std::forward<F>(callback);
+        migration_callback = std::move(holder);
+    }
+
+    std::function<void(ChMigrationElementType<TClass>)> GetMigrationCallback() const {
+        using ElementType = ChMigrationElementType<TClass>;
+        auto holder = std::static_pointer_cast<ChMigrationCallbackSpecific<ElementType>>(migration_callback);
+        return holder ? holder->callback : std::function<void(ElementType)>();
+    }
+
+    virtual ChValue* new_clone() { return new ChValueSpecific<TClass>(*this); }
 
     virtual std::string& GetClassRegisteredName() {
         static std::string nostring("");
@@ -917,6 +1083,15 @@ class ChApi ChArchiveOut : public ChArchive {
     bool empty_shallow_containers;
     bool use_gettag_as_id;
 
+    bool migration_mode = false;
+    bool migration_payload = false;
+    bool defer_migration_removals = false;
+    ChFilter* filter_is_in_source = nullptr;
+    ChFilter* filter_is_in_destination = nullptr;
+    std::vector<std::function<void()>> migration_removals;
+    std::vector<ChValue*> migration_owners;
+    std::vector<unsigned int> migration_ordinals;
+
   public:
     ChArchiveOut() {
         cut_all_pointers = false;
@@ -1006,7 +1181,73 @@ class ChApi ChArchiveOut : public ChArchive {
     /// Warning! If so, check your objects do not have a same tag, and never use 0 as tag.
     void SetUseGetTagAsID(bool mt) { this->use_gettag_as_id = mt; }
 
+    void SetFilterIsInSource(ChFilter& filter) { filter_is_in_source = &filter; }
+    void SetFilterIsInDestination(ChFilter& filter) { filter_is_in_destination = &filter; }
+
+    bool IsMigration() const { return migration_mode; }
+    bool IsMigrationSelection() const { return migration_mode && !migration_payload; }
+
+    void SetDeferMigrationRemovals(bool defer) { defer_migration_removals = defer; }
+
+    void CommitMigrationRemovals() {
+        auto removals = std::move(migration_removals);
+        migration_removals.clear();
+        for (auto removal = removals.rbegin(); removal != removals.rend(); ++removal)
+            (*removal)();
+    }
+
+    void DiscardMigrationRemovals() { migration_removals.clear(); }
+
+    template <class T>
+    void MigrateOut(T& root, const std::string& name = "root") {
+        const bool old_mode = migration_mode;
+        const bool old_payload = migration_payload;
+        const bool old_tag_ids = use_gettag_as_id;
+        const size_t old_removal_count = migration_removals.size();
+        migration_mode = true;
+        migration_payload = false;
+        use_gettag_as_id = true;
+        try {
+            ChValueSpecific<T> root_value(name, root);
+            this->out(root_value);
+        } catch (...) {
+            migration_removals.resize(old_removal_count);
+            migration_mode = old_mode;
+            migration_payload = old_payload;
+            use_gettag_as_id = old_tag_ids;
+            throw;
+        }
+        migration_mode = old_mode;
+        migration_payload = old_payload;
+        use_gettag_as_id = old_tag_ids;
+        if (!defer_migration_removals)
+            CommitMigrationRemovals();
+    }
+
   protected:
+    void PushMigrationOwner(ChValue& value) {
+        migration_owners.push_back(&value);
+        migration_ordinals.push_back(0);
+    }
+
+    void PopMigrationOwner() {
+        migration_owners.pop_back();
+        migration_ordinals.pop_back();
+    }
+
+    int CurrentMigrationOwnerTag() const {
+        if (migration_owners.empty() || !migration_owners.back()->HasGetTag())
+            return 0;
+        return migration_owners.back()->CallGetTag();
+    }
+
+    unsigned int NextMigrationOrdinal() {
+        if (migration_ordinals.empty())
+            return 0;
+        return ++migration_ordinals.back();
+    }
+
+  public:
     /// Find a pointer in pointer map: eventually add it to map if it
     /// was not previously inserted. Returns already_stored=false if was
     /// already inserted. Return 'obj_ID' offset in vector in any case.
@@ -1061,6 +1302,72 @@ class ChApi ChArchiveOut : public ChArchive {
     virtual void out_array_between(ChValue& bVal, size_t msize) = 0;
     virtual void out_array_end(ChValue& bVal, size_t msize) = 0;
 
+    template <class Container>
+    void MigrateContainerOut(ChValueSpecific<Container> bVal, const std::string& array_name) {
+        size_t selected_count = 0;
+        for (auto& element : bVal.value()) {
+            if (ChTestMigrationFilter(element, filter_is_in_destination))
+                ++selected_count;
+        }
+        ChValueSpecific<Container> array_value(array_name, bVal.value(), bVal.flags());
+        this->out_array_pre(array_value, selected_count);
+        size_t output_index = 0;
+        for (auto iterator = bVal.value().begin(); iterator != bVal.value().end(); ++iterator) {
+            auto& element = *iterator;
+            const bool in_destination = ChTestMigrationFilter(element, filter_is_in_destination);
+            const bool in_source = ChTestMigrationFilter(element, filter_is_in_source);
+            if (in_destination) {
+                migration_payload = true;
+                try {
+                    ChValueSpecific<typename Container::value_type> array_element(std::to_string(output_index), element);
+                    this->out(array_element);
+                } catch (...) {
+                    migration_payload = false;
+                    throw;
+                }
+                migration_payload = false;
+                this->out_array_between(array_value, selected_count);
+                ++output_index;
+            }
+            if (!in_source) {
+                auto callback = bVal.GetMigrationCallback();
+                if (callback) {
+                    typename Container::value_type element_copy = element;
+                    migration_removals.emplace_back(
+                        [callback, element_copy]() mutable { callback(std::move(element_copy)); });
+                } else {
+                    Container* container = &bVal.value();
+                    migration_removals.emplace_back(
+                        [container, iterator]() mutable { container->erase(iterator); });
+                }
+            }
+        }
+        this->out_array_end(array_value, selected_count);
+    }
+
+    template <class T>
+    void MigrateTraverseObjectOut(T& value, const std::string& name) {
+        using ValueType = typename ChMigrationPointee<T>::type;
+        ChValueSpecific<ValueType> object_value(name, ChMigrationPointee<T>::Get(value));
+        this->out_object(object_value);
+    }
+
+    template <class Container>
+    void MigrateTraversalOut(ChValueSpecific<Container> bVal, const std::string& array_name) {
+        ChValueSpecific<Container> array_value(array_name, bVal.value(), bVal.flags());
+        this->out_array_pre(array_value, bVal.value().size());
+        size_t index = 0;
+        for (auto& element : bVal.value()) {
+            _wrap_migration_traverse_element_out<typename Container::value_type> wrapper(element);
+            ChValueSpecific<_wrap_migration_traverse_element_out<typename Container::value_type>> wrapped(
+                std::to_string(index), wrapper);
+            this->out_object(wrapped);
+            this->out_array_between(array_value, bVal.value().size());
+            ++index;
+        }
+        this->out_array_end(array_value, bVal.value().size());
+    }
+
     //---------------------------------------------------
 
     // trick to wrap enum mappers:
@@ -1091,6 +1398,18 @@ class ChApi ChArchiveOut : public ChArchive {
     // trick to wrap std::vector container
     template <class T>
     void out(ChValueSpecific<std::vector<T>> bVal) {
+        if (IsMigrationSelection() && (bVal.flags() & NVP_MIGRATION)) {
+            _wrap_migration_container_out<std::vector<T>> wrapper(bVal, CurrentMigrationOwnerTag(), NextMigrationOrdinal());
+            ChValueSpecific<_wrap_migration_container_out<std::vector<T>>> wrapped(bVal.name(), wrapper);
+            this->out_object(wrapped);
+            return;
+        }
+        if (IsMigrationSelection() && (bVal.flags() & NVP_MIGRATION_TRAVERSE)) {
+            _wrap_migration_traversal_out<std::vector<T>> wrapper(bVal, CurrentMigrationOwnerTag(), NextMigrationOrdinal());
+            ChValueSpecific<_wrap_migration_traversal_out<std::vector<T>>> wrapped(bVal.name(), wrapper);
+            this->out_object(wrapped);
+            return;
+        }
         if (this->empty_shallow_containers && (bVal.flags() & NVP_SHALLOWCONTAINER)) {
             this->out_array_pre(bVal, 0);
             this->out_array_end(bVal, 0);
@@ -1108,6 +1427,18 @@ class ChApi ChArchiveOut : public ChArchive {
     // trick to wrap std::list container
     template <class T>
     void out(ChValueSpecific<std::list<T>> bVal) {
+        if (IsMigrationSelection() && (bVal.flags() & NVP_MIGRATION)) {
+            _wrap_migration_container_out<std::list<T>> wrapper(bVal, CurrentMigrationOwnerTag(), NextMigrationOrdinal());
+            ChValueSpecific<_wrap_migration_container_out<std::list<T>>> wrapped(bVal.name(), wrapper);
+            this->out_object(wrapped);
+            return;
+        }
+        if (IsMigrationSelection() && (bVal.flags() & NVP_MIGRATION_TRAVERSE)) {
+            _wrap_migration_traversal_out<std::list<T>> wrapper(bVal, CurrentMigrationOwnerTag(), NextMigrationOrdinal());
+            ChValueSpecific<_wrap_migration_traversal_out<std::list<T>>> wrapped(bVal.name(), wrapper);
+            this->out_object(wrapped);
+            return;
+        }
         if (this->empty_shallow_containers && (bVal.flags() & NVP_SHALLOWCONTAINER)) {
             this->out_array_pre(bVal, 0);
             this->out_array_end(bVal, 0);
@@ -1207,6 +1538,12 @@ class ChApi ChArchiveOut : public ChArchive {
     // trick to call out_ref on std::shared_ptr
     template <class T>
     void out(ChValueSpecific<std::shared_ptr<T>> bVal) {
+        if (IsMigrationSelection() && (bVal.flags() & NVP_MIGRATION_TRAVERSE)) {
+            _wrap_migration_object_out<std::shared_ptr<T>> wrapper(bVal, CurrentMigrationOwnerTag(), NextMigrationOrdinal());
+            ChValueSpecific<_wrap_migration_object_out<std::shared_ptr<T>>> wrapped(bVal.name(), wrapper);
+            this->out_object(wrapped);
+            return;
+        }
         T* mptr = bVal.value().get();
         void* idptr = getVoidPointer<T>(mptr);
 
@@ -1231,12 +1568,25 @@ class ChApi ChArchiveOut : public ChArchive {
         if (!already_stored) {
             PutPointer(specVal, already_stored, obj_ID);
         }
-        this->out_ref_sharedptr(specVal, std::shared_ptr<void>(bVal.value(), idptr), already_stored, obj_ID, ext_ID);
+        PushMigrationOwner(specVal);
+        try {
+            this->out_ref_sharedptr(specVal, std::shared_ptr<void>(bVal.value(), idptr), already_stored, obj_ID, ext_ID);
+        } catch (...) {
+            PopMigrationOwner();
+            throw;
+        }
+        PopMigrationOwner();
     }
 
     // trick to call out_ref on raw pointers:
     template <class T>
     void out(ChValueSpecific<T*> bVal) {
+        if (IsMigrationSelection() && (bVal.flags() & NVP_MIGRATION_TRAVERSE)) {
+            _wrap_migration_object_out<T*> wrapper(bVal, CurrentMigrationOwnerTag(), NextMigrationOrdinal());
+            ChValueSpecific<_wrap_migration_object_out<T*>> wrapped(bVal.name(), wrapper);
+            this->out_object(wrapped);
+            return;
+        }
         T* mptr = bVal.value();
         void* idptr = getVoidPointer<T>(mptr);
 
@@ -1261,13 +1611,19 @@ class ChApi ChArchiveOut : public ChArchive {
         if (!already_stored) {
             PutPointer(specVal, already_stored, obj_ID);
         }
-        this->out_ref(specVal, already_stored, obj_ID,
-                      ext_ID);  // note, this class name is not platform independent
+        PushMigrationOwner(specVal);
+        try {
+            this->out_ref(specVal, already_stored, obj_ID, ext_ID);
+        } catch (...) {
+            PopMigrationOwner();
+            throw;
+        }
+        PopMigrationOwner();
     }
 
     // trick to apply 'virtual out..' on remaining C++ object, that has a function "ArchiveOut"
     template <class T>
-    void out(ChValueSpecific<T> bVal) {
+    void out_object(ChValueSpecific<T> bVal) {
         bool tracked = false;
         size_t obj_ID = 0;
         if (bVal.flags() & NVP_TRACK_OBJECT) {
@@ -1278,18 +1634,42 @@ class ChApi ChArchiveOut : public ChArchive {
             }
             tracked = true;
         }
-        this->out(bVal, tracked, obj_ID);
+        PushMigrationOwner(bVal);
+        try {
+            this->out(bVal, tracked, obj_ID);
+        } catch (...) {
+            PopMigrationOwner();
+            throw;
+        }
+        PopMigrationOwner();
+    }
+
+    template <class T>
+    void out(ChValueSpecific<T> bVal) {
+        if constexpr (!ChMigrationIsWrapper<T>::value) {
+            if (IsMigrationSelection() && (bVal.flags() & NVP_MIGRATION_TRAVERSE)) {
+                _wrap_migration_object_out<T> wrapper(bVal, CurrentMigrationOwnerTag(), NextMigrationOrdinal());
+                ChValueSpecific<_wrap_migration_object_out<T>> wrapped(bVal.name(), wrapper);
+                this->out_object(wrapped);
+                return;
+            }
+        }
+        this->out_object(bVal);
     }
 
     /// Operator to allow easy serialization as myarchive << mydata;
     template <class T>
     ChArchiveOut& operator<<(ChValueSpecific<T> bVal) {
+        if (IsMigrationSelection() && !(bVal.flags() & (NVP_MIGRATION | NVP_MIGRATION_TRAVERSE)))
+            return *this;
         this->out(bVal);
         return (*this);
     }
 
     // for backward compatibility
     void VersionWrite(int iv) {
+        if (IsMigrationSelection())
+            return;
         if (use_versions) {
             this->out(ChValueSpecific<int>("_version", iv));
         }
@@ -1297,6 +1677,8 @@ class ChApi ChArchiveOut : public ChArchive {
 
     template <class T>
     void VersionWrite() {
+        if (IsMigrationSelection())
+            return;
         if (!use_versions)
             return;
         if (this->cluster_class_versions) {
@@ -1311,6 +1693,75 @@ class ChApi ChArchiveOut : public ChArchive {
 
   protected:
     virtual void out_version(int mver, const std::type_index mtypeid);
+};
+
+template <class T>
+class _wrap_migration_container_out {
+  public:
+    _wrap_migration_container_out(ChValueSpecific<T> value, int owner, unsigned int ordinal)
+        : value(value), owner(owner), ordinal(ordinal) {}
+
+    void ArchiveOut(ChArchiveOut& archive_out) {
+        archive_out.out(ChValueSpecific<int>("_migration_owner", owner));
+        archive_out.out(ChValueSpecific<unsigned int>("_migration_member", ordinal));
+        archive_out.MigrateContainerOut(value, "_migration_items");
+    }
+
+  private:
+    ChValueSpecific<T> value;
+    int owner;
+    unsigned int ordinal;
+};
+
+template <class T>
+class _wrap_migration_object_out {
+  public:
+    _wrap_migration_object_out(ChValueSpecific<T> value, int owner, unsigned int ordinal)
+        : value(value), owner(owner), ordinal(ordinal) {}
+
+    void ArchiveOut(ChArchiveOut& archive_out) {
+        archive_out.out(ChValueSpecific<int>("_migration_owner", owner));
+        archive_out.out(ChValueSpecific<unsigned int>("_migration_member", ordinal));
+        archive_out.out(ChValueSpecific<int>("_migration_child", ChMigrationGetTag(value.value())));
+        archive_out.MigrateTraverseObjectOut(value.value(), "_migration_object");
+    }
+
+  private:
+    ChValueSpecific<T> value;
+    int owner;
+    unsigned int ordinal;
+};
+
+template <class T>
+class _wrap_migration_traversal_out {
+  public:
+    _wrap_migration_traversal_out(ChValueSpecific<T> value, int owner, unsigned int ordinal)
+        : value(value), owner(owner), ordinal(ordinal) {}
+
+    void ArchiveOut(ChArchiveOut& archive_out) {
+        archive_out.out(ChValueSpecific<int>("_migration_owner", owner));
+        archive_out.out(ChValueSpecific<unsigned int>("_migration_member", ordinal));
+        archive_out.MigrateTraversalOut(value, "_migration_items");
+    }
+
+  private:
+    ChValueSpecific<T> value;
+    int owner;
+    unsigned int ordinal;
+};
+
+template <class T>
+class _wrap_migration_traverse_element_out {
+  public:
+    _wrap_migration_traverse_element_out(T& value) : value(&value) {}
+
+    void ArchiveOut(ChArchiveOut& archive_out) {
+        archive_out.out(ChValueSpecific<int>("_migration_child", ChMigrationGetTag(*value)));
+        archive_out.MigrateTraverseObjectOut(*value, "_migration_object");
+    }
+
+  private:
+    T* value;
 };
 
 /// Base class for deserializing from archives.
@@ -1328,6 +1779,11 @@ class ChApi ChArchiveIn : public ChArchive {
 
     bool on_external_conflict_rebind;
     int  counter_external_conflict_rebind;
+
+    bool migration_mode = false;
+    bool migration_payload = false;
+    std::vector<ChValue*> migration_owners;
+    std::vector<unsigned int> migration_ordinals;
 
   public:
     ChArchiveIn();
@@ -1387,7 +1843,51 @@ class ChApi ChArchiveIn : public ChArchive {
     /// Returns true if the archive is currently tolerating missing tokens.
     bool GetTolerateMissingTokens() const { return try_tolerate_missing_tokens; }
 
+    bool IsMigration() const { return migration_mode; }
+    bool IsMigrationSelection() const { return migration_mode && !migration_payload; }
+
+    template <class T>
+    void MigrateIn(T& root, const std::string& name = "root") {
+        const bool old_mode = migration_mode;
+        const bool old_payload = migration_payload;
+        migration_mode = true;
+        migration_payload = false;
+        try {
+            ChValueSpecific<T> root_value(name, root);
+            this->in(root_value);
+        } catch (...) {
+            migration_mode = old_mode;
+            migration_payload = old_payload;
+            throw;
+        }
+        migration_mode = old_mode;
+        migration_payload = old_payload;
+    }
+
   protected:
+    void PushMigrationOwner(ChValue& value) {
+        migration_owners.push_back(&value);
+        migration_ordinals.push_back(0);
+    }
+
+    void PopMigrationOwner() {
+        migration_owners.pop_back();
+        migration_ordinals.pop_back();
+    }
+
+    int CurrentMigrationOwnerTag() const {
+        if (migration_owners.empty() || !migration_owners.back()->HasGetTag())
+            return 0;
+        return migration_owners.back()->CallGetTag();
+    }
+
+    unsigned int NextMigrationOrdinal() {
+        if (migration_ordinals.empty())
+            return 0;
+        return ++migration_ordinals.back();
+    }
+
+  public:
     /// Find a pointer in pointer map: eventually add it to map if it
     /// was not previously inserted. Returns already_stored=false if was
     /// already inserted. Return 'obj_ID' offset in vector in any case.
@@ -1427,6 +1927,110 @@ class ChApi ChArchiveIn : public ChArchive {
     virtual void in_array_between(const std::string& name) = 0;
     virtual void in_array_end(const std::string& name) = 0;
 
+    template <class T>
+    void RegisterMigrationExternal(T& element) {
+        using ValueType = typename ChMigrationPointee<T>::type;
+        if constexpr (ChDetect_GetTag<ValueType>::value) {
+            const int tag = ChMigrationGetTag(element);
+            if (tag <= 0)
+                return;
+            if constexpr (ChMigrationIsSharedPtr<T>::value) {
+                ChValueSpecific<ValueType> spec(element.get(), "external");
+                this->RebindExternalPointer(element, static_cast<size_t>(tag), spec.GetClassRegisteredName());
+            } else if constexpr (std::is_pointer<T>::value) {
+                this->RebindExternalPointer(element, static_cast<size_t>(tag));
+            } else {
+                this->RebindExternalPointer(&element, static_cast<size_t>(tag));
+            }
+        }
+    }
+
+    template <class T>
+    bool SameMigrationIdentity(const T& left, const T& right) const {
+        using ValueType = typename ChMigrationPointee<T>::type;
+        if constexpr (std::is_pointer<T>::value || ChMigrationIsSharedPtr<T>::value) {
+            if (left == right)
+                return true;
+        }
+        if constexpr (ChDetect_GetTag<ValueType>::value) {
+            const int left_tag = ChMigrationGetTag(const_cast<T&>(left));
+            const int right_tag = ChMigrationGetTag(const_cast<T&>(right));
+            return left_tag > 0 && left_tag == right_tag;
+        } else {
+            return false;
+        }
+    }
+
+    template <class Container>
+    void MigrateContainerIn(ChValueSpecific<Container> bVal, const std::string& array_name) {
+        for (auto& element : bVal.value())
+            RegisterMigrationExternal(element);
+        ChValueSpecific<Container> array_value(array_name, bVal.value(), bVal.flags());
+        size_t array_size = 0;
+        if (!this->in_array_pre(array_name, array_size))
+            return;
+        for (size_t index = 0; index < array_size; ++index) {
+            typename Container::value_type element{};
+            ChValueSpecific<typename Container::value_type> array_element(std::to_string(index), element);
+            migration_payload = true;
+            try {
+                this->in(array_element);
+            } catch (...) {
+                migration_payload = false;
+                throw;
+            }
+            migration_payload = false;
+            bool duplicate = false;
+            for (auto& existing : bVal.value()) {
+                if (SameMigrationIdentity(existing, element)) {
+                    duplicate = true;
+                    break;
+                }
+            }
+            if (!duplicate) {
+                auto callback = bVal.GetMigrationCallback();
+                if (callback)
+                    callback(std::move(element));
+                else
+                    bVal.value().push_back(std::move(element));
+            }
+            this->in_array_between(array_name);
+        }
+        this->in_array_end(array_name);
+    }
+
+    template <class T>
+    void MigrateTraverseObjectIn(T& value, const std::string& name) {
+        using ValueType = typename ChMigrationPointee<T>::type;
+        ChValueSpecific<ValueType> object_value(name, ChMigrationPointee<T>::Get(value));
+        this->in_object(object_value);
+    }
+
+    template <class Container>
+    void MigrateTraverseTaggedElementIn(Container& container, int tag, const std::string& name) {
+        for (auto& element : container) {
+            if (ChMigrationGetTag(element) == tag) {
+                MigrateTraverseObjectIn(element, name);
+                return;
+            }
+        }
+        throw std::runtime_error("Migration cannot find traversal container with tag " + std::to_string(tag) + ".");
+    }
+
+    template <class Container>
+    void MigrateTraversalIn(ChValueSpecific<Container> bVal, const std::string& array_name) {
+        size_t array_size = 0;
+        if (!this->in_array_pre(array_name, array_size))
+            return;
+        for (size_t index = 0; index < array_size; ++index) {
+            _wrap_migration_traverse_element_in<Container> wrapper(bVal.value());
+            ChValueSpecific<_wrap_migration_traverse_element_in<Container>> wrapped(std::to_string(index), wrapper);
+            this->in_object(wrapped);
+            this->in_array_between(array_name);
+        }
+        this->in_array_end(array_name);
+    }
+
     //---------------------------------------------------
 
     // trick to wrap enum mappers:
@@ -1461,6 +2065,18 @@ class ChApi ChArchiveIn : public ChArchive {
     // trick to wrap std::vector container
     template <class T>
     bool in(ChValueSpecific<std::vector<T>> bVal) {
+        if (IsMigrationSelection() && (bVal.flags() & NVP_MIGRATION)) {
+            _wrap_migration_container_in<std::vector<T>> wrapper(bVal, CurrentMigrationOwnerTag(), NextMigrationOrdinal());
+            ChValueSpecific<_wrap_migration_container_in<std::vector<T>>> wrapped(bVal.name(), wrapper);
+            this->in_object(wrapped);
+            return true;
+        }
+        if (IsMigrationSelection() && (bVal.flags() & NVP_MIGRATION_TRAVERSE)) {
+            _wrap_migration_traversal_in<std::vector<T>> wrapper(bVal, CurrentMigrationOwnerTag(), NextMigrationOrdinal());
+            ChValueSpecific<_wrap_migration_traversal_in<std::vector<T>>> wrapped(bVal.name(), wrapper);
+            this->in_object(wrapped);
+            return true;
+        }
         bVal.value().clear();
         size_t arraysize;
         if (!this->in_array_pre(bVal.name(), arraysize))  // TODO: DARIOM check why it was commented out
@@ -1480,6 +2096,18 @@ class ChApi ChArchiveIn : public ChArchive {
     // trick to wrap std::list container
     template <class T>
     bool in(ChValueSpecific<std::list<T>> bVal) {
+        if (IsMigrationSelection() && (bVal.flags() & NVP_MIGRATION)) {
+            _wrap_migration_container_in<std::list<T>> wrapper(bVal, CurrentMigrationOwnerTag(), NextMigrationOrdinal());
+            ChValueSpecific<_wrap_migration_container_in<std::list<T>>> wrapped(bVal.name(), wrapper);
+            this->in_object(wrapped);
+            return true;
+        }
+        if (IsMigrationSelection() && (bVal.flags() & NVP_MIGRATION_TRAVERSE)) {
+            _wrap_migration_traversal_in<std::list<T>> wrapper(bVal, CurrentMigrationOwnerTag(), NextMigrationOrdinal());
+            ChValueSpecific<_wrap_migration_traversal_in<std::list<T>>> wrapped(bVal.name(), wrapper);
+            this->in_object(wrapped);
+            return true;
+        }
         bVal.value().clear();
         size_t arraysize;
         if (!this->in_array_pre(bVal.name(), arraysize))
@@ -1571,6 +2199,12 @@ class ChApi ChArchiveIn : public ChArchive {
     // trick to call in_ref on ChSharedPointer:
     template <class T>
     bool in(ChValueSpecific<std::shared_ptr<T>> bVal) {
+        if (IsMigrationSelection() && (bVal.flags() & NVP_MIGRATION_TRAVERSE)) {
+            _wrap_migration_object_in<std::shared_ptr<T>> wrapper(bVal, CurrentMigrationOwnerTag(), NextMigrationOrdinal());
+            ChValueSpecific<_wrap_migration_object_in<std::shared_ptr<T>>> wrapped(bVal.name(), wrapper);
+            this->in_object(wrapped);
+            return true;
+        }
         T* mptr;
         ChFunctorArchiveInSpecificPtr<T> specFuncA(&mptr);
         ChValueSpecific<ChFunctorArchiveIn> mtmp(bVal.name(), specFuncA, bVal.flags(), bVal.GetCausality(),
@@ -1623,6 +2257,12 @@ class ChApi ChArchiveIn : public ChArchive {
     // trick to call in_ref on raw pointers:
     template <class T>
     bool in(ChValueSpecific<T*> bVal) {
+        if (IsMigrationSelection() && (bVal.flags() & NVP_MIGRATION_TRAVERSE)) {
+            _wrap_migration_object_in<T*> wrapper(bVal, CurrentMigrationOwnerTag(), NextMigrationOrdinal());
+            ChValueSpecific<_wrap_migration_object_in<T*>> wrapped(bVal.name(), wrapper);
+            this->in_object(wrapped);
+            return true;
+        }
         ChFunctorArchiveInSpecificPtr<T> specFuncA(&bVal.value());
         void* newptr;
         std::string true_classname;
@@ -1633,22 +2273,46 @@ class ChApi ChArchiveIn : public ChArchive {
 
     // trick to apply 'virtual in..' on C++ objects that has a function "ArchiveIn":
     template <class T>
-    bool in(ChValueSpecific<T> bVal) {
+    bool in_object(ChValueSpecific<T> bVal) {
         ChFunctorArchiveInSpecific<T> specFuncA(&bVal.value());
-        return this->in(ChValueSpecific<ChFunctorArchiveIn>(bVal.name(), specFuncA, bVal.flags(), bVal.GetCausality(),
-                                                        bVal.GetVariability()));
+        PushMigrationOwner(bVal);
+        bool result = false;
+        try {
+            result = this->in(ChValueSpecific<ChFunctorArchiveIn>(bVal.name(), specFuncA, bVal.flags(), bVal.GetCausality(),
+                                                                bVal.GetVariability()));
+        } catch (...) {
+            PopMigrationOwner();
+            throw;
+        }
+        PopMigrationOwner();
+        return result;
+    }
+
+    template <class T>
+    bool in(ChValueSpecific<T> bVal) {
+        if (IsMigrationSelection() && (bVal.flags() & NVP_MIGRATION_TRAVERSE)) {
+            _wrap_migration_object_in<T> wrapper(bVal, CurrentMigrationOwnerTag(), NextMigrationOrdinal());
+            ChValueSpecific<_wrap_migration_object_in<T>> wrapped(bVal.name(), wrapper);
+            this->in_object(wrapped);
+            return true;
+        }
+        return this->in_object(bVal);
     }
 
     /// Operator to allow easy serialization as   myarchive << mydata;
 
     template <class T>
     ChArchiveIn& operator>>(ChValueSpecific<T> bVal) {
+        if (IsMigrationSelection() && !(bVal.flags() & (NVP_MIGRATION | NVP_MIGRATION_TRAVERSE)))
+            return *this;
         this->in(bVal);
         return (*this);
     }
 
     // For backward compatibility
     int VersionRead() {
+        if (IsMigrationSelection())
+            return 99999;
         if (use_versions) {
             int mver = 99999;
             if (!this->in(ChValueSpecific<int>("_version", mver)))
@@ -1660,6 +2324,8 @@ class ChApi ChArchiveIn : public ChArchive {
 
     template <class T>
     int VersionRead() {
+        if (IsMigrationSelection())
+            return 99999;
         if (!use_versions)
             return 99999;
         if (this->cluster_class_versions) {
@@ -1675,6 +2341,93 @@ class ChApi ChArchiveIn : public ChArchive {
 
   protected:
     virtual int in_version(const std::type_index mtypeid);
+};
+
+template <class T>
+class _wrap_migration_container_in {
+  public:
+    _wrap_migration_container_in(ChValueSpecific<T> value, int owner, unsigned int ordinal)
+        : value(value), owner(owner), ordinal(ordinal) {}
+
+    void ArchiveIn(ChArchiveIn& archive_in) {
+        int actual_owner = 0;
+        unsigned int actual_ordinal = 0;
+        if (!archive_in.in(ChValueSpecific<int>("_migration_owner", actual_owner)) ||
+            !archive_in.in(ChValueSpecific<unsigned int>("_migration_member", actual_ordinal)))
+            throw std::runtime_error("Incomplete migration container envelope.");
+        if (actual_owner != owner || actual_ordinal != ordinal)
+            throw std::runtime_error("Migration container route mismatch.");
+        archive_in.MigrateContainerIn(value, "_migration_items");
+    }
+
+  private:
+    ChValueSpecific<T> value;
+    int owner;
+    unsigned int ordinal;
+};
+
+template <class T>
+class _wrap_migration_object_in {
+  public:
+    _wrap_migration_object_in(ChValueSpecific<T> value, int owner, unsigned int ordinal)
+        : value(value), owner(owner), ordinal(ordinal) {}
+
+    void ArchiveIn(ChArchiveIn& archive_in) {
+        int actual_owner = 0;
+        int child = 0;
+        unsigned int actual_ordinal = 0;
+        if (!archive_in.in(ChValueSpecific<int>("_migration_owner", actual_owner)) ||
+            !archive_in.in(ChValueSpecific<unsigned int>("_migration_member", actual_ordinal)) ||
+            !archive_in.in(ChValueSpecific<int>("_migration_child", child)))
+            throw std::runtime_error("Incomplete migration traversal envelope.");
+        if (actual_owner != owner || actual_ordinal != ordinal || child != ChMigrationGetTag(value.value()))
+            throw std::runtime_error("Migration traversal route mismatch.");
+        archive_in.MigrateTraverseObjectIn(value.value(), "_migration_object");
+    }
+
+  private:
+    ChValueSpecific<T> value;
+    int owner;
+    unsigned int ordinal;
+};
+
+template <class T>
+class _wrap_migration_traversal_in {
+  public:
+    _wrap_migration_traversal_in(ChValueSpecific<T> value, int owner, unsigned int ordinal)
+        : value(value), owner(owner), ordinal(ordinal) {}
+
+    void ArchiveIn(ChArchiveIn& archive_in) {
+        int actual_owner = 0;
+        unsigned int actual_ordinal = 0;
+        if (!archive_in.in(ChValueSpecific<int>("_migration_owner", actual_owner)) ||
+            !archive_in.in(ChValueSpecific<unsigned int>("_migration_member", actual_ordinal)))
+            throw std::runtime_error("Incomplete migration traversal envelope.");
+        if (actual_owner != owner || actual_ordinal != ordinal)
+            throw std::runtime_error("Migration traversal route mismatch.");
+        archive_in.MigrateTraversalIn(value, "_migration_items");
+    }
+
+  private:
+    ChValueSpecific<T> value;
+    int owner;
+    unsigned int ordinal;
+};
+
+template <class Container>
+class _wrap_migration_traverse_element_in {
+  public:
+    _wrap_migration_traverse_element_in(Container& container) : container(&container) {}
+
+    void ArchiveIn(ChArchiveIn& archive_in) {
+        int child = 0;
+        if (!archive_in.in(ChValueSpecific<int>("_migration_child", child)))
+            throw std::runtime_error("Missing migration traversal child tag.");
+        archive_in.MigrateTraverseTaggedElementIn(*container, child, "_migration_object");
+    }
+
+  private:
+    Container* container;
 };
 
 template <class TClass>

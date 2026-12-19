@@ -135,6 +135,18 @@ class ChApi ChOverlapTestAABB : public ChOverlapTest {
     ChAABB aabb;
 };
 
+/// Migration filter adapter for point and AABB overlap tests against a generic volume.
+class ChApi ChFilterIsInsideShape : public ChFilter {
+  public:
+    ChFilterIsInsideShape(const ChOverlapTest& shape) : shape(shape) {}
+
+    bool TestPointInside(const ChVector3d& point) const { return shape.IsInto(point); }
+    bool TestAABBOverlap(const ChAABB& aabb) const { return shape.IsOverlap(aabb); }
+
+  private:
+    const ChOverlapTest& shape;
+};
+
 /// @} chrono_geometry
 
 }  // end namespace chrono

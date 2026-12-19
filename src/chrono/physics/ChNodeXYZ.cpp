@@ -13,12 +13,19 @@
 // =============================================================================
 
 #include "chrono/physics/ChNodeXYZ.h"
+#include "chrono/geometry/ChAABB.h"
 
 namespace chrono {
 
 ChNodeXYZ::ChNodeXYZ() : pos(VNULL), pos_dt(VNULL), pos_dtdt(VNULL) {}
 
 ChNodeXYZ::ChNodeXYZ(const ChVector3d& initial_pos) : pos(initial_pos), pos_dt(VNULL), pos_dtdt(VNULL) {}
+
+bool ChNodeXYZ::TestMigrationFilter(ChFilter& filter) {
+    if (auto shape_filter = dynamic_cast<ChFilterIsInsideShape*>(&filter))
+        return shape_filter->TestPointInside(GetPos());
+    return true;
+}
 
 ChNodeXYZ::ChNodeXYZ(const ChNodeXYZ& other) {
     offset_x = other.offset_x;

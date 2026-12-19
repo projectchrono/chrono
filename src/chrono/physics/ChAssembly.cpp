@@ -1759,13 +1759,13 @@ void ChAssembly::ArchiveOut(ChArchiveOut& archive_out) {
 
     // serialize all member data:
 
-    archive_out << CHNVP(bodylist, "bodies");
-    archive_out << CHNVP(shaftlist, "shafts");
-    archive_out << CHNVP(linklist, "links");
+    archive_out << CHNVP(bodylist, "bodies", NVP_MIGRATION, CH_MIGRATION_MEMBER(RemoveBody));
+    archive_out << CHNVP(shaftlist, "shafts", NVP_MIGRATION, CH_MIGRATION_MEMBER(RemoveShaft));
+    archive_out << CHNVP(linklist, "links", NVP_MIGRATION, CH_MIGRATION_MEMBER(RemoveLink));
 #ifdef CHRONO_FEA
-    archive_out << CHNVP(meshlist, "meshes");
+    archive_out << CHNVP(meshlist, "meshes", NVP_MIGRATION_TRAVERSE);
 #endif
-    archive_out << CHNVP(otherphysicslist, "other_physics_items");
+    archive_out << CHNVP(otherphysicslist, "other_physics_items", NVP_MIGRATION_TRAVERSE);
 }
 
 void ChAssembly::ArchiveIn(ChArchiveIn& archive_in) {
@@ -1776,6 +1776,18 @@ void ChAssembly::ArchiveIn(ChArchiveIn& archive_in) {
     ChPhysicsItem::ArchiveIn(archive_in);
 
     // stream in all member data:
+    if (archive_in.IsMigration()) {
+        archive_in >> CHNVP(bodylist, "bodies", NVP_MIGRATION, CH_MIGRATION_MEMBER(AddBody));
+        archive_in >> CHNVP(shaftlist, "shafts", NVP_MIGRATION, CH_MIGRATION_MEMBER(AddShaft));
+        archive_in >> CHNVP(linklist, "links", NVP_MIGRATION, CH_MIGRATION_MEMBER(AddLink));
+#ifdef CHRONO_FEA
+        archive_in >> CHNVP(meshlist, "meshes", NVP_MIGRATION_TRAVERSE);
+#endif
+        archive_in >> CHNVP(otherphysicslist, "other_physics_items", NVP_MIGRATION_TRAVERSE);
+        Setup();
+        return;
+    }
+
     std::vector<std::shared_ptr<ChBody>> tempbodies;
     std::vector<std::shared_ptr<ChShaft>> tempshafts;
     std::vector<std::shared_ptr<ChLinkBase>> templinks;
