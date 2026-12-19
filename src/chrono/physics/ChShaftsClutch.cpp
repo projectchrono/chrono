@@ -50,11 +50,9 @@ ChShaftsClutch::ChShaftsClutch()
       m_linear(false),
       m_slipping(false),
       m_slip_direction(1),
-      m_stuck_twice(false),
-      m_stuck_react(0),
+      m_overload(0),
       m_stick_angle(0),
-      m_decision_time(std::numeric_limits<double>::lowest()),
-      m_decision_slip(0) {}
+      m_decision_time(std::numeric_limits<double>::lowest()) {}
 
 ChShaftsClutch::ChShaftsClutch(const ChShaftsClutch& other) : ChShaftsCouple(other), active(true) {
     maxT = other.maxT;
@@ -64,11 +62,9 @@ ChShaftsClutch::ChShaftsClutch(const ChShaftsClutch& other) : ChShaftsCouple(oth
     m_linear = other.m_linear;
     m_slipping = other.m_slipping;
     m_slip_direction = other.m_slip_direction;
-    m_stuck_twice = other.m_stuck_twice;
-    m_stuck_react = other.m_stuck_react;
+    m_overload = other.m_overload;
     m_stick_angle = other.m_stick_angle;
     m_decision_time = other.m_decision_time;
-    m_decision_slip = other.m_decision_slip;
 }
 
 bool ChShaftsClutch::Initialize(std::shared_ptr<ChShaft> shaft_1, std::shared_ptr<ChShaft> shaft_2) {
@@ -90,12 +86,7 @@ void ChShaftsClutch::Setup() {
     const double time = system->GetChTime();
     if (time == m_decision_time)
         return;
-    const double interval = time - m_decision_time;  // duration of the last step
     m_decision_time = time;
-
-    const double slip = GetRelativePosDt();
-    const double last_slip = m_decision_slip;
-    m_decision_slip = slip;
 
     // The VI solvers bound the reaction within the step; the linear solvers solve equalities only
     const bool was_slipping = IsSlipping();
@@ -103,7 +94,7 @@ void ChShaftsClutch::Setup() {
     m_linear = active && std::dynamic_pointer_cast<ChSolverLS>(system->GetSolver());
     if (!m_linear) {
         m_slipping = false;
-        m_stuck_twice = false;
+        m_overload = 0;
         if (was_slipping)
             system->ForceUpdate();  // the constraint gets its Jacobian back (see the end of this function)
         return;
@@ -111,6 +102,7 @@ void ChShaftsClutch::Setup() {
 
     const double low = minT * modulation;
     const double high = maxT * modulation;
+    const double slip = GetRelativePosDt();
     if (low == 0 && high == 0) {
         // Released: no torque, whatever the slip
         m_slipping = true;
@@ -120,25 +112,23 @@ void ChShaftsClutch::Setup() {
         m_slipping = slip != 0;
         m_slip_direction = slip < 0 ? -1 : 1;
     } else if (!m_slipping) {
-        // Stuck in the last step: slip if the mean reaction of the last two steps exceeded a limit. Neither the reaction
-        // of one step nor its sign in two steps is enough: the reaction of a stuck clutch can alternate beyond both
-        // limits, for a few steps after the clutch sticks (with HHT), or while the parts it holds oscillate.
-        if (m_stuck_twice) {
-            const double mean = 0.5 * (torque_react + m_stuck_react);
-            if (mean > high || mean < low) {
-                m_slipping = true;
-                m_slip_direction = mean > high ? -1 : 1;  // above the upper limit, shaft 1 falls behind shaft 2
-            }
+        // Stuck in the last step: slip if the reaction exceeded the same limit in the last two steps. One step is not
+        // enough: after the clutch sticks, its reaction can alternate beyond both limits for a few steps (with HHT).
+        const int overload = torque_react > high ? 1 : (torque_react < low ? -1 : 0);
+        if (overload != 0 && overload == m_overload) {
+            m_slipping = true;
+            m_slip_direction = -overload;  // above the upper limit, shaft 1 falls behind shaft 2
         }
+        m_overload = overload;
     } else if (slip * m_slip_direction <= 0) {
         // Slipping in the last step, and the slip stopped or reversed: stick again if the clutch can hold the shafts.
-        // The torque that holds them is estimated from the change of the slip speed in the last step, in which the
-        // clutch transmitted torque_react, and from the inertias of the two shafts. If other torques reversed the slip,
-        // this estimate exceeds a limit, and the clutch slips on against the new slip.
+        // The torque that holds them is estimated from the relative acceleration of the shafts at the end of the last
+        // step, in which the clutch transmitted torque_react, and from the inertias of the two shafts. If other torques
+        // reversed the slip, this estimate exceeds a limit, and the clutch slips on against the new slip.
         const double inv_inertia = InverseInertia(shaft1, shaft2);
         double hold = torque_react;
-        if (inv_inertia > 0 && interval > 0)
-            hold -= (slip - last_slip) / (interval * inv_inertia);
+        if (inv_inertia > 0)
+            hold -= GetRelativePosDt2() / inv_inertia;
         if (hold >= low && hold <= high)
             m_slipping = false;
         else
@@ -147,15 +137,10 @@ void ChShaftsClutch::Setup() {
 
     if (m_slipping) {
         torque_react = m_slip_direction > 0 ? low : high;  // the limit torque on shaft 1, against the slip
-        m_stuck_twice = false;
+        m_overload = 0;
     } else if (was_slipping || !was_linear) {
         // Stuck from this step on: hold the current relative rotation
         m_stick_angle = GetRelativePos();
-        m_stuck_twice = false;
-    } else {
-        // Stuck in the last step and in this one: keep the reaction of the last step for the next decision
-        m_stuck_twice = true;
-        m_stuck_react = torque_react;
     }
 
     // A change of state changes the constraint Jacobian: have the integrator set up the solver again
@@ -319,11 +304,9 @@ void ChShaftsClutch::SaveInternalState(ChCheckpointWriter& writer) const {
     writer.Write(m_linear);
     writer.Write(m_slipping);
     writer.Write(m_slip_direction);
-    writer.Write(m_stuck_twice);
-    writer.Write(m_stuck_react);
+    writer.Write(m_overload);
     writer.Write(m_stick_angle);
     writer.Write(m_decision_time);
-    writer.Write(m_decision_slip);
 }
 
 void ChShaftsClutch::LoadInternalState(ChCheckpointReader& reader) {
@@ -333,11 +316,9 @@ void ChShaftsClutch::LoadInternalState(ChCheckpointReader& reader) {
     reader.Read(m_linear);
     reader.Read(m_slipping);
     reader.Read(m_slip_direction);
-    reader.Read(m_stuck_twice);
-    reader.Read(m_stuck_react);
+    reader.Read(m_overload);
     reader.Read(m_stick_angle);
     reader.Read(m_decision_time);
-    reader.Read(m_decision_slip);
 }
 
 void ChShaftsClutch::ArchiveOut(ChArchiveOut& archive_out) {

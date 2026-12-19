@@ -539,14 +539,16 @@ TEST_P(ChShaftsClutchTest, brake) {
 }
 
 TEST_P(ChShaftsClutchTest, alternating_load) {
-    // A brake (shaft 2 fixed) with the small torque limit 1 cannot hold shaft 1, which starts at rest, against the load
-    // 10 -+ 1000, alternating from step to step. Shaft 1 slips: its speed alternates by about 1 from step to step and
-    // changes sign in the first 0.1 s. The mean of two successive speeds starts at -0.49 and grows at 10 per second, less
-    // the brake torque once the speed keeps its sign: it reaches 10 - 0.49 - 0.9 = 8.61 at 1 s.
+    // A brake (shaft 2 fixed) with the small torque limit 1 cannot hold shaft 1, which starts at the speed 0.5, against
+    // the load 10 -+ 1000, alternating from step to step. Shaft 1 slips: its speed alternates by about 1 from step to
+    // step and changes sign in the first 0.05 s, where the load, not the brake, reverses the slip. The mean of two
+    // successive speeds starts at 0.5 - 0.49 and grows at 10 per second, less the brake torque once the speed keeps its
+    // sign: it reaches 0.01 + 10 - 0.95 = 9.06 at 1 s.
     ClutchModel m(GetParam());
     m.shaft2->SetFixed(true);
     m.clutch->SetTorqueLimit(1);
-    double speed = 0;
+    m.shaft1->SetPosDt(0.5);
+    double speed = 0.5;
     double mean = 0;
     for (int i = 0; i < 1000; i++) {
         m.shaft1->SetAppliedLoad(i % 2 == 0 ? 10 - 1000 : 10 + 1000);
@@ -554,7 +556,7 @@ TEST_P(ChShaftsClutchTest, alternating_load) {
         mean = 0.5 * (speed + m.shaft1->GetPosDt());
         speed = m.shaft1->GetPosDt();
     }
-    EXPECT_NEAR(mean, 10 - 0.49 - 0.9, 0.1);
+    EXPECT_NEAR(mean, 0.01 + 10 - 0.95, 0.1);
     EXPECT_EQ(m.clutch->IsSlipping(), m.LinearSolver());
 }
 
