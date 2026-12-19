@@ -114,22 +114,15 @@ bool ChManualTransmissionShafts::ConnectDriveshaft(std::shared_ptr<ChShaft> driv
 }
 
 // -----------------------------------------------------------------------------
-// The gearbox constrains the shaft speeds without a position-level residual, so the speed mismatch left by a ratio
-// change would persist with integrators that solve for state increments (HHT, Newmark, Newton-type implicit Euler).
-// Project the system velocities on the constraints with the new ratio, as an instantaneous engagement would, conserving
-// momentum.
+// The next step brings the shaft speeds to the new ratio: the gearbox imposes its speed relation at each step.
 void ChManualTransmissionShafts::OnGearShift() {
-    if (m_gears) {
+    if (m_gears)
         m_gears->SetTransmissionRatio(m_current_gear_ratio);
-        m_gears->GetSystem()->DoAssembly(AssemblyAnalysis::Level::VELOCITY);
-    }
 }
 
 void ChManualTransmissionShafts::OnNeutralShift() {
-    if (m_gears) {
+    if (m_gears)
         m_gears->SetTransmissionRatio(m_current_gear_ratio);
-        m_gears->GetSystem()->DoAssembly(AssemblyAnalysis::Level::VELOCITY);
-    }
 }
 
 // -----------------------------------------------------------------------------

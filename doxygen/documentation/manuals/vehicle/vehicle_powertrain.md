@@ -21,7 +21,7 @@ This powertrain model is based on various Chrono 1-D shaft elements ([ChShaft](@
 
 The motor block is attached to the chassis through a special Chrono constraint ([ChShaftBodyRotation](@ref chrono::ChShaftBodyRotation)) thus permitting simulating motor torque effects on the chassis. 
 
-With a shafts-based driveline, the transmission output shaft is connected to the driveline's driveshaft by a 1:1 gear ([ChShaftsGear](@ref chrono::ChShaftsGear)) when the powertrain is initialized ([ChVehicle::InitializePowertrain](@ref chrono::vehicle::ChVehicle::InitializePowertrain)). A gear shift changes the gear ratio instantaneously; the velocities of the system are then projected on its constraints, which conserves momentum.
+With a shafts-based driveline, the transmission output shaft is connected to the driveline's driveshaft by a 1:1 gear ([ChShaftsGear](@ref chrono::ChShaftsGear)) when the powertrain is initialized ([ChVehicle::InitializePowertrain](@ref chrono::vehicle::ChVehicle::InitializePowertrain)). A gear shift changes the gear ratio instantaneously, and the next step brings the shaft speeds to the new ratio.
 
 See [ChEngineShafts](@ref chrono::vehicle::ChEngineShafts),  [ChAutomaticTransmissionShafts](@ref chrono::vehicle::ChAutomaticTransmissionShafts), and [ChManualTransmissionShafts](@ref chrono::vehicle::ChManualTransmissionShafts)
 
