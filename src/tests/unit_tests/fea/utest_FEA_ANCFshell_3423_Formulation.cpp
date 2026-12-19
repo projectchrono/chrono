@@ -1304,8 +1304,60 @@ bool MLCantileverCheck2B(int msglvl) {
     return (passed_tests);
 }
 
+// A uniform shear in the y-z plane on a unit square with oblique reference directors.
+// The tilt makes the yz contribution to the material zz strain derivative nonzero.
+bool ObliqueDirectorShearCheck() {
+    const double young = 1e6;
+    const double thickness = 0.02;
+    const double shear = 0.1;
+    const ChVector3d director(0, 0.25, 1);
+
+    ChSystemSMC system;
+    auto mesh = chrono_types::make_shared<ChMesh>();
+    auto a = chrono_types::make_shared<ChNodeFEAxyzD>(ChVector3d(0, 0, 0), director);
+    auto b = chrono_types::make_shared<ChNodeFEAxyzD>(ChVector3d(1, 0, 0), director);
+    auto c = chrono_types::make_shared<ChNodeFEAxyzD>(ChVector3d(1, 1, 0), director);
+    auto d = chrono_types::make_shared<ChNodeFEAxyzD>(ChVector3d(0, 1, 0), director);
+    for (auto node : {a, b, c, d})
+        mesh->AddNode(node);
+
+    auto element = chrono_types::make_shared<ChElementShellANCF_3423>();
+    element->SetNodes(a, b, c, d);
+    element->SetDimensions(1, 1);
+    element->AddLayer(thickness, 0, chrono_types::make_shared<ChMaterialShellANCF>(1000, young, 0));
+    mesh->AddElement(element);
+    system.Add(mesh);
+    system.Setup();
+
+    // Vary all four y slopes together. With nu = 0, the energy along this path is
+    // U(s) = volume * E * (s^2 / 4 + s^4 / 8). Check -U'(s) and U''(s).
+    for (auto node : {a, b, c, d})
+        node->SetSlope1(director + ChVector3d(0, shear, 0));
+    ChVectorN<double, 24> direction = ChVectorN<double, 24>::Zero();
+    for (int i = 0; i < 4; ++i)
+        direction(6 * i + 4) = 1;
+
+    ChVectorDynamic<> force(24);
+    ChMatrixDynamic<> stiffness(24, 24);
+    element->ComputeInternalForces(force);
+    element->ComputeKRMmatricesGlobal(stiffness, 1, 0, 0);
+
+    const double scale = thickness * young / 2;
+    const double expected_force = -scale * shear * (1 + shear * shear);
+    const double expected_stiffness = scale * (1 + 3 * shear * shear);
+    const double actual_force = direction.dot(force);
+    const double actual_stiffness = direction.dot(stiffness * direction);
+    if (std::abs(actual_force - expected_force) <= 1e-9 * scale &&
+        std::abs(actual_stiffness - expected_stiffness) <= 1e-9 * scale)
+        return true;
+
+    std::cerr << "Oblique director shear check failed. Force " << actual_force << " (expected " << expected_force
+              << "), stiffness " << actual_stiffness << " (expected " << expected_stiffness << ")\n";
+    return false;
+}
+
 bool RunElementChecks(int msglvl) {
-    bool tests_passed = true;
+    bool tests_passed = ObliqueDirectorShearCheck();
 
     tests_passed = (tests_passed && AxialDisplacementCheck(msglvl));
     tests_passed = (tests_passed && CantileverTipLoadCheck(msglvl));
