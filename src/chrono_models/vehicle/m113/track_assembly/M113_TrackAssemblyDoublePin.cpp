@@ -56,24 +56,34 @@ M113_TrackAssemblyDoublePin::M113_TrackAssemblyDoublePin(VehicleSide side,
     size_t num_shoes = 0;
     std::string suspName("M113_Suspension");
     std::string shoeName("M113_TrackShoe");
+    std::string brakeName("M113_Brake");
     switch (side) {
         case LEFT:
             SetName("M113_TrackAssemblyLeft");
             m_idler = chrono_types::make_shared<M113_Idler>("M113_Idler_Left", side);
-            m_brake = chrono_types::make_shared<M113_BrakeSimple>("M113_BrakeLeft");
             m_sprocket = chrono_types::make_shared<M113_SprocketDoublePinLeft>();
             num_shoes = 63;
             suspName += "Left_";
             shoeName += "Left_";
+            brakeName += "Left";
             break;
         case RIGHT:
             SetName("M113_TrackAssemblyRight");
             m_idler = chrono_types::make_shared<M113_Idler>("M113_Idler_Right", side);
-            m_brake = chrono_types::make_shared<M113_BrakeSimple>("M113_BrakeRight");
             m_sprocket = chrono_types::make_shared<M113_SprocketDoublePinRight>();
             num_shoes = 64;
             suspName += "Right_";
             shoeName += "Right_";
+            brakeName += "Right";
+            break;
+    }
+
+    switch (brake_type) {
+        case BrakeType::SIMPLE:
+            m_brake = chrono_types::make_shared<M113_BrakeSimple>(brakeName);
+            break;
+        case BrakeType::SHAFTS:
+            m_brake = chrono_types::make_shared<M113_BrakeShafts>(brakeName);
             break;
     }
 

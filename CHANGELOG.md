@@ -5,6 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Fixed\] Brake type of the M113 and Marder models](#fixed-brake-type-of-the-m113-and-marder-models)
   - [\[Fixed\] ChLinkLockBrake with the HHT, Newmark, implicit Euler and trapezoidal integrators](#fixed-chlinklockbrake-with-the-hht-newmark-implicit-euler-and-trapezoidal-integrators)
   - [\[Fixed\] Constraints imposed at velocity level with the HHT, Newmark, implicit Euler and trapezoidal integrators](#fixed-constraints-imposed-at-velocity-level-with-the-hht-newmark-implicit-euler-and-trapezoidal-integrators)
   - [\[Changed\] Contact restitution of the M113 and Marder models](#changed-contact-restitution-of-the-m113-and-marder-models)
@@ -168,6 +169,10 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Fixed] Brake type of the M113 and Marder models
+
+The M113 and Marder models now create the brakes of the type set with `SetBrakeType()`. Until now, the M113 track assemblies always created simple brakes (`M113_BrakeSimple`), and the Marder track assemblies always created brakes on shafts (`Marder_BrakeShafts`). The default brake type of the M113 remains `BrakeType::SIMPLE`. The default of the Marder is now `BrakeType::SHAFTS`, the brakes it always had, so that a Marder without this setting behaves as before. An M113 set to `BrakeType::SHAFTS`, as in `demo_VEH_M113` and `demo_VEH_M113_Multicore`, now has brakes on shafts.
 
 ## [Fixed] ChLinkLockBrake with the HHT, Newmark, implicit Euler and trapezoidal integrators
 

@@ -102,7 +102,7 @@ int main(int argc, char* argv[]) {
     CollisionType chassis_collision_type = CollisionType::NONE;
     ////TrackShoeType shoe_type = TrackShoeType::SINGLE_PIN;
     ////DrivelineTypeTV driveline_type = DrivelineTypeTV::SIMPLE;
-    BrakeType brake_type = BrakeType::SIMPLE;
+    BrakeType brake_type = BrakeType::SHAFTS;
     EngineModelType engine_type = EngineModelType::SIMPLE;
     TransmissionModelType transmission_type = TransmissionModelType::AUTOMATIC_SIMPLE_MAP;
 
