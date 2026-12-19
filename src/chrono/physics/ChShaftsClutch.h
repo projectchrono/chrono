@@ -26,12 +26,13 @@ namespace chrono {
 /// constraint with a bounded reaction, within each step. The linear solvers (ChSolverLS: the direct and the Krylov
 /// solvers) solve equalities only. With them, the clutch is either stuck (the relative rotation of the two shafts is
 /// held) or slipping (the limit torque acts against the slip) for a whole step, as decided at the start of the step: it
-/// starts slipping when its reaction exceeded the same limit in the last two steps, and sticks again when the slip
-/// stopped or reversed. A change then lags by one or two steps. With a direct solver, a stuck clutch is slightly
-/// compliant (relative to the inertias of its shafts), so that stuck couplings that over-constrain their shafts, such
-/// as a locked differential with both brakes of its axle, can still be solved. With HHT, the shaft speeds oscillate for
-/// some tens of steps after the clutch sticks, strongly so when an imposed motion acts through it; the implicit Euler
-/// integrators show no such oscillation.
+/// starts slipping when the mean of its reaction in the last two steps exceeded a limit, and sticks again when the slip
+/// stopped or reversed, unless the torque needed to hold the shafts exceeds a limit (estimated from the change of the
+/// slip speed in the last step and from the inertias of the two shafts). A change then lags by one or two steps. With a
+/// direct solver, a stuck clutch is slightly compliant (relative to the inertias of its shafts), so that stuck couplings
+/// that over-constrain their shafts, such as a locked differential with both brakes of its axle, can still be solved.
+/// With HHT, the shaft speeds oscillate for some tens of steps after the clutch sticks, strongly so when an imposed
+/// motion acts through it; the implicit Euler integrators show no such oscillation.
 class ChApi ChShaftsClutch : public ChShaftsCouple {
   public:
     ChShaftsClutch();
@@ -125,9 +126,11 @@ class ChApi ChShaftsClutch : public ChShaftsCouple {
     bool m_linear;           ///< the solver of the system is a linear solver
     bool m_slipping;         ///< slipping in the current step
     int m_slip_direction;    ///< sign of the slip speed while slipping
-    int m_overload;          ///< limit exceeded by the reaction in the last stuck step (1 upper, -1 lower, 0 none)
+    bool m_stuck_twice;      ///< stuck in the step before the last one too, with the reaction m_stuck_react
+    double m_stuck_react;    ///< reaction in the stuck step before the last one
     double m_stick_angle;    ///< relative rotation held while stuck
     double m_decision_time;  ///< time of the last decision
+    double m_decision_slip;  ///< slip speed at the last decision
 
     /// Decide whether the clutch is stuck or slipping in the step that starts (linear solvers only).
     virtual void Setup() override;

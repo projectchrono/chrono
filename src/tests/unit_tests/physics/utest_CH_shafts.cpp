@@ -538,6 +538,26 @@ TEST_P(ChShaftsClutchTest, brake) {
     EXPECT_FALSE(m.clutch->IsSlipping());
 }
 
+TEST_P(ChShaftsClutchTest, alternating_load) {
+    // A brake (shaft 2 fixed) with the small torque limit 1 cannot hold shaft 1, which starts at rest, against the load
+    // 10 -+ 1000, alternating from step to step. Shaft 1 slips: its speed alternates by about 1 from step to step and
+    // changes sign in the first 0.1 s. The mean of two successive speeds starts at -0.49 and grows at 10 per second, less
+    // the brake torque once the speed keeps its sign: it reaches 10 - 0.49 - 0.9 = 8.61 at 1 s.
+    ClutchModel m(GetParam());
+    m.shaft2->SetFixed(true);
+    m.clutch->SetTorqueLimit(1);
+    double speed = 0;
+    double mean = 0;
+    for (int i = 0; i < 1000; i++) {
+        m.shaft1->SetAppliedLoad(i % 2 == 0 ? 10 - 1000 : 10 + 1000);
+        ASSERT_TRUE(m.sys.DoStepDynamics(1e-3));
+        mean = 0.5 * (speed + m.shaft1->GetPosDt());
+        speed = m.shaft1->GetPosDt();
+    }
+    EXPECT_NEAR(mean, 10 - 0.49 - 0.9, 0.1);
+    EXPECT_EQ(m.clutch->IsSlipping(), m.LinearSolver());
+}
+
 TEST_P(ChShaftsClutchTest, checkpoint_restart) {
     // A restart from a checkpoint taken while the clutch slips repeats the run (to roundoff, with iterative solvers)
     const std::string out_dir = GetChronoTestOutputPath() + "/ch_shafts/";
