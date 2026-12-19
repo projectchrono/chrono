@@ -153,8 +153,9 @@ void ChShaftsGearboxAngled::LoadConstraintJacobians() {
     constraint.Get_Cq_a()(0) = t0;
     constraint.Get_Cq_b()(0) = -1.0;
 
-    // ChVector3d jacw = body->TransformDirectionParentToLocal(t0*shaft_dir1 - shaft_dir2);
-    ChVector3d jacw = (t0 * shaft_dir1 - shaft_dir2);
+    // The constraint is (w2 - w_truss . dir2) = t0 (w1 - w_truss . dir1), so the truss term is (dir2 - t0 dir1),
+    // matching ChShaftsGearbox's (1 - t0) dir: a gearbox turning rigidly with its shafts must not drive them.
+    ChVector3d jacw = (shaft_dir2 - t0 * shaft_dir1);
 
     constraint.Get_Cq_c()(0) = 0;
     constraint.Get_Cq_c()(1) = 0;
