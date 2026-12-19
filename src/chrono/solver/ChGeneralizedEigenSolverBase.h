@@ -17,17 +17,21 @@
 
 #include "chrono/core/ChMatrix.h"
 #include "chrono/core/ChTimer.h"
+#include "chrono/solver/ChModeSearch.h"
+#include "chrono/utils/ChConstants.h"
 
 #include <Eigen/Core>
 
 #include <algorithm>
 #include <complex>
 #include <functional>
+#include <iostream>
 #include <limits>
 #include <list>
 #include <numeric>
 #include <sstream>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 namespace chrono {
@@ -43,7 +47,9 @@ namespace chrono {
 ///   request; repeated eigenvalues keep all their modes, such as the rigid-body modes of a free structure;
 /// - with complex eigenvalues (real problems solved by an unsymmetric solver), the conjugate of a kept eigenpair is
 ///   dropped, the pair being represented by its eigenvalue with positive imaginary part; twice the number of modes is
-///   then requested from the solver, since both members of a pair are often found.
+///   then requested from the solver, since both members of a pair are often found. An imaginary part of less than 1e-3 of
+///   the distance from the shift counts as zero: rounding errors split repeated real eigenvalues into such pairs, and
+///   both members are then kept.
 /// Overlapping requests may therefore return fewer modes than requested in total. With 'eigvects_clipping_length' > 0,
 /// only that many leading rows of the eigenvectors are returned (and compared).
 /// Each returned mode must be accurate: its eigenvalue must match the Rayleigh quotient (v^H A v) / (v^H B v) of its
@@ -86,6 +92,9 @@ class ChGeneralizedEigenSolverBase {
 
     /// Enable or disable diagnostic output (default: false).
     void SetVerbose(bool verbose) { m_verbose = verbose; }
+
+    /// Return true if diagnostic output is enabled.
+    bool IsVerbose() const { return m_verbose; }
 
     /// Enable or disable sorting the eigenpairs by increasing magnitude of the eigenvalues (default: true).
     void SetSortRitzPairs(bool sort) { m_sort_ritz_pairs = sort; }
@@ -204,7 +213,7 @@ class ChGeneralizedEigenSolverBase {
             scaling = K.diagonal().mean();
         }
 
-        // Preallocate the A matrix
+        // Preallocate the A matrix (a call to setZero() after reserve() would discard the space reserved in each row)
         A.resize(n_vars + n_constr, n_vars + n_constr);
         Eigen::VectorXi A_resSize;
         A_resSize.resize(A.rows());
@@ -217,7 +226,6 @@ class ChGeneralizedEigenSolverBase {
 
         // A  =  [ -K   -Cq' ]
         //       [ -Cq    0  ]
-        A.setZero();
         PlaceMatrix(A, K, 0, 0, -1.0);
         PlaceMatrix(A, Cq.transpose(), 0, n_vars, -scaling);
         PlaceMatrix(A, Cq, n_vars, 0, -scaling);
@@ -233,8 +241,6 @@ class ChGeneralizedEigenSolverBase {
 
         // B  =  [  M     0  ]
         //       [  0     0  ]
-
-        B.setZero();
         PlaceMatrix(B, M, 0, 0);
         B.makeCompressed();
 
@@ -269,7 +275,7 @@ class ChGeneralizedEigenSolverBase {
         ChSparseMatrix identity_n_vars(n_vars, n_vars);
         identity_n_vars.setIdentity();
 
-        // Preallocate the A matrix
+        // Preallocate the A matrix (a call to setZero() after reserve() would discard the space reserved in each row)
         Eigen::VectorXi A_nnz_rows;
         A_nnz_rows.resize(A.rows());
         A_nnz_rows.setZero();
@@ -286,8 +292,6 @@ class ChGeneralizedEigenSolverBase {
         // A  =  [  0     I     0 ]
         //       [ -K    -R  -Cq' ]
         //       [ -Cq    0     0 ]
-
-        A.setZero();
         PlaceMatrix(A, -K, n_vars, 0);
         PlaceMatrix(A, -scaling * Cq, 2 * n_vars, 0);
         PlaceMatrix(A, identity_n_vars, 0, n_vars);
@@ -307,8 +311,6 @@ class ChGeneralizedEigenSolverBase {
         // B  =  [  I     0     0 ]
         //       [  0     M     0 ]
         //       [  0     0     0 ]
-
-        B.setZero();
         PlaceMatrix(B, identity_n_vars, 0, 0);
         PlaceMatrix(B, M, n_vars, n_vars);
         B.makeCompressed();
@@ -317,6 +319,80 @@ class ChGeneralizedEigenSolverBase {
     }
 
   protected:
+    /// Find the modes of a system with the given search, and return them as eigenpairs.
+    /// Each request is a number of modes and an angular frequency. The eigenpairs are sorted if this solver is set to. Returns
+    /// the number of modes.
+    int SolveModes(ChModeSearch<ScalarType>& search,
+                   const std::list<std::pair<int, double>>& requests,
+                   bool positions_only,
+                   ChMatrixDynamic<ScalarType>& eigvects,
+                   ChVectorDynamic<ScalarType>& eigvals) const {
+        // Stops the timers when the function exits, also when an exception is thrown
+        struct TimerGuard {
+            ChTimer& setup;
+            ChTimer& solver;
+            ChTimer& postprocessing;
+            ~TimerGuard() {
+                setup.stop();
+                solver.stop();
+                postprocessing.stop();
+            }
+        } guard{m_timer_eigen_setup, m_timer_eigen_solver, m_timer_solution_postprocessing};
+
+        m_timer_eigen_setup.start();
+        search.Setup();
+        m_timer_eigen_setup.stop();
+
+        m_timer_eigen_solver.start();
+        const std::vector<ChScaledMode<ScalarType>> modes = search.FindModes(requests, !positions_only, m_verbose);
+        m_timer_eigen_solver.stop();
+
+        m_timer_solution_postprocessing.start();
+        const int num_modes = static_cast<int>(modes.size());
+        eigvals.resize(num_modes);
+        eigvects.resize(search.GetEigenvectorSize(positions_only), num_modes);
+        for (int i = 0; i < num_modes; i++) {
+            eigvals(i) = modes[i].lambda;
+            eigvects.col(i) = search.GetEigenvector(modes[i], positions_only);
+        }
+        if (m_sort_ritz_pairs)
+            SortRitzPairs(eigvals, eigvects, [](const ChVectorDynamic<ScalarType>& eigv, int a, int b) { return std::abs(eigv(a)) < std::abs(eigv(b)); });
+
+        if (m_verbose) {
+            const ChRigidBodyModes& rigid_body = search.GetRigidBodyModes();
+            std::cout << num_modes << " modes found. The system has " << rigid_body.GetNumModes() << " rigid-body modes; its first elastic frequency is about "
+                      << rigid_body.GetFirstElasticFrequency() / CH_2PI << "." << std::endl;
+            for (int i = 0; i < num_modes; i++)
+                std::cout << "   Eig " << i << "= " << eigvals(i) << std::endl;
+        }
+        return num_modes;
+    }
+
+    /// Find the modes of an undamped system with a solver of the generalized eigenvalue problem.
+    /// The solver finds eigenpairs around the eigenvalue of each base frequency, for the positions and the Lagrange multipliers
+    /// together (see SolveEigenProblem). The base frequencies of a system with rigid-body modes must be well above zero.
+    template <typename EigSolverType>
+    static int SolveUndampedGeneralized(const EigSolverType& eig_solver,
+                                        const ChSparseMatrix& M,
+                                        const ChSparseMatrix& K,
+                                        const ChSparseMatrix& Cq,
+                                        ChMatrixDynamic<ScalarType>& eigvects,
+                                        ChVectorDynamic<ScalarType>& eigvals,
+                                        const std::list<std::pair<int, double>>& requests,
+                                        bool scaleCq,
+                                        bool positions_only) {
+        ChSparseMatrix A;
+        ChSparseMatrix B;
+        const double scaling = BuildUndampedSystem(M, K, Cq, A, B, scaleCq);
+        std::list<std::pair<int, ScalarType>> eig_requests;
+        for (const auto& request : requests)
+            eig_requests.push_back({request.first, ScalarType(-request.second * request.second)});
+        const int num_modes = SolveEigenProblem(eig_solver, A, B, eigvects, eigvals, eig_requests, true, positions_only ? static_cast<int>(M.rows()) : 0);
+        if (!positions_only)
+            eigvects.bottomRows(Cq.rows()) *= scaling;
+        return num_modes;
+    }
+
     /// Add the number of nonzeros in each row of Q to nonZerosPerRow, starting at index offset.
     static void CountNonZerosForEachRow(const ChSparseMatrix& Q, Eigen::VectorXi& nonZerosPerRow, int offset) {
         for (auto row_i = 0; row_i < Q.outerSize(); row_i++) {
@@ -432,7 +508,8 @@ int SolveEigenProblem(EigSolverType& eig_solver,
             msg << "SolveEigenProblem: inaccurate mode with eigenvalue " << lambda << ", found around the shift " << shift
                 << ": its eigenvalue and the Rayleigh quotient of its eigenvector differ by " << mismatch << " of the eigenvalue scale, more than " << mismatch_tol
                 << ". The shift may be too close to a singular point of the problem (in a modal analysis of a free "
-                   "structure, use a base frequency of at least about a hundredth of the first elastic frequency).";
+                   "structure, use a base frequency of at least about a hundredth of the first elastic frequency)"
+                << (Eigen::NumTraits<ScalarType>::IsComplex ? "." : ", or the matrices may not be symmetric, as this eigenvalue solver requires.");
             throw std::runtime_error(msg.str());
         }
     };
@@ -541,6 +618,11 @@ int SolveEigenProblem(EigSolverType& eig_solver,
             return (Q * coeffs - v).norm() <= eigvect_tol * v.norm();
         };
 
+        // True if lambda is complex, so that its eigenpair and the conjugate one are the same mode. A small imaginary part is an
+        // error: rounding errors split a repeated real eigenvalue, such as zero for the rigid-body modes of a free structure,
+        // into conjugate pairs, and the two eigenvectors of such a pair are different modes.
+        auto has_conjugate = [&](const ScalarType& lambda, const ScalarType& shift) { return std::abs(std::imag(lambda)) > eigval_tol * std::abs(lambda - shift); };
+
         // If (lambda, v) has positive imaginary part and its conjugate is among the kept eigenpairs with the given indices
         // (those with eigenvalues close to lambda or to its conjugate), keep (lambda, v) in its place, so that a complex
         // pair is always represented by its member with positive imaginary part.
@@ -568,19 +650,23 @@ int SolveEigenProblem(EigSolverType& eig_solver,
                 ScalarType lambda = req.eigvals(i);
                 ChVectorDynamic<ScalarType> v = req.eigvects.col(i).topRows(num_rows);
                 if (uniquify) {
+                    const bool complex_pair = has_conjugate(lambda, req.shift);
                     // the same mode as a kept eigenpair (found again by an overlapping request, or returned twice for a
                     // defective eigenvalue, such as zero for a rigid-body mode in the damped problem)
                     auto indices = close_eigvals(lambda);
                     if (in_span(v, indices)) {
-                        keep_positive_member(lambda, v, indices);
+                        if (complex_pair)
+                            keep_positive_member(lambda, v, indices);
                         continue;
                     }
                     // the conjugate of a kept eigenpair
                     if constexpr (is_complex) {
-                        auto indices_conj = close_eigvals(std::conj(lambda));
-                        if (in_span(v.conjugate(), indices_conj)) {
-                            keep_positive_member(lambda, v, indices_conj);
-                            continue;
+                        if (complex_pair) {
+                            auto indices_conj = close_eigvals(std::conj(lambda));
+                            if (in_span(v.conjugate(), indices_conj)) {
+                                keep_positive_member(lambda, v, indices_conj);
+                                continue;
+                            }
                         }
                     }
                 }

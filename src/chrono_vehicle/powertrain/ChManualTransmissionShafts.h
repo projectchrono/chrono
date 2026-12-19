@@ -24,6 +24,7 @@
 #include "chrono_vehicle/ChTransmission.h"
 
 #include "chrono/physics/ChShaft.h"
+#include "chrono/physics/ChShaftsGear.h"
 #include "chrono/physics/ChShaftsGearbox.h"
 #include "chrono/physics/ChShaftBodyConstraint.h"
 #include "chrono/physics/ChShaftsClutch.h"
@@ -86,7 +87,11 @@ class CH_VEHICLE_API ChManualTransmissionShafts : public ChManualTransmission {
     /// engine and driveline subsystems.
     virtual void Initialize(std::shared_ptr<ChChassis> chassis) override;
 
+    /// Connect the driveshaft to the given driveline shaft with a 1:1 gear.
+    virtual bool ConnectDriveshaft(std::shared_ptr<ChShaft> driveline_shaft) override;
+
     /// Synchronize the state of this transmission system at the current time.
+    /// Unless the driveshaft is connected to the driveline, the driveshaft speed is set to the given driveline speed.
     virtual void Synchronize(double time,                        ///< current time
                              const DriverInputs& driver_inputs,  ///< current driver inputs
                              double motorshaft_torque,           ///< input engine torque
@@ -105,8 +110,9 @@ class CH_VEHICLE_API ChManualTransmissionShafts : public ChManualTransmission {
 
     virtual void PopulateComponentList() override;
 
-    std::shared_ptr<ChShaft> m_motorshaft;  ///< shaft connection to the transmission
-    std::shared_ptr<ChShaft> m_driveshaft;  ///< shaft connection to driveline
+    std::shared_ptr<ChShaft> m_motorshaft;                  ///< shaft connection to the transmission
+    std::shared_ptr<ChShaft> m_driveshaft;                  ///< shaft connection to driveline
+    std::shared_ptr<ChShaftsGear> m_driveshaft_connection;  ///< gear to the driveline shaft (if connected)
 
     std::shared_ptr<ChShaft> m_transmissionblock;
     std::shared_ptr<ChShaftBodyRotation> m_transmissionblock_to_body;

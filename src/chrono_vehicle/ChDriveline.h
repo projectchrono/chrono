@@ -19,6 +19,8 @@
 #ifndef CH_DRIVELINE_H
 #define CH_DRIVELINE_H
 
+#include "chrono/physics/ChShaft.h"
+
 #include "chrono_vehicle/ChApiVehicle.h"
 #include "chrono_vehicle/ChChassis.h"
 #include "chrono_vehicle/ChPart.h"
@@ -48,6 +50,11 @@ class CH_VEHICLE_API ChDriveline : public ChPart {
     /// Return the output driveline speed of the driveshaft.
     /// This represents the output from the driveline subsystem that is passed to the transmission subsystem.
     virtual double GetOutputDriveshaftSpeed() const = 0;
+
+    /// Return the shaft that receives the transmission torque, if the driveline is modeled with shafts.
+    /// A transmission with an output shaft is connected to it; otherwise, the driveline receives the transmission
+    /// torque at each synchronization.
+    virtual std::shared_ptr<ChShaft> GetDriveshaft() const { return nullptr; }
 
   protected:
     ChDriveline(const std::string& name);

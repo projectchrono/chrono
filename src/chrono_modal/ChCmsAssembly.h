@@ -92,6 +92,8 @@ class ChApiModal ChCmsAssembly : public ChAssembly {
 
     /// Perform modal reduction on this modal assembly, from the current "full" ("boundary"+"internal") assembly.
     /// - An undamped modal analysis will be done on the full assembly, followed by a modal reduction transformation.
+    ///   Use ChGeneralizedEigenSolverLanczos for the analysis if the mass and stiffness matrices are symmetric, as those
+    ///   of an undeformed assembly are (except with curved IGA beams), and ChGeneralizedEigenSolverKrylovSchur otherwise.
     /// - The "boundary" nodes will be retained.
     /// - The "internal" nodes will be replaced by n_modes modal coordinates.
     template <typename EigensolverType>
@@ -150,6 +152,10 @@ class ChApiModal ChCmsAssembly : public ChAssembly {
     /// animations; in fact, the internal nodes would be completely neglected if internal node updates are disabled
     /// (see SetInternalNodesUpdate), but calling this function updates their changing positions for visualization,
     /// stress recovery, etc.
+    /// The section forces and torques of the internal Euler and tapered Timoshenko beams are then those of the reduced
+    /// model, linear in the deformation relative to the floating frame. To this end, the rotation of the floating frame is
+    /// imposed on the axes of these elements as long as they are in the reduced assembly (see
+    /// fea::ChElementBeam::SetImposedRotation).
     void UpdateInternalState(UpdateFlags update_flags);
 
     /// Reset the state of this modal assembly (both boundary and internal items) to the state snapshot in the initial
@@ -499,12 +505,15 @@ class ChApiModal ChCmsAssembly : public ChAssembly {
     // SERIALIZATION
 
     /// Method to allow serialization of transient data to archives.
+    /// Only an assembly that is not reduced and has no FEA meshes can be loaded again (ArchiveIn throws otherwise).
+    /// To save and load a reduced model, use SaveReducedModel and LoadReducedModel.
     virtual void ArchiveOut(ChArchiveOut& archive_out) override;
 
     /// Method to allow deserialization of transient data from archives.
     virtual void ArchiveIn(ChArchiveIn& archive_in) override;
 
     /// Load a reduced model from the given archive.
+    /// The assembly must have the same items as the one whose reduced model was saved, added in the same order.
     virtual bool LoadReducedModel(ChArchiveIn& archive_in);
 
     /// Save the reduced model to the given archive.
@@ -778,8 +787,14 @@ bool ChCmsAssembly::ComputeModesExternalData(const ChSparseMatrix& full_M,
     // - Must work with large dimension and sparse matrices only
     // - Must work also in free-free cases, with 6 rigid body modes at 0 frequency.
 
+    // An eigenvalue solver for symmetric matrices returns real modes.
+
     m_timer_modal_solver_call.start();
-    modal_solver.Solve(full_K, full_M, full_Cq, m_modal_eigvect, m_modal_eigvals, m_modal_freq);
+    ChMatrixDynamic<typename EigensolverType::ScalarType> eigvects;
+    ChVectorDynamic<typename EigensolverType::ScalarType> eigvals;
+    modal_solver.Solve(full_K, full_M, full_Cq, eigvects, eigvals, m_modal_freq);
+    m_modal_eigvect = eigvects.template cast<std::complex<double>>();
+    m_modal_eigvals = eigvals.template cast<std::complex<double>>();
     m_timer_modal_solver_call.stop();
 
     return true;

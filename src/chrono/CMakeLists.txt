@@ -118,7 +118,6 @@ set(Chrono_physics_SOURCES
     physics/ChAssembly.cpp
     physics/ChMassProperties.cpp
     physics/ChModalAnalysis.cpp
-    physics/ChModalAnalysisUndamped.cpp
     physics/ChModalAnalysisDamped.cpp
     )
 set(Chrono_physics_HEADERS
@@ -165,6 +164,7 @@ set(Chrono_physics_contact_SOURCES
     physics/ChContactNSCrolling.cpp
     physics/ChContactMaterial.cpp
     physics/ChContactMaterialSMC.cpp
+    physics/ChContactForcePhysicalSMC.cpp
     physics/ChContactMaterialNSC.cpp
     )
 set(Chrono_physics_contact_HEADERS
@@ -179,6 +179,7 @@ set(Chrono_physics_contact_HEADERS
     physics/ChContactMaterial.h
     physics/ChContactMaterialNSC.h
     physics/ChContactMaterialSMC.h
+    physics/ChContactForcePhysicalSMC.h
     )
 source_group(physics\\contact FILES ${Chrono_physics_contact_SOURCES} ${Chrono_physics_contact_HEADERS})
 
@@ -527,6 +528,24 @@ set(Chrono_fea_constraints_HEADERS
     )
 source_group(fea\\constraints FILES ${Chrono_fea_constraints_SOURCES} ${Chrono_fea_constraints_HEADERS})
 
+set(Chrono_fea_ffrf_SOURCES
+    fea/ChFfrfBody.cpp
+    fea/ChFfrfReduction.cpp
+    fea/ChFfrfComponentFile.cpp
+    fea/ChFfrfHistoryWriter.cpp
+    fea/ChFfrfNastranLoader.cpp
+    )
+set(Chrono_fea_ffrf_HEADERS
+    fea/ChFfrfBody.h
+    fea/ChFfrfReduction.h
+    fea/ChFfrfHistoryWriter.h
+    fea/ChFfrfNastranLoader.h
+    fea/ChFfrfRotation.h
+    fea/ChFfrfSurface.h
+    fea/ChFfrfTolerances.h
+    )
+source_group(fea\\ffrf FILES ${Chrono_fea_ffrf_SOURCES} ${Chrono_fea_ffrf_HEADERS})
+
 set(Chrono_fea_multiphysics_SOURCES
     fea/multiphysics/ChNodeFEAfieldXYZ.cpp
     fea/multiphysics/ChFieldElement.cpp
@@ -619,6 +638,7 @@ if(CH_ENABLE_MODULE_FEA)
         ${Chrono_fea_materials_SOURCES}
         ${Chrono_fea_sections_SOURCES}
         ${Chrono_fea_constraints_SOURCES}
+        ${Chrono_fea_ffrf_SOURCES}
     )
     set(Chrono_fea_HEADERS ${Chrono_fea_HEADERS}
         ${Chrono_fea_base_HEADERS}
@@ -627,6 +647,7 @@ if(CH_ENABLE_MODULE_FEA)
         ${Chrono_fea_materials_HEADERS}
         ${Chrono_fea_sections_HEADERS}
         ${Chrono_fea_constraints_HEADERS}
+        ${Chrono_fea_ffrf_HEADERS}
     )
     if(CH_ENABLE_MODULE_FEA_MULTIPHYSICS)
         set(Chrono_fea_SOURCES ${Chrono_fea_SOURCES}
@@ -1144,6 +1165,8 @@ set(Chrono_solver_SOURCES
     solver/ChGeneralizedEigenSolverSym.cpp
     solver/ChGeneralizedEigenSolver.cpp
     solver/ChKrylovSchurEig.cpp
+    solver/ChModalProblem.cpp
+    solver/ChRigidBodyModes.cpp
     )
 set(Chrono_solver_HEADERS
     solver/ChSystemDescriptor.h
@@ -1168,6 +1191,9 @@ set(Chrono_solver_HEADERS
     solver/ChGeneralizedEigenSolverSym.h
     solver/ChGeneralizedEigenSolver.h
     solver/ChKrylovSchurEig.h
+    solver/ChModalProblem.h
+    solver/ChRigidBodyModes.h
+    solver/ChModeSearch.h
     )
 source_group(solver FILES ${Chrono_solver_SOURCES} ${Chrono_solver_HEADERS})
 

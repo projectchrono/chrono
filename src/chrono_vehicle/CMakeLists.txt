@@ -110,7 +110,7 @@ if(CH_ENABLE_OPENCRG)
   endif()
 endif()
 
-SET(CH_USE_OPENCRG "${CH_USE_OPENCRG}" PARENT_SCOPE)
+set(CH_USE_OPENCRG "${CH_USE_OPENCRG}" PARENT_SCOPE)
 
 # ----------------------------------------------------------------------------
 # Generate and install configuration file

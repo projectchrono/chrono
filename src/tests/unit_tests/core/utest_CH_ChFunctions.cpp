@@ -16,11 +16,15 @@
 //
 // =============================================================================
 
+#include <algorithm>
 #include <cmath>
+#include <iostream>
+#include <limits>
 
 #include "gtest/gtest.h"
 #include "chrono/functions/ChFunctionLambda.h"
 #include "chrono/functions/ChFunctionInterp.h"
+#include "chrono/functions/ChFunctionPoly.h"
 #include "chrono/utils/ChConstants.h"
 
 using namespace chrono;
@@ -36,6 +40,47 @@ TEST(ChFunctionLambda, basic_usage) {
     ASSERT_NEAR(fun.GetVal(1.0), std::sin(1.0), TOL_FUN);
     ASSERT_NEAR(fun.GetVal(CH_2PI), std::sin(CH_2PI), TOL_FUN);
     ASSERT_NEAR(fun.GetVal(7 * CH_2PI), std::sin(7 * CH_2PI), TOL_FUN);
+}
+
+// A function that only provides its values gets its derivatives from finite differences. The errors are relative to the
+// largest value of each derivative.
+TEST(ChFunction, default_derivatives) {
+    struct Case {
+        double rate;  // rad per unit of x
+        double tol1;  // tolerances for the first and the second derivative
+        double tol2;
+    };
+    for (const auto& c : {Case{1, 1e-9, 1e-3}, Case{100, 1e-6, 1e-4}}) {
+        const double W = c.rate;
+        ChFunctionLambda fun;
+        fun.SetFunction([W](double x) { return std::sin(W * x); });
+        double err1 = 0;
+        double err2 = 0;
+        for (int i = 0; i <= 1000; i++) {
+            const double x = 0.01 * i;
+            err1 = std::max(err1, std::abs(fun.GetDer(x) - W * std::cos(W * x)) / W);
+            err2 = std::max(err2, std::abs(fun.GetDer2(x) + W * W * std::sin(W * x)) / (W * W));
+        }
+        std::cout << "sin(" << W << " x), x = 0 to 10: relative error of the first derivative " << err1 << ", of the second " << err2 << std::endl;
+        EXPECT_LT(err1, c.tol1);
+        EXPECT_LT(err2, c.tol2);
+    }
+
+    // Higher derivatives of a function that provides the lower ones: x^5, whose class does not provide the third
+    ChFunctionPoly poly;
+    poly.SetCoefficients({0, 0, 0, 0, 0, 1});
+    EXPECT_NEAR(poly.GetDer3(2), 240, 240 * 1e-8);
+
+    // The differences use only values at x and ahead of it: x + x^2 / 2, not defined before x = 0
+    ChFunctionLambda start;
+    start.SetFunction([](double x) { return x < 0 ? std::numeric_limits<double>::quiet_NaN() : x + x * x / 2; });
+    EXPECT_NEAR(start.GetDer(0), 1, 1e-9);
+    EXPECT_NEAR(start.GetDer2(0), 1, 1e-3);
+
+    // Far from the origin, where the spacing of the representable numbers is larger than the interval used near it
+    ChFunctionLambda line;
+    line.SetFunction([](double x) { return 2 * x; });
+    EXPECT_NEAR(line.GetDer(1e11), 2, 1e-9);
 }
 
 TEST(ChFunctionInterp, interp1_noextrap) {

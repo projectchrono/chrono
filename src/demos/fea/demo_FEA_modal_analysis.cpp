@@ -64,7 +64,7 @@ double beam_wz = 0.3;
 double beam_wy = 0.05;
 double beam_L = 6;
 
-int num_modes = 14;
+int num_modes = 20;
 bool USE_GRAVITY = true;
 
 // Distance between the examples, along the Z axis
@@ -310,10 +310,11 @@ int main(int argc, char* argv[]) {
     auto factorization = chrono_types::make_shared<ChSolverSparseComplexQR>();
 #endif
 
-    // Modes around 0.01 Hz, below the first elastic frequency of each example but away from zero: two examples are free
-    // structures, whose stiffness matrices are singular.
+    // The lowest modes of each example, those closest to zero frequency. Two examples are free structures: their lowest modes
+    // are the six rigid-body modes, with zero eigenvalues, and the slow decays of these motions due to the mass-proportional
+    // damping.
     auto eig_solver = chrono_types::make_shared<ChGeneralizedEigenSolverKrylovSchur>(factorization);
-    ChModalAnalysisDamped modal_solver(num_modes, 0.01, true, false, eig_solver);
+    ChModalAnalysisDamped modal_solver(num_modes, 0.0, true, false, eig_solver);
 
     std::vector<ChMatrixDynamic<std::complex<double>>> eigvects(num_examples);
     std::vector<ChVectorDynamic<std::complex<double>>> eigvals(num_examples);

@@ -69,6 +69,8 @@ class CH_VEHICLE_API ChSimpleDriveline : public ChDrivelineWV {
     /// This represents the output from the driveline subsystem that is passed to the transmission subsystem.
     virtual double GetOutputDriveshaftSpeed() const override { return m_driveshaft_speed; }
 
+    /// Set the zero band of the driveshaft torque (default: 20).
+    /// A driveshaft torque smaller in magnitude than this value is applied to the wheels as zero.
     void SetZeroTorqueBand(double zero) { m_zero_torque = zero; }
 
   protected:
@@ -91,7 +93,7 @@ class CH_VEHICLE_API ChSimpleDriveline : public ChDrivelineWV {
 
   private:
     bool m_connected;
-    double m_zero_torque;                    ///< zero band for motor torque
+    double m_zero_torque;                    ///< zero band for the driveshaft torque
     double m_driveshaft_speed;               ///< output to transmission
     std::shared_ptr<ChShaft> m_front_left;   ///< associated front left wheel axle
     std::shared_ptr<ChShaft> m_front_right;  ///< associated front right wheel axle

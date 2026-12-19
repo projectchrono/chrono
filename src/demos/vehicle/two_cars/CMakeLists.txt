@@ -9,7 +9,7 @@ endif()
 #--------------------------------------------------------------
 # List all model files for this demo
 
-SET(PROGRAM demo_VEH_TwoCars)
+set(PROGRAM demo_VEH_TwoCars)
 
 #--------------------------------------------------------------
 # Additional include directories
@@ -35,4 +35,4 @@ endif()
 set_property(TARGET ${PROGRAM} PROPERTY VS_DEBUGGER_WORKING_DIRECTORY "$<TARGET_FILE_DIR:${PROGRAM}>")
 target_link_libraries(${PROGRAM} ${LIBS})
 
-INSTALL(TARGETS ${PROGRAM} CONFIGURATIONS Release DESTINATION ${CH_INSTALL_DEMO})
+install(TARGETS ${PROGRAM} CONFIGURATIONS Release DESTINATION ${CH_INSTALL_DEMO})

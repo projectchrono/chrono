@@ -73,7 +73,8 @@ void ChTrackedVehicle::Synchronize(double time, const DriverInputs& driver_input
     m_tracks[LEFT]->Synchronize(time, braking_left);
     m_tracks[RIGHT]->Synchronize(time, braking_right);
 
-    double powertrain_torque = m_powertrain_assembly ? m_powertrain_assembly->GetOutputTorque() : 0;
+    // A powertrain connected to the driveline shaft passes no torque
+    double powertrain_torque = m_powertrain_assembly && !m_powertrain_assembly->IsConnectedToDriveline() ? m_powertrain_assembly->GetOutputTorque() : 0;
     double driveline_speed = m_driveline ? m_driveline->GetOutputDriveshaftSpeed() : 0;
 
     // Set driveshaft speed for the transmission output shaft
@@ -117,7 +118,8 @@ void ChTrackedVehicle::Synchronize(double time, const DriverInputs& driver_input
     m_tracks[LEFT]->Synchronize(time, braking_left, shoe_forces_left);
     m_tracks[RIGHT]->Synchronize(time, braking_right, shoe_forces_right);
 
-    double powertrain_torque = m_powertrain_assembly ? m_powertrain_assembly->GetOutputTorque() : 0;
+    // A powertrain connected to the driveline shaft passes no torque
+    double powertrain_torque = m_powertrain_assembly && !m_powertrain_assembly->IsConnectedToDriveline() ? m_powertrain_assembly->GetOutputTorque() : 0;
     double driveline_speed = m_driveline ? m_driveline->GetOutputDriveshaftSpeed() : 0;
 
     // Set driveshaft speed for the transmission output shaft

@@ -3,7 +3,7 @@ Powertrain models {#vehicle_powertrain}
 
 \tableofcontents
 
-The powertrain system is connected to the driver system (receiving throttle inputs) and to the driveline sub-system of the vehicle system (receiving the driveshaft angular speed and sending the driveshaft torque).
+The powertrain system is connected to the driver system (receiving throttle inputs) and to the driveline sub-system of the vehicle system. A transmission modeled with shafts is connected to the driveshaft of a driveline modeled with shafts by a gear constraint, so that the transmission and the driveline form a single system of shafts. In all other cases, the powertrain receives the driveshaft angular speed from the driveline and sends it the driveshaft torque at each step.
 
 <img src="http://www.projectchrono.org/assets/manual/vehicle/powertrain_data_flow.png" width="600" />
 
@@ -20,6 +20,8 @@ This powertrain model is based on various Chrono 1-D shaft elements ([ChShaft](@
 - the gear box (manual or automatic, with an arbitrary number of forward gears and a reverse gear)
 
 The motor block is attached to the chassis through a special Chrono constraint ([ChShaftBodyRotation](@ref chrono::ChShaftBodyRotation)) thus permitting simulating motor torque effects on the chassis. 
+
+With a shafts-based driveline, the transmission output shaft is connected to the driveline's driveshaft by a 1:1 gear ([ChShaftsGear](@ref chrono::ChShaftsGear)) when the powertrain is initialized ([ChVehicle::InitializePowertrain](@ref chrono::vehicle::ChVehicle::InitializePowertrain)). A gear shift changes the gear ratio instantaneously; the velocities of the system are then projected on its constraints, which conserves momentum.
 
 See [ChEngineShafts](@ref chrono::vehicle::ChEngineShafts),  [ChAutomaticTransmissionShafts](@ref chrono::vehicle::ChAutomaticTransmissionShafts), and [ChManualTransmissionShafts](@ref chrono::vehicle::ChManualTransmissionShafts)
 

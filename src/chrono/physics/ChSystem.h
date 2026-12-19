@@ -250,11 +250,15 @@ class ChApi ChSystem : public ChIntegrableIIorder {
     /// kept, and so are the states that items keep at velocity level without any constraint on them (e.g., the
     /// integrated angle of a speed motor).
     /// Acceleration-level assembling computes the accelerations and reactions from the acceleration-level equations, at
-    /// the positions and velocities left by the other levels or, if requested alone, at the current state. Whether a
-    /// unilateral constraint (e.g., a joint limit) acts is decided at velocity level: with unilateral constraints, the
-    /// accelerations come from a small linearized step that follows the velocity level (see ChAssemblyAnalysis), and
-    /// without the velocity level, no assembly is performed, the system state is left unchanged, and the function
-    /// returns UNSUPPORTED_UNILATERAL.
+    /// the positions and velocities left by the other levels or, if requested alone, at the current state. Where a
+    /// prescribed motion starts or its acceleration jumps (e.g., for an angle motor with a ChFunctionConstAcc at time 0),
+    /// they are the values just after the current time. The constraint terms of these equations come from finite
+    /// differences in time, over 1e-6 in the time unit of the model, or over a thousandth of the step in
+    /// DoStepKinematics() and DoFrameKinematics().
+    /// Whether a unilateral constraint (e.g., a joint limit) acts is decided at velocity level: with unilateral
+    /// constraints, the accelerations come from a small linearized step that follows the velocity level (see
+    /// ChAssemblyAnalysis), and without the velocity level, no assembly is performed, the system state is left unchanged,
+    /// and the function returns UNSUPPORTED_UNILATERAL.
     /// Argument 'action' can be one of AssemblyLevel enum values (POSITION, VELOCITY, ACCELERATION, or FULL).
     /// These values can also be combined using bit operations.
     /// Returns NOT_CONVERGED if the assembly failed (impossible assembly?) and ACCELERATION_INACCURATE if the
@@ -263,8 +267,8 @@ class ChApi ChSystem : public ChIntegrableIIorder {
     /// recorded without changing it (see GetAssemblyPositionResidual() and GetAssemblyVelocityResidual()).
     /// The maximum number of iterations and the tolerance refer to the Newton-Raphson iteration for position-level.
     /// Iterations and tolerance for the inner linear solver must be set on the solver itself. Accurate accelerations
-    /// require an accurate solver: prefer a direct solver, MINRES, GMRES or, with unilateral constraints,
-    /// BARZILAIBORWEIN over the default PSOR.
+    /// require an accurate solver: prefer a direct solver or MINRES over the default PSOR or, with unilateral constraints,
+    /// BARZILAIBORWEIN with more iterations than its default (unless the system is very small).
     /// Contacts: assembly does not run collision detection; it uses the contacts found by the last one, in a dynamics
     /// step or a call to ComputeCollisions() (which also works before the first step). NSC contacts are not supported
     /// by the assembly analysis (see ChAssemblyAnalysis): if an NSC system has contacts at the call, no assembly is
@@ -278,21 +282,25 @@ class ChApi ChSystem : public ChIntegrableIIorder {
     /// For each acceleration-level constraint equation Cq_i a + b_i = 0, the check divides the residual left by the
     /// solver by the sum of the magnitudes of the terms of that equation: |Cq_i a|, |b_i| and, for each connected body
     /// or node, the largest acceleration along the constraint that forces as large as those acting on it (its applied
-    /// forces plus the magnitudes of all constraint reactions on it) can produce, whatever their direction. The largest
-    /// of these ratios is dimensionless, so the tolerance does not depend on the units of the model; if it exceeds the
-    /// tolerance, DoAssembly() returns ACCELERATION_INACCURATE (see GetAssemblyAccelerationError()). With unilateral
-    /// constraints and the velocity level, the accelerations are a velocity increment over a 1e-6 internal step, and the
-    /// residual of that step is divided by the step. Direct solvers, MINRES and GMRES leave ratios of about 1e-10 or
-    /// less. The check covers the constraint equations only, so it cannot detect an inaccurate solution of the equations
-    /// of motion themselves, as may be returned by BICGSTAB.
+    /// forces plus the magnitudes of all constraint reactions on it) can produce, whatever their direction. A fraction of
+    /// 1e-8 of the same bound for the forces on the whole system is added, so that an equation whose terms are all at the
+    /// roundoff level of the solution does not count (e.g., of a joint that carries no load). The largest of these ratios
+    /// is dimensionless, so the tolerance does not depend on the units of the model; if it exceeds the tolerance,
+    /// DoAssembly() returns ACCELERATION_INACCURATE (see GetAssemblyAccelerationError()). It also does so if any
+    /// acceleration or reaction is not finite. With unilateral constraints and the velocity level, the accelerations are a
+    /// velocity increment over a 1e-6 internal step, and the residual of that step is divided by the step. Direct solvers
+    /// and MINRES leave ratios of about 1e-8 or less, and so do GMRES and BARZILAIBORWEIN with enough iterations. The check
+    /// covers the constraint equations only, so it cannot detect an inaccurate solution of the equations of motion
+    /// themselves, as may be returned by BICGSTAB.
     void SetAssemblyAccelerationTolerance(double tol) { assembly_acc_tol = tol; }
 
     /// Get the tolerance for the accuracy check of the acceleration-level assembly.
     double GetAssemblyAccelerationTolerance() const { return assembly_acc_tol; }
 
     /// Get the estimate of the accuracy check of the last acceleration-level assembly.
-    /// This is the ratio that DoAssembly() compared with the tolerance (see SetAssemblyAccelerationTolerance()), or 0
-    /// if the last assembly did not include the acceleration level or returned NOT_CONVERGED.
+    /// This is the ratio that DoAssembly() compared with the tolerance (see SetAssemblyAccelerationTolerance()), infinity
+    /// if an acceleration or reaction is not finite, or 0 if the last assembly did not include the acceleration level or
+    /// returned NOT_CONVERGED.
     double GetAssemblyAccelerationError() const { return assembly_acc_error; }
 
     /// Get the relative residual of the position-level constraints at the state left by the last assembly.
@@ -958,6 +966,7 @@ class ChApi ChSystem : public ChIntegrableIIorder {
     double assembly_acc_error;       ///< estimate of that check in the last acceleration-level assembly
     double m_assembly_pos_residual;  ///< relative residual of the position-level constraints after the last assembly
     double m_assembly_vel_residual;  ///< relative residual of the velocity-level constraints after the last assembly
+    double m_bias_interval = 0;      ///< time interval of the finite differences in the assembly (0: default)
 
     bool use_sleeping;  ///< if true, put to sleep objects that come to rest
 

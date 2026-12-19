@@ -30,7 +30,7 @@ namespace fea {
 /// ComputeKRMmatricesGlobal(), ComputeInternalForces(), and optionally ComputeGravityForces().
 class ChApi ChElementGeneric : public ChElementBase {
   public:
-    ChElementGeneric() {}
+    ChElementGeneric() : m_forces_up_to_date(false) {}
     virtual ~ChElementGeneric() {}
 
     /// Return true: the internal state of this element is restored from a checkpoint (see ChPhysicsItem).
@@ -38,6 +38,10 @@ class ChApi ChElementGeneric : public ChElementBase {
 
     /// Access the proxy to stiffness, for sparse solver
     ChKRMBlock& Kstiffness() { return Kmatr; }
+
+    /// Update the element after a change in the state of its nodes.
+    /// A derived class that overrides this function must call it.
+    virtual void Update() override;
 
     // Functions for interfacing to the state bookkeeping
 
@@ -86,6 +90,8 @@ class ChApi ChElementGeneric : public ChElementBase {
     /// Compute and load current stiffnes (K), damping (R), and mass (M) matrices in encapsulated ChKRMBlock objects.
     /// The resulting KRM blocks represent linear combinations of the K, R, and M matrices, with the specified
     /// coefficients Kfactor, Rfactor,and Mfactor, respectively.
+    /// For the K and R matrices, the internal forces are calculated first if they were not since the last update, because
+    /// these matrices use quantities from that calculation in some elements.
     virtual void LoadKRMMatrices(double Kfactor, double Rfactor, double Mfactor) override;
 
     /// Add the internal forces, expressed as nodal forces, into the encapsulated ChVariables.
@@ -96,6 +102,9 @@ class ChApi ChElementGeneric : public ChElementBase {
 
   protected:
     ChKRMBlock Kmatr;
+
+  private:
+    bool m_forces_up_to_date;  ///< true if the internal forces were calculated since the last update
 };
 
 /// @} fea_elements

@@ -15,6 +15,8 @@
 #include <algorithm>
 #include <iomanip>
 #include <fstream>
+#include <limits>
+#include <numeric>
 
 #include "chrono/collision/bullet/ChCollisionSystemBullet.h"
 #ifdef CHRONO_COLLISION
@@ -1761,6 +1763,18 @@ double ChSystem::ComputeAssemblyAccelerationError(bool direct, double dt) {
     const auto& variables = descriptor->GetVariables();
     unsigned int n_q = descriptor->CountActiveVariables();
     unsigned int n_c = descriptor->CountActiveConstraints();
+
+    // Report accelerations or reactions that are not finite, also if no constraint equation sees them. The comparisons
+    // below would be false for a NaN.
+    ChStateDelta A;
+    ChVectorDynamic<> L;
+    A.setZero(GetNumCoordsVelLevel(), this);
+    L.setZero(GetNumConstraints());
+    StateGatherAcceleration(A);
+    StateGatherReactions(L);
+    if (!A.allFinite() || !L.allFinite())
+        return std::numeric_limits<double>::infinity();
+
     if (n_c == 0)
         return 0;
 
@@ -1781,16 +1795,10 @@ double ChSystem::ComputeAssemblyAccelerationError(bool direct, double dt) {
     if (!direct) {
         c /= dt;
         r /= dt;
-        ChStateDelta A;
         ChVectorDynamic<> F;
-        ChVectorDynamic<> L;
         ChVectorDynamic<> Qc;
-        A.setZero(GetNumCoordsVelLevel(), this);
         F.setZero(GetNumCoordsVelLevel());
-        L.setZero(GetNumConstraints());
         Qc.setZero(GetNumConstraints());
-        StateGatherAcceleration(A);
-        StateGatherReactions(L);
         LoadResidual_F(F, 1.0);
         IntToDescriptor(0, A, F, 0, L, Qc);
     }
@@ -1820,7 +1828,8 @@ double ChSystem::ComputeAssemblyAccelerationError(bool direct, double dt) {
     ChVectorDynamic<> F_gross = f.cwiseAbs() + Cq_abs.transpose() * l_abs;
 
     // Diagonal D of the mass matrix (variables and KRM blocks, as loaded for the last solve) and, for each variable v,
-    // the squared norm of its gross forces F_v in the metric of D^-1.
+    // the squared norm of its gross forces F_v in the metric of D^-1. Norm of the gross forces on the whole system in the
+    // same metric.
     ChVectorDynamic<> D;
     descriptor->BuildDiagonalVectorUpper(D);
     std::vector<size_t> var_index(n_q);
@@ -1836,14 +1845,19 @@ double ChSystem::ComputeAssemblyAccelerationError(bool direct, double dt) {
         }
         F_norm2.push_back(sum);
     }
+    double F_system = std::sqrt(std::accumulate(F_norm2.begin(), F_norm2.end(), 0.0));
 
     // Scale of the terms of each equation: |Cq_i a|, |b_i| and, for each variable v of the row, the bound |Cq_iv| |F_v|
     // (same metric) on the acceleration along the row that the gross forces on v can produce. This bound does not
-    // vanish for a row that carries no load, whose terms (and residual) are otherwise at roundoff level.
+    // vanish for a row that carries no load, whose terms (and residual) are otherwise at roundoff level. If no force acts
+    // on the variables of the row either, a small fraction of the same bound for the forces on the whole system remains. It
+    // stays well above the roundoff level of the solution, and too small to hide an inaccurate one. An example is a joint
+    // that carries no load, between two nodes that accelerate only through their coupling with others in the mass matrix.
     double error = 0;
     for (unsigned int i = 0; i < n_c; i++) {
         double sigma = 0;
         double g = 0;
+        double g_row = 0;
         size_t v = F_norm2.size();
         for (ChSparseMatrix::InnerIterator it(Cq, i); it; ++it) {
             auto k = it.col();
@@ -1853,12 +1867,14 @@ double ChSystem::ComputeAssemblyAccelerationError(bool direct, double dt) {
                 v = var_index[k];
                 g = 0;
             }
-            if (D(k) > 0)
+            if (D(k) > 0) {
                 g += it.value() * it.value() / D(k);
+                g_row += it.value() * it.value() / D(k);
+            }
         }
         if (v < F_norm2.size())
             sigma += std::sqrt(g * F_norm2[v]);
-        double scale = std::abs(Cqa(i)) + std::abs(b(i)) + sigma;
+        double scale = std::abs(Cqa(i)) + std::abs(b(i)) + sigma + 1e-8 * std::sqrt(g_row) * F_system;
         if (scale > 0)
             error = std::max(error, std::abs(r(i)) / scale);
     }
@@ -2024,6 +2040,7 @@ AssemblyAnalysis::ExitFlag ChSystem::DoAssembly(int action, int max_num_iteratio
 
     ChAssemblyAnalysis assembling(*this);
     assembling.SetMaxAssemblyIters(max_num_iterationsNR);
+    assembling.SetBiasInterval(m_bias_interval);
 
     // Perform analysis.
     // The assembly uses a tiny internal step (also visible through GetStep() to items updated during the
@@ -2076,7 +2093,12 @@ AssemblyAnalysis::ExitFlag ChSystem::DoStepKinematics(double step_size) {
     ch_time += step_size;
 
     Update(UpdateFlags::UPDATE_ALL);
+
+    // The step sets the time scale for the finite differences behind the accelerations. The fraction is small because the
+    // model may move a lot in one step of a kinematic analysis.
+    m_bias_interval = std::abs(step_size) / 1000;
     AssemblyAnalysis::ExitFlag exit_flag = DoAssembly(AssemblyAnalysis::Level::FULL);
+    m_bias_interval = 0;
 
     return exit_flag;
 }
@@ -2088,6 +2110,10 @@ AssemblyAnalysis::ExitFlag ChSystem::DoFrameKinematics(double frame_time, double
     step = step_size;
 
     AssemblyAnalysis::ExitFlag exit_flag = AssemblyAnalysis::ExitFlag::SUCCESS;
+
+    // The step sets the time scale for the finite differences behind the accelerations. The fraction is small because the
+    // model may move a lot in one step of a kinematic analysis.
+    m_bias_interval = std::abs(step_size) / 1000;
 
     while (ch_time < frame_time) {
         double left_time = frame_time - ch_time;
@@ -2107,6 +2133,8 @@ AssemblyAnalysis::ExitFlag ChSystem::DoFrameKinematics(double frame_time, double
             break;
         }
     }
+
+    m_bias_interval = 0;
 
     return exit_flag;
 }

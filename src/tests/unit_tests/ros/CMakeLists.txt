@@ -1,4 +1,4 @@
-SET(TESTS
+set(TESTS
   utest_ROS_bridge_roundtrip
 )
 
@@ -9,7 +9,7 @@ find_package(std_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(sensor_msgs REQUIRED)
 
-SET(LIBS
+set(LIBS
   Chrono_core
   Chrono_ros
   rclcpp::rclcpp
@@ -21,7 +21,7 @@ SET(LIBS
 # Force C++17, required by rclcpp
 set(CMAKE_CXX_STANDARD 17)
 
-MESSAGE(STATUS "Add unit test programs for ROS module")
+message(STATUS "Add unit test programs for ROS module")
 build_utests(YES "${TESTS}" "ros" "${LIBS}")
 
 # Core unit tests: the dependency-free CDR / schema / message / transport suites

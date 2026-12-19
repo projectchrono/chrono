@@ -19,6 +19,7 @@
   #include "chrono_sensor/filters/ChFilterRadarXYZVisualize.h"
   #include "chrono_sensor/filters/ChFilterCameraNoise.h"
   #include "chrono_sensor/filters/ChFilterCameraExposure.h"
+  #include "chrono_sensor/filters/ChFilterLidarNoise.h"
 
   #include "chrono_sensor/filters/ChFilterPhysCameraAggregator.h"
   #include "chrono_sensor/filters/ChFilterPhysCameraDefocusBlur.h"
@@ -78,6 +79,7 @@ using namespace chrono::sensor;
   %shared_ptr(chrono::sensor::ChFilterCameraNoiseConstNormal)
   %shared_ptr(chrono::sensor::ChFilterCameraNoisePixDep)
   %shared_ptr(chrono::sensor::ChFilterCameraExposureCorrect)
+  %shared_ptr(chrono::sensor::ChFilterLidarNoiseXYZI)
 
   %shared_ptr(chrono::sensor::ChFilterPhysCameraAggregator)
   %shared_ptr(chrono::sensor::ChFilterPhysCameraDefocusBlur)
@@ -121,6 +123,7 @@ using namespace chrono::sensor;
   %include "chrono_sensor/filters/ChFilterRadarXYZVisualize.h"
   %include "chrono_sensor/filters/ChFilterCameraNoise.h"
   %include "chrono_sensor/filters/ChFilterCameraExposure.h"
+  %include "chrono_sensor/filters/ChFilterLidarNoise.h"
 
   %include "chrono_sensor/filters/ChFilterPhysCameraAggregator.h"
   %include "chrono_sensor/filters/ChFilterPhysCameraDefocusBlur.h"

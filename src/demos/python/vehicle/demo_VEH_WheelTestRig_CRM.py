@@ -97,7 +97,7 @@ def main():
     # -----------------------------
     # Create and configure test rig
     # -----------------------------
-    rig = veh.ChWheelTestRig(wheel, tire, sys)
+    rig = veh.ChWheelTestRig(sys, wheel, tire)
 
     rig.SetGravitationalAcceleration(9.8)
     rig.SetNormalLoad(normal_load)

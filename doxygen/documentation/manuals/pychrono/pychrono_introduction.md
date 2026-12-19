@@ -138,6 +138,18 @@ mb = chrono.ChMatrixDynamicd(4,4)
 prod = v * npmat  
 mb.SetMatr(v.tolist())    
 ~~~~~~~~~~~~~
+Sparse matrices (ChSparseMatrix) are set and read as triplets: row indices, column indices, and values, given as lists, tuples, or NumPy arrays. They convert to and from SciPy sparse matrices, if SciPy is installed, and the functions that compute sparse matrices, such as the system matrices, fill them:
+~~~~~~~~~~~~~{.py}
+K = chrono.ChSparseMatrix(3, 3)
+K.SetFromTriplets([0, 1, 2, 0], [0, 1, 2, 1], [4.0, 5.0, 6.0, -1.0])  # duplicate entries are summed
+K[2, 0] = 0.5                         # set one entry
+rows, cols, values = K.GetTriplets()  # the stored entries, in row-major order
+M = chrono.ChSparseMatrix()
+my_system.DescriptorPrepareInject()   # the system matrices need the solver descriptor (as after a step)
+my_system.GetMassMatrix(M)
+A = M.to_scipy()                      # a scipy.sparse.csr_matrix
+B = chrono.ChSparseMatrix.from_scipy(A)
+~~~~~~~~~~~~~
 
 -   If you want to know the list of methods and/or properties that are
     available in a class, you can simply use the code completion feature

@@ -83,6 +83,8 @@ class ChApi ChElementBase {
     /// superimposes global damping matrix R, scaled by Rfactor, and mass matrix M,
     /// scaled by Mfactor. Matrices are expressed in global reference.
     /// Corotational elements can take the local Kl & Rl matrices and rotate them.
+    /// In some elements, the K and R matrices use quantities from the calculation of the internal forces: call first
+    /// ComputeInternalForces() for the same state of the nodes.
     virtual void ComputeKRMmatricesGlobal(ChMatrixRef H, double Kfactor, double Rfactor = 0, double Mfactor = 0) = 0;
 
     /// Compute the internal forces.

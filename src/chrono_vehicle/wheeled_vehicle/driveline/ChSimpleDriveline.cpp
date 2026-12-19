@@ -94,19 +94,19 @@ void ChSimpleDriveline::Synchronize(double time, const DriverInputs& driver_inpu
     if (!m_connected)
         return;
 
-    if (std::abs(driveshaft_torque) < m_zero_torque)
-        return;
-
     double alpha = GetFrontTorqueFraction();
 
-    // Set driveshaft speed (output to transmission)
-    double speed_front = 0.5 * (m_front_left->GetPosDt() + m_front_right->GetPosDt());
-    double speed_rear = 0.5 * (m_rear_left->GetPosDt() + m_rear_right->GetPosDt());
-
-    speed_front *= GetFrontConicalGearRatio();
-    speed_rear *= GetRearConicalGearRatio();
-
+    // Set driveshaft speed (output to transmission).
+    // The conical gears divide the torque by their ratio and multiply the speed by it, and a positive driveshaft torque
+    // drives the wheel axles in their negative direction (see below). The driveshaft speed is therefore the opposite of
+    // the axle speed divided by the ratio, so that the driveshaft torque delivers the power of the axle torques.
+    double speed_front = -0.5 * (m_front_left->GetPosDt() + m_front_right->GetPosDt()) / GetFrontConicalGearRatio();
+    double speed_rear = -0.5 * (m_rear_left->GetPosDt() + m_rear_right->GetPosDt()) / GetRearConicalGearRatio();
     m_driveshaft_speed = alpha * speed_front + (1 - alpha) * speed_rear;
+
+    // Apply a driveshaft torque within the zero band as zero
+    if (std::abs(driveshaft_torque) < m_zero_torque)
+        driveshaft_torque = 0;
 
     // Split the input torque front/back.
     double torque_front = driveshaft_torque * alpha;

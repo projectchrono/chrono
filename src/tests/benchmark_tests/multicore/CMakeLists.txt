@@ -8,7 +8,7 @@ set(TESTS
 
 # ------------------------------------------------------------------------------
 
-SET(LIBS
+set(LIBS
     Chrono_core
     Chrono_multicore
 )

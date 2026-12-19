@@ -111,6 +111,11 @@ if(CHRONO_THRUST_FOUND)
   set(CMAKE_SWIG_FLAGS "${CMAKE_SWIG_FLAGS};-DCHRONO_COLLISION")
 endif()
 
+# YAML support (the C++ code gets CHRONO_HAS_YAML from ChConfig.h)
+if(CHRONO_YAML_ENABLED)
+  set(CMAKE_SWIG_FLAGS "${CMAKE_SWIG_FLAGS};-DCHRONO_HAS_YAML")
+endif()
+
 if(CH_ENABLE_MODULE_FEA)
   set(CMAKE_SWIG_FLAGS "${CMAKE_SWIG_FLAGS};-DCHRONO_FEA")
 endif()
@@ -214,7 +219,13 @@ endif()
 
 ### TODO: install demos only for configured modules!!!
 
-install(DIRECTORY "${CMAKE_SOURCE_DIR}/src/demos/python/" DESTINATION "${CH_INSTALL_PYTHON}/pychrono/demos")
+set(CHPY_DEMO_EXCLUDES "")
+if(NOT CHRONO_YAML_ENABLED)
+  list(APPEND CHPY_DEMO_EXCLUDES PATTERN "yaml" EXCLUDE)
+endif()
+
+install(DIRECTORY "${CMAKE_SOURCE_DIR}/src/demos/python/" DESTINATION "${CH_INSTALL_PYTHON}/pychrono/demos"
+        ${CHPY_DEMO_EXCLUDES})
 
 #-----------------------------------------------------------------------------
 # MODULE for the core wrapper, including most of the C::E
@@ -895,12 +906,12 @@ if(CH_ENABLE_MODULE_CASCADE)
   endif()
 
 
-  IF(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
+  if(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
     target_compile_definitions(cascade PRIVATE "WNT")
-  ELSEIF(${CMAKE_SYSTEM_NAME} MATCHES "Linux")
+  elseif(${CMAKE_SYSTEM_NAME} MATCHES "Linux")
     target_compile_definitions(cascade PRIVATE "-DHAVE_IOSTREAM")
     target_compile_definitions(cascade PRIVATE "-DHAVE_LIMITS_H")
-  ENDIF()
+  endif()
 
   # Disable additional warnings for generated C++ code TODO: are they all really needed for all targets?
   if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
@@ -993,12 +1004,12 @@ if(CH_ENABLE_MODULE_VEHICLE AND CH_ENABLE_MODULE_VEHICLE_MODELS)
     target_link_libraries(${CHPY_VEHICLE} PRIVATE Chrono_fsi Chrono_fsisph)
   endif()
 
-  IF(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
+  if(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
     target_compile_definitions(${CHPY_VEHICLE} PRIVATE "WNT")
-  ELSEIF(${CMAKE_SYSTEM_NAME} MATCHES "Linux")
+  elseif(${CMAKE_SYSTEM_NAME} MATCHES "Linux")
     target_compile_definitions(${CHPY_VEHICLE} PRIVATE "-DHAVE_IOSTREAM")
     target_compile_definitions(${CHPY_VEHICLE} PRIVATE "-DHAVE_LIMITS_H")
-  ENDIF()
+  endif()
 
   # Disable additional warnings for generated C++ code TODO: are they all really needed for all targets?
   if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
@@ -1165,12 +1176,12 @@ if(CH_ENABLE_MODULE_ROBOT_MODELS)
   swig_add_library(${CHPY_RS} LANGUAGE python SOURCES ${CHPY_ROBOT_MODULE_FILE})
   target_link_libraries(${CHPY_RS} PRIVATE Python3::Python Chrono_core ChronoModels_robot)
 
-  IF(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
+  if(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
     target_compile_definitions(${CHPY_RS} PRIVATE "WNT")
-  ELSEIF(${CMAKE_SYSTEM_NAME} MATCHES "Linux")
+  elseif(${CMAKE_SYSTEM_NAME} MATCHES "Linux")
     target_compile_definitions(${CHPY_RS} PRIVATE "-DHAVE_IOSTREAM")
     target_compile_definitions(${CHPY_RS} PRIVATE "-DHAVE_LIMITS_H")
-  ENDIF()
+  endif()
 
   # Disable additional warnings for generated C++ code TODO: are they all really needed for all targets?
   if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
@@ -1240,12 +1251,12 @@ if(CH_ENABLE_MODULE_PARSERS AND CH_USE_URDF)
   swig_add_library(parsers LANGUAGE python SOURCES ${CHPY_PARSERS_MODULE_FILE})
   target_link_libraries(parsers PRIVATE Python3::Python Chrono_core Chrono_parsers)
 
-  IF(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
+  if(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
     target_compile_definitions(parsers PRIVATE "WNT")
-  ELSEIF(${CMAKE_SYSTEM_NAME} MATCHES "Linux")
+  elseif(${CMAKE_SYSTEM_NAME} MATCHES "Linux")
     target_compile_definitions(parsers PRIVATE "-DHAVE_IOSTREAM")
     target_compile_definitions(parsers PRIVATE "-DHAVE_LIMITS_H")
-  ENDIF()
+  endif()
 
   # Disable additional warnings for generated C++ code TODO: are they all really needed for all targets?
   if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
@@ -1341,12 +1352,12 @@ if(CH_ENABLE_MODULE_ROS)
   swig_add_library(ros LANGUAGE python SOURCES ${CHPY_ROS_MODULE_FILE})
   target_link_libraries(ros PRIVATE Python3::Python Chrono_core Chrono_ros)
 
-  IF(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
+  if(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
     target_compile_definitions(ros PRIVATE "WNT")
-  ELSEIF(${CMAKE_SYSTEM_NAME} MATCHES "Linux")
+  elseif(${CMAKE_SYSTEM_NAME} MATCHES "Linux")
     target_compile_definitions(ros PRIVATE "-DHAVE_IOSTREAM")
     target_compile_definitions(ros PRIVATE "-DHAVE_LIMITS_H")
-  ENDIF()
+  endif()
 
   # Disable additional warnings for generated C++ code TODO: are they all really needed for all targets?
   if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")

@@ -15,6 +15,8 @@
 #ifndef CH_TIMESTEPPER_EXPLICIT_H
 #define CH_TIMESTEPPER_EXPLICIT_H
 
+#include <memory>
+
 #include "chrono/timestepper/ChTimestepper.h"
 
 namespace chrono {
@@ -27,7 +29,7 @@ namespace chrono {
 /// penalty in constraints and lumped mass solvers to avoid the linear system. Constraints as penalty is off by default.
 class ChApi ChTimestepperExplicit : public ChTimestepper {
   public:
-    virtual ~ChTimestepperExplicit();
+    virtual ~ChTimestepperExplicit() {}
 
     /// Turn on the constraints as penalty.
     /// This can achieve a large speedup because no linear system is needed to compute the derivative (i.e.
@@ -51,9 +53,9 @@ class ChApi ChTimestepperExplicit : public ChTimestepper {
     virtual void ArchiveIn(ChArchiveIn& archive);
 
   protected:
-    ChTimestepperExplicit();
+    ChTimestepperExplicit() {}
 
-    ChConstrParms* c_penalty;
+    std::shared_ptr<ChConstrParms> c_penalty;  ///< parameters of the constraints as penalty (null if turned off)
 };
 
 /// Euler explicit timestepper.

@@ -12,8 +12,8 @@ if (CHRONO_THRUST_FOUND)
 endif()
 
 # Because Bullet classes are not DLL exported, the sources must be explicitly included.
-IF (MSVC)
-  SET(BULLET_FILES
+if (MSVC)
+  set(BULLET_FILES
         ${CMAKE_SOURCE_DIR}/src/chrono/collision/bullet/BulletCollision/CollisionShapes/cbtCollisionShape.h
         ${CMAKE_SOURCE_DIR}/src/chrono/collision/bullet/BulletCollision/CollisionShapes/cbtCollisionShape.cpp
         ${CMAKE_SOURCE_DIR}/src/chrono/collision/bullet/BulletCollision/CollisionShapes/cbtConvexInternalShape.h
@@ -38,20 +38,20 @@ IF (MSVC)
         ${CMAKE_SOURCE_DIR}/src/chrono/collision/bullet/LinearMath/cbtVector3.cpp
         ${CMAKE_SOURCE_DIR}/src/chrono/collision/bullet/LinearMath/cbtConvexHullComputer.cpp
   )
-  SOURCE_GROUP(bullet FILES ${BULLET_FILES})
+  source_group(bullet FILES ${BULLET_FILES})
 
   # Disable all warnings from external code (see cmake/ChronoWarnings.cmake)
   ch_disable_warnings_on_sources(${BULLET_FILES})
-ELSE()
-  SET(BULLET_FILES "")
-ENDIF()
+else()
+  set(BULLET_FILES "")
+endif()
 
 set(LIBS Chrono_core)
 if(CH_ENABLE_MODULE_VSG)
     set(LIBS ${LIBS} Chrono_vsg)
 endif()
 
-MESSAGE(STATUS "Add unit test programs for COLLISION")
+message(STATUS "Add unit test programs for COLLISION")
 build_utests(YES "${TESTS}" "collision" "${LIBS}" "${BULLET_FILES}")
 
 

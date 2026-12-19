@@ -191,7 +191,7 @@ int main(int argc, char* argv[]) {
     RigidTerrain terrain(marder.GetSystem());
     ChContactMaterialData minfo;
     minfo.mu = 0.9f;
-    minfo.cr = 0.75f;
+    minfo.cr = 0.2f;
     minfo.Y = 2e7f;
     auto patch_mat = minfo.CreateMaterial(contact_method);
     auto patch = terrain.AddPatch(patch_mat, CSYSNORM, terrainLength, terrainWidth);

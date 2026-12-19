@@ -76,7 +76,7 @@ path_asset.SetNumRenderPoints(max(2 * npoints, 400))
 patch.GetGroundBody().AddVisualShape(path_asset)
 
 # Create the PID lateral controller
-steeringPID = veh.ChPathSteeringController(path)
+steeringPID = veh.ChPathSteeringControllerPID(path)
 steeringPID.SetLookAheadDistance(5)
 steeringPID.SetGains(0.8, 0, 0)
 

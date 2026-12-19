@@ -4,7 +4,7 @@ set(TESTS
 
 set(LIBS Chrono_core)
 
-MESSAGE(STATUS "Add unit test programs for FMI module")
+message(STATUS "Add unit test programs for FMI module")
 build_utests(${BUILD_TESTING_FMI} "${TESTS}" "fmi" "${LIBS}")
 
 # These tests exercise fmu-forge headers directly, so they need its top-level directory on the include path.

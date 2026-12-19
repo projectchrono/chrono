@@ -19,6 +19,13 @@
 namespace chrono {
 namespace vehicle {
 
+// Set the speed of the input shaft of a gearbox consistent with its ratio and the speeds of its output shaft and truss.
+static void MatchGearboxInputSpeed(ChShaftsGearbox& gearbox) {
+    double ratio = gearbox.GetTransmissionRatio();
+    double truss_speed = Vdot(gearbox.GetShaftDirection(), gearbox.GetBodyTruss()->GetAngVelLocal());
+    gearbox.GetShaft1()->SetPosDt((gearbox.GetShaft2()->GetPosDt() - (1 - ratio) * truss_speed) / ratio);
+}
+
 ChManualTransmissionShafts::ChManualTransmissionShafts(const std::string& name) : ChManualTransmission(name) {}
 
 ChManualTransmissionShafts::~ChManualTransmissionShafts() {
@@ -36,6 +43,8 @@ ChManualTransmissionShafts::~ChManualTransmissionShafts() {
     sys->Remove(m_gears);
     sys->Remove(m_clutchShaft);
     sys->Remove(m_clutch);
+    if (m_driveshaft_connection)
+        sys->Remove(m_driveshaft_connection);
 }
 
 // -----------------------------------------------------------------------------
@@ -91,14 +100,36 @@ void ChManualTransmissionShafts::Initialize(std::shared_ptr<ChChassis> chassis) 
 }
 
 // -----------------------------------------------------------------------------
+bool ChManualTransmissionShafts::ConnectDriveshaft(std::shared_ptr<ChShaft> driveline_shaft) {
+    // Start from the driveline speed, with the shafts of the transmission consistent with it
+    m_driveshaft->SetPosDt(driveline_shaft->GetPosDt());
+    MatchGearboxInputSpeed(*m_gears);
+
+    m_driveshaft_connection = chrono_types::make_shared<ChShaftsGear>();
+    m_driveshaft_connection->Initialize(m_driveshaft, driveline_shaft);
+    m_driveshaft_connection->SetTransmissionRatio(1);
+    m_driveshaft->GetSystem()->Add(m_driveshaft_connection);
+
+    return true;
+}
+
+// -----------------------------------------------------------------------------
+// The gearbox constrains the shaft speeds without a position-level residual, so the speed mismatch left by a ratio
+// change would persist with integrators that solve for state increments (HHT, Newmark, Newton-type implicit Euler).
+// Project the system velocities on the constraints with the new ratio, as an instantaneous engagement would, conserving
+// momentum.
 void ChManualTransmissionShafts::OnGearShift() {
-    if (m_gears)
+    if (m_gears) {
         m_gears->SetTransmissionRatio(m_current_gear_ratio);
+        m_gears->GetSystem()->DoAssembly(AssemblyAnalysis::Level::VELOCITY);
+    }
 }
 
 void ChManualTransmissionShafts::OnNeutralShift() {
-    if (m_gears)
+    if (m_gears) {
         m_gears->SetTransmissionRatio(m_current_gear_ratio);
+        m_gears->GetSystem()->DoAssembly(AssemblyAnalysis::Level::VELOCITY);
+    }
 }
 
 // -----------------------------------------------------------------------------
@@ -108,7 +139,8 @@ void ChManualTransmissionShafts::Synchronize(double time,
                                              double driveshaft_speed) {
     // Enforce inputs from engine (torque) and driveline (speed)
     m_motorshaft->SetAppliedLoad(motorshaft_torque);
-    m_driveshaft->SetPosDt(driveshaft_speed);
+    if (!m_driveshaft_connection)
+        m_driveshaft->SetPosDt(driveshaft_speed);
 
     // Clutch
     if (GetCurrentGear() == 0) {

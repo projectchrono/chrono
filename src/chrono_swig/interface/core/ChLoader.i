@@ -17,11 +17,9 @@
 %feature("director") chrono::ChLoaderUVdistributed;
 %feature("director") chrono::ChLoaderUVatomic;
 %feature("director") chrono::ChLoaderForceOnSurface;
-%feature("director") chrono::ChLoaderPressure;
 %feature("director") chrono::ChLoaderUVW;
 %feature("director") chrono::ChLoaderUVWdistributed;
 %feature("director") chrono::ChLoaderUVWatomic;
-%feature("director") chrono::ChLoaderGravity;
 %feature("director") chrono::ChLoaderNodeXYZ;
 
 // Keep Python subclasses alive while C++ holds them (Python only).
@@ -37,11 +35,9 @@
 %shared_ptr(chrono::ChLoaderUVdistributed)
 %shared_ptr(chrono::ChLoaderUVatomic)
 %shared_ptr(chrono::ChLoaderForceOnSurface)
-%shared_ptr(chrono::ChLoaderPressure)
 %shared_ptr(chrono::ChLoaderUVW)
 %shared_ptr(chrono::ChLoaderUVWdistributed)
 %shared_ptr(chrono::ChLoaderUVWatomic)
-%shared_ptr(chrono::ChLoaderGravity)
 %shared_ptr(chrono::ChLoaderNodeXYZ)
 
 

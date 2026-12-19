@@ -461,7 +461,7 @@ linux:ubuntu22.04:amd64:deploy-python3.12:
     - conda build purge-all
     - export $(python contrib/packaging-python/conda/version_info.py)
     - conda build ./contrib/packaging-python/conda -c conda-forge --python=3.12
-    - anaconda -t $ANACONDA_TOKEN upload $HOME/miniconda3/conda-bld/linux-64/pychrono-$PYCHRONO_VERSION-*.conda -l $PYCHRONO_LABEL --force
+    - anaconda -t $ANACONDA_TOKEN upload $HOME/miniconda3/conda-bld/linux-64/pychrono-$PYCHRONO_VERSION-*.conda --user projectchrono -l $PYCHRONO_LABEL --force
   when: manual
 
 linux:ubuntu22.04:amd64:deploy-python3.13:
@@ -472,7 +472,7 @@ linux:ubuntu22.04:amd64:deploy-python3.13:
     - conda build purge-all
     - export $(python contrib/packaging-python/conda/version_info.py)
     - conda build ./contrib/packaging-python/conda -c conda-forge --python=3.13
-    - anaconda -t $ANACONDA_TOKEN upload $HOME/miniconda3/conda-bld/linux-64/pychrono-$PYCHRONO_VERSION-*.conda -l $PYCHRONO_LABEL --force
+    - anaconda -t $ANACONDA_TOKEN upload $HOME/miniconda3/conda-bld/linux-64/pychrono-$PYCHRONO_VERSION-*.conda --user projectchrono -l $PYCHRONO_LABEL --force
   when: manual
 
 linux:ubuntu22.04:arm64:deploy-python3.12:
@@ -483,7 +483,7 @@ linux:ubuntu22.04:arm64:deploy-python3.12:
     - conda build purge-all
     - export $(python contrib/packaging-python/conda/version_info.py)
     - conda build ./contrib/packaging-python/conda -c conda-forge --python=3.12
-    - anaconda -t $ANACONDA_TOKEN upload $HOME/miniconda3/conda-bld/linux-aarch64/pychrono-$PYCHRONO_VERSION-*.conda -l $PYCHRONO_LABEL --force
+    - anaconda -t $ANACONDA_TOKEN upload $HOME/miniconda3/conda-bld/linux-aarch64/pychrono-$PYCHRONO_VERSION-*.conda --user projectchrono -l $PYCHRONO_LABEL --force
   when: manual
 
 linux:ubuntu22.04:arm64:deploy-python3.13:
@@ -494,7 +494,7 @@ linux:ubuntu22.04:arm64:deploy-python3.13:
     - conda build purge-all
     - export $(python contrib/packaging-python/conda/version_info.py)
     - conda build ./contrib/packaging-python/conda -c conda-forge --python=3.13
-    - anaconda -t $ANACONDA_TOKEN upload $HOME/miniconda3/conda-bld/linux-aarch64/pychrono-$PYCHRONO_VERSION-*.conda -l $PYCHRONO_LABEL --force
+    - anaconda -t $ANACONDA_TOKEN upload $HOME/miniconda3/conda-bld/linux-aarch64/pychrono-$PYCHRONO_VERSION-*.conda --user projectchrono -l $PYCHRONO_LABEL --force
   when: manual
 
 #------------------#
@@ -574,10 +574,12 @@ windows:vs2022:test:
 .windows-deploy-base:
   tags:
     - windows11
+  variables:
+    # A job variable, so that after_script (which runs in a new shell) sees it too
+    CONDA_INSTALL_LOCN: 'C:\Users\builder\miniconda3'
   before_script:
     # See .windows: oversized CI_COMMIT_MESSAGE (>32767 chars) crashes MSBuild workers.
     - $env:CI_COMMIT_MESSAGE = ""; $env:CI_COMMIT_DESCRIPTION = ""
-    - $env:CONDA_INSTALL_LOCN="C:\Users\builder\miniconda3"
     - echo $CI_PROJECT_DIR
     - git submodule init
     - git submodule update
@@ -613,7 +615,7 @@ windows:deploy-python3.12:
     - python contrib\packaging-python\conda\version_info.py | ForEach-Object { $k, $v = $_ -split '=', 2; Set-Item "env:$k" $v }
     - conda build .\contrib\packaging-python\conda -c conda-forge --python=3.12
     - conda install --yes conda-build "anaconda-client>=1.13.1"
-    - anaconda --token "$Env:ANACONDA_TOKEN" upload "$Env:CONDA_INSTALL_LOCN\envs\build-env\conda-bld\win-64\pychrono-$Env:PYCHRONO_VERSION-*.conda" --force --label $Env:PYCHRONO_LABEL
+    - anaconda --token "$Env:ANACONDA_TOKEN" upload "$Env:CONDA_INSTALL_LOCN\envs\build-env\conda-bld\win-64\pychrono-$Env:PYCHRONO_VERSION-*.conda" --user projectchrono --force --label $Env:PYCHRONO_LABEL
   after_script:
     # Get rid of the build environment
     - Remove-Item $Env:CONDA_INSTALL_LOCN\envs\build-env -Recurse -Force
@@ -637,7 +639,7 @@ windows:deploy-python3.13:
     - python contrib\packaging-python\conda\version_info.py | ForEach-Object { $k, $v = $_ -split '=', 2; Set-Item "env:$k" $v }
     - conda build .\contrib\packaging-python\conda -c conda-forge --python=3.13
     - conda install --yes conda-build "anaconda-client>=1.13.1"
-    - anaconda --token "$Env:ANACONDA_TOKEN" upload "$Env:CONDA_INSTALL_LOCN\envs\build-env\conda-bld\win-64\pychrono-$Env:PYCHRONO_VERSION-*.conda" --force --label $Env:PYCHRONO_LABEL
+    - anaconda --token "$Env:ANACONDA_TOKEN" upload "$Env:CONDA_INSTALL_LOCN\envs\build-env\conda-bld\win-64\pychrono-$Env:PYCHRONO_VERSION-*.conda" --user projectchrono --force --label $Env:PYCHRONO_LABEL
   after_script:
     # Get rid of the build environment
     - Remove-Item $Env:CONDA_INSTALL_LOCN\envs\build-env -Recurse -Force
@@ -787,7 +789,7 @@ macos-apple:macos-deploy-python3.12:
     - conda build purge-all
     - export $(python contrib/packaging-python/conda/version_info.py)
     - conda build ./contrib/packaging-python/conda -c conda-forge --python=3.12
-    - anaconda -t $ANACONDA_TOKEN upload $HOME/miniconda/conda-bld/osx-arm64/pychrono-$PYCHRONO_VERSION-*.conda -l $PYCHRONO_LABEL --force
+    - anaconda -t $ANACONDA_TOKEN upload $HOME/miniconda/conda-bld/osx-arm64/pychrono-$PYCHRONO_VERSION-*.conda --user projectchrono -l $PYCHRONO_LABEL --force
   when: manual
   tags:
     - macos
@@ -803,7 +805,7 @@ macos-apple:macos-deploy-python3.13:
     - conda build purge-all
     - export $(python contrib/packaging-python/conda/version_info.py)
     - conda build ./contrib/packaging-python/conda -c conda-forge --python=3.13
-    - anaconda -t $ANACONDA_TOKEN upload $HOME/miniconda/conda-bld/osx-arm64/pychrono-$PYCHRONO_VERSION-*.conda -l $PYCHRONO_LABEL --force
+    - anaconda -t $ANACONDA_TOKEN upload $HOME/miniconda/conda-bld/osx-arm64/pychrono-$PYCHRONO_VERSION-*.conda --user projectchrono -l $PYCHRONO_LABEL --force
   when: manual
   tags:
     - macos

@@ -337,6 +337,10 @@ class CH_VEHICLE_API ChVehicle {
     /// This function is called at the end of each vehicle state advance.
     virtual void UpdateInertiaProperties() = 0;
 
+    /// Return the driveline shaft that receives the transmission torque, if the driveline is modeled with shafts.
+    /// InitializePowertrain connects a transmission with an output shaft to it.
+    virtual std::shared_ptr<ChShaft> GetDrivelineShaft() const { return nullptr; }
+
     /// Utility function for testing if any subsystem in a list generates output.
     template <typename T>
     static bool AnyOutput(const std::vector<std::shared_ptr<T>>& list) {

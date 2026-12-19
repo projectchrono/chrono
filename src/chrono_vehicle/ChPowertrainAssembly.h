@@ -45,12 +45,18 @@ class CH_VEHICLE_API ChPowertrainAssembly {
     const std::shared_ptr<ChTransmission> GetTransmission() const { return m_transmission; }
 
     /// Return the transmission output torque on the driveshaft.
-    /// This is the torque that is passed to the driveline subsystem, thus providing the interface between the
-    /// powertrain and vehicle systems.
+    /// Unless the transmission is connected to the driveline shaft, this is the torque that is passed to the driveline
+    /// subsystem, thus providing the interface between the powertrain and vehicle systems.
     double GetOutputTorque() const { return m_transmission->GetOutputDriveshaftTorque(); }
 
     /// Initialize this powertrain system by attaching it to an existing vehicle chassis.
-    void Initialize(std::shared_ptr<ChChassis> chassis);
+    /// If a driveline shaft is given and the transmission has an output shaft, the two are connected: the powertrain
+    /// and the driveline then interact through this connection instead of exchanging torque and speed.
+    void Initialize(std::shared_ptr<ChChassis> chassis, std::shared_ptr<ChShaft> driveline_shaft = nullptr);
+
+    /// Return true if the transmission is connected to the driveline shaft.
+    /// The driveline then receives no torque from GetOutputTorque, and the transmission ignores the driveline speed.
+    bool IsConnectedToDriveline() const { return m_connected; }
 
     /// Synchronize the state of this powertrain system at the current time.
     void Synchronize(double time,                        ///< current time
@@ -64,6 +70,7 @@ class CH_VEHICLE_API ChPowertrainAssembly {
   private:
     std::shared_ptr<ChEngine> m_engine;
     std::shared_ptr<ChTransmission> m_transmission;
+    bool m_connected = false;  ///< true if the transmission is connected to a driveline shaft
 
     friend class ChWheeledVehicle;
     friend class ChTrackedVehicle;

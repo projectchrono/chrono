@@ -64,6 +64,7 @@ chrono.ChVector3d         # as ChVector3d  in C++
 chrono.ChQuaterniond      # as ChQuaterniond  in C++
 chrono.ChMatrix33d        # as ChMatrix33d  in C++
 chrono.ChMatrixDynamicd   # as ChMatrixDynamic<double>  in C++
+chrono.ChSparseMatrix     # as ChSparseMatrix  in C++
 chrono.ChFramed           # as ChFramed  in C++
 chrono.ChFrameMovingd     # as ChFrameMoving<double>  in C++
 chrono.ChCoordsysd        # as ChCoordsysd  in C++

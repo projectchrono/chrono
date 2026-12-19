@@ -82,7 +82,8 @@ class ChApi ChElementBeamEuler : public ChElementBeam,
     /// Get the absolute rotation of element in space
     /// This is not the same of Rotation() , that expresses
     /// the accumulated rotation from starting point.
-    ChQuaternion<> GetAbsoluteRotation() { return q_element_abs_rot; }
+    /// The section forces and torques are expressed in these axes.
+    ChQuaternion<> GetAbsoluteRotation() { return m_nodal_axes_rot; }
 
     /// Get the original reference rotation of element in space
     ChQuaternion<> GetRefRotation() { return q_element_ref_rot; }
@@ -285,8 +286,10 @@ class ChApi ChElementBeamEuler : public ChElementBeam,
     ChQuaternion<> q_refrotA;
     ChQuaternion<> q_refrotB;
 
-    ChQuaternion<> q_element_abs_rot;
-    ChQuaternion<> q_element_ref_rot;
+    ChQuaternion<> q_element_abs_rot;         ///< absolute rotation of the axes used to measure the deformation
+    ChQuaternion<> q_element_ref_rot;         ///< initial absolute rotation of the element axes
+    ChQuaternion<> m_nodal_axes_rot = QUNIT;  ///< absolute rotation of the element axes computed from the nodes
+    ChQuaternion<> m_free_axes_rot = QUNIT;   ///< the same, at the last update without an imposed rotation
 
     bool disable_corotate;
     bool force_symmetric_stiffness;

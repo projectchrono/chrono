@@ -12,22 +12,59 @@
 // Authors: Alessandro Tasora, Radu Serban
 // =============================================================================
 
+#include <limits>
+
+#include "chrono/input_output/ChCheckpointBlock.h"
 #include "chrono/physics/ChShaft.h"
 #include "chrono/physics/ChShaftsClutch.h"
 #include "chrono/physics/ChSystem.h"
+#include "chrono/solver/ChDirectSolverLS.h"
+#include "chrono/solver/ChSolverLS.h"
 
 namespace chrono {
 
 // Register into the object factory, to enable run-time dynamic creation and persistence
 CH_FACTORY_REGISTER(ChShaftsClutch)
 
-ChShaftsClutch::ChShaftsClutch() : maxT(1), minT(-1), modulation(1), torque_react(0), active(true) {}
+// Compliance of a stuck clutch with a direct solver, relative to the sum of the inverse inertias of its shafts. It
+// keeps the system matrix regular when stuck couplings over-constrain the shafts (for example a locked differential
+// with both brakes of its axle), and it changes the motion of the shafts by a negligible amount.
+static const double stuck_compliance = 1e-8;
+
+// Sum of the inverse inertias of the active shafts
+static double InverseInertia(const ChShaft* shaft_1, const ChShaft* shaft_2) {
+    double w = 0;
+    if (shaft_1->IsActive())
+        w += 1 / shaft_1->GetInertia();
+    if (shaft_2->IsActive())
+        w += 1 / shaft_2->GetInertia();
+    return w;
+}
+
+ChShaftsClutch::ChShaftsClutch()
+    : active(true),
+      maxT(1),
+      minT(-1),
+      modulation(1),
+      torque_react(0),
+      m_linear(false),
+      m_slipping(false),
+      m_slip_direction(1),
+      m_overload(0),
+      m_stick_angle(0),
+      m_decision_time(std::numeric_limits<double>::lowest()) {}
 
 ChShaftsClutch::ChShaftsClutch(const ChShaftsClutch& other) : ChShaftsCouple(other), active(true) {
     maxT = other.maxT;
     minT = other.minT;
     modulation = other.modulation;
     torque_react = other.torque_react;
+    m_linear = other.m_linear;
+    m_slipping = other.m_slipping;
+    m_slip_direction = other.m_slip_direction;
+    m_overload = other.m_overload;
+    m_stick_angle = other.m_stick_angle;
+    m_decision_time = other.m_decision_time;
 }
 
 bool ChShaftsClutch::Initialize(std::shared_ptr<ChShaft> shaft_1, std::shared_ptr<ChShaft> shaft_2) {
@@ -40,6 +77,65 @@ bool ChShaftsClutch::Initialize(std::shared_ptr<ChShaft> shaft_1, std::shared_pt
     SetSystem(shaft1->GetSystem());
 
     return true;
+}
+
+void ChShaftsClutch::Setup() {
+    ChShaftsCouple::Setup();
+
+    // Decide once per step, at its start: Setup can be called again before the step (for example by DoAssembly)
+    const double time = system->GetChTime();
+    if (time == m_decision_time)
+        return;
+    m_decision_time = time;
+
+    // The VI solvers bound the reaction within the step; the linear solvers solve equalities only
+    const bool was_slipping = IsSlipping();
+    const bool was_linear = m_linear;
+    m_linear = active && std::dynamic_pointer_cast<ChSolverLS>(system->GetSolver());
+    if (!m_linear) {
+        m_slipping = false;
+        m_overload = 0;
+        if (was_slipping)
+            system->ForceUpdate();  // the constraint gets its Jacobian back (see the end of this function)
+        return;
+    }
+
+    const double low = minT * modulation;
+    const double high = maxT * modulation;
+    const double slip = GetRelativePosDt();
+    if (low == 0 && high == 0) {
+        // Released: no torque, whatever the slip
+        m_slipping = true;
+        m_slip_direction = slip < 0 ? -1 : 1;
+    } else if (!was_linear) {
+        // First decision, with no reaction yet: slip if the shafts turn at different speeds
+        m_slipping = slip != 0;
+        m_slip_direction = slip < 0 ? -1 : 1;
+    } else if (!m_slipping) {
+        // Stuck in the last step: slip if the reaction exceeded the same limit in the last two steps. One step is not
+        // enough: after the clutch sticks, its reaction can alternate beyond both limits for a few steps (with HHT).
+        const int overload = torque_react > high ? 1 : (torque_react < low ? -1 : 0);
+        if (overload != 0 && overload == m_overload) {
+            m_slipping = true;
+            m_slip_direction = -overload;  // above the upper limit, shaft 1 falls behind shaft 2
+        }
+        m_overload = overload;
+    } else if (slip * m_slip_direction <= 0) {
+        // Slipping in the last step: stick again if the slip stopped or reversed
+        m_slipping = false;
+    }
+
+    if (m_slipping) {
+        torque_react = m_slip_direction > 0 ? low : high;  // the limit torque on shaft 1, against the slip
+        m_overload = 0;
+    } else if (was_slipping || !was_linear) {
+        // Stuck from this step on: hold the current relative rotation
+        m_stick_angle = GetRelativePos();
+    }
+
+    // A change of state changes the constraint Jacobian: have the integrator set up the solver again
+    if (m_slipping != was_slipping)
+        system->ForceUpdate();
 }
 
 void ChShaftsClutch::Update(double time, UpdateFlags update_flags) {
@@ -55,12 +151,15 @@ void ChShaftsClutch::SetTorqueLimit(double ml, double mu) {
     maxT = mu;
 }
 
+// A slipping clutch (linear solvers) keeps its constraint row, but the row is decoupled from the shafts and its
+// multiplier is zero; its torque is the limit torque, applied as a load.
 void ChShaftsClutch::IntStateGatherReactions(const unsigned int off_L, ChVectorDynamic<>& L) {
-    L(off_L) = torque_react;
+    L(off_L) = IsSlipping() ? 0 : torque_react;
 }
 
 void ChShaftsClutch::IntStateScatterReactions(const unsigned int off_L, const ChVectorDynamic<>& L) {
-    torque_react = L(off_L);
+    if (!IsSlipping())
+        torque_react = L(off_L);
 }
 
 void ChShaftsClutch::IntLoadResidual_CqL(const unsigned int off_L,    // offset in L multipliers
@@ -68,7 +167,7 @@ void ChShaftsClutch::IntLoadResidual_CqL(const unsigned int off_L,    // offset 
                                          const ChVectorDynamic<>& L,  // the L vector
                                          const double c               // a scaling factor
 ) {
-    if (!active)
+    if (!active || IsSlipping())
         return;
 
     constraint.AddJacobianTransposedTimesScalarInto(R, L(off_L) * c);
@@ -84,7 +183,9 @@ void ChShaftsClutch::IntLoadConstraint_C(const unsigned int off_L,  // offset in
     if (!active)
         return;
 
-    double res = 0;  // no residual anyway! allow drifting...
+    // Stuck with a linear solver: the relative rotation is held. Otherwise, no position condition: the VI solvers bound
+    // the reaction of a velocity-level constraint, and a slipping clutch has none.
+    double res = m_linear && !m_slipping ? GetRelativePos() - m_stick_angle : 0;
 
     double cnstr_violation = c * res;
 
@@ -98,6 +199,17 @@ void ChShaftsClutch::IntLoadConstraint_C(const unsigned int off_L,  // offset in
 void ChShaftsClutch::IntLoadResidual_F(const unsigned int off, ChVectorDynamic<>& R, const double c) {
     if (!active)
         return;
+
+    if (m_linear) {
+        // A slipping clutch transmits the limit torque
+        if (m_slipping) {
+            if (shaft1->IsActive())
+                R(shaft1->GetOffset_w()) += torque_react * c;
+            if (shaft2->IsActive())
+                R(shaft2->GetOffset_w()) -= torque_react * c;
+        }
+        return;
+    }
 
     double dt = system->GetStep();  //// TODO: check this if ever using variable-step integrators
     constraint.SetBoxedMinMax(dt * minT * modulation, dt * maxT * modulation);
@@ -160,13 +272,43 @@ void ChShaftsClutch::ConstraintsFbLoadForces(double factor) {
 }
 
 void ChShaftsClutch::LoadConstraintJacobians() {
-    constraint.Get_Cq_a()(0) = 1.0;
-    constraint.Get_Cq_b()(0) = -1.0;
+    // A slipping clutch (linear solvers): no Jacobian, and a compliance so that the multiplier is zero. The number of
+    // constraints, and the sparsity pattern of the system matrix, do not change. A stuck clutch with a direct solver: a
+    // small compliance (see stuck_compliance).
+    const bool slipping = IsSlipping();
+    const bool direct = m_linear && std::dynamic_pointer_cast<ChDirectSolverLS>(system->GetSolver());
+    constraint.Get_Cq_a()(0) = slipping ? 0.0 : 1.0;
+    constraint.Get_Cq_b()(0) = slipping ? 0.0 : -1.0;
+    constraint.SetComplianceTerm(slipping ? 1.0 : (direct ? stuck_compliance * InverseInertia(shaft1, shaft2) : 0.0));
 }
 
 void ChShaftsClutch::ConstraintsFetch_react(double factor) {
     // From constraints to react vector:
     torque_react = constraint.GetLagrangeMultiplier() * factor;
+}
+
+void ChShaftsClutch::SaveInternalState(ChCheckpointWriter& writer) const {
+    ChShaftsCouple::SaveInternalState(writer);
+
+    writer.Write(torque_react);
+    writer.Write(m_linear);
+    writer.Write(m_slipping);
+    writer.Write(m_slip_direction);
+    writer.Write(m_overload);
+    writer.Write(m_stick_angle);
+    writer.Write(m_decision_time);
+}
+
+void ChShaftsClutch::LoadInternalState(ChCheckpointReader& reader) {
+    ChShaftsCouple::LoadInternalState(reader);
+
+    reader.Read(torque_react);
+    reader.Read(m_linear);
+    reader.Read(m_slipping);
+    reader.Read(m_slip_direction);
+    reader.Read(m_overload);
+    reader.Read(m_stick_angle);
+    reader.Read(m_decision_time);
 }
 
 void ChShaftsClutch::ArchiveOut(ChArchiveOut& archive_out) {

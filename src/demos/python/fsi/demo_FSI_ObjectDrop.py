@@ -318,7 +318,7 @@ def main(argv):
             if output and time_sim >= out_frame / output_fps:
                 if verbose:
                     print(f" -- Output frame {out_frame} at t = {time_sim:.6f}")
-                fsi.SaveOutputData(time_sim, out_dir + "/particles", out_dir + "/fsi")
+                fsiProblemCartesian.SaveOutputData(time_sim, out_dir + "/particles", out_dir + "/fsi")
                 out_frame += 1
 
             # Render FSI system

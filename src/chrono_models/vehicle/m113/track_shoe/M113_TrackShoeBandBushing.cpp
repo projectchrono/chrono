@@ -78,12 +78,12 @@ M113_TrackShoeBandBushing::M113_TrackShoeBandBushing(const std::string& name) : 
 
     // Pad material (ground contact)
     m_pad_matinfo.mu = 0.8f;
-    m_pad_matinfo.cr = 0.75f;
+    m_pad_matinfo.cr = 0.1f;
     m_pad_matinfo.Y = 1e7f;
 
     // Body material (wheel contact)
     m_body_matinfo.mu = 0.8f;
-    m_body_matinfo.cr = 0.75f;
+    m_body_matinfo.cr = 0.1f;
     m_body_matinfo.Y = 1e7f;
 
     // Guide material (wheel contact)
@@ -91,7 +91,7 @@ M113_TrackShoeBandBushing::M113_TrackShoeBandBushing(const std::string& name) : 
 
     // Tooth material (sprocket contact)
     m_tooth_matinfo.mu = 0.8f;
-    m_tooth_matinfo.cr = 0.75f;
+    m_tooth_matinfo.cr = 0.1f;
     m_tooth_matinfo.Y = 1e9f;
 }
 

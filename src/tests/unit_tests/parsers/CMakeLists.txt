@@ -1,7 +1,7 @@
 set(TESTS "")
 
 if(CH_USE_URDF)
-  SET(TESTS ${TESTS}
+  set(TESTS ${TESTS}
     utest_PARSERS_URDF_simple
     utest_PARSERS_URDF_package
   )

@@ -266,3 +266,68 @@ def test_pasting():
     assert X[1, 2] == pytest.approx(B[0, 0] + C[1, 1], abs = ABS_ERR)
     assert X[1, 3] == pytest.approx(B[0, 1] + C[1, 2], abs = ABS_ERR)
     assert X[1, 4] == pytest.approx(B[0, 2] + C[1, 3], abs = ABS_ERR)
+
+def test_sparse_matrix():
+    # Triplets in, triplets out: duplicate entries are summed, and the entries come back in row-major order
+    M = chrono.ChSparseMatrix(3, 4)
+    M.SetFromTriplets([2, 0, 1, 0], [3, 1, 0, 1], [4.0, 1.5, -2.0, 0.5])
+    assert (M.GetRows(), M.GetColumns(), M.GetNumNonZeros()) == (3, 4, 3)
+    rows, cols, values = M.GetTriplets()
+    assert (rows, cols) == ([0, 1, 2], [1, 0, 3])
+    assert values == pytest.approx([2.0, -2.0, 4.0], abs = ABS_ERR)
+    assert M.GetItem(0, 1) == pytest.approx(2.0, abs = ABS_ERR)
+    assert M.GetItem(1, 1) == 0
+
+    # Tuples and NumPy arrays are sequences too; new triplets replace the previous entries
+    N = chrono.ChSparseMatrix(3, 4)
+    N.SetFromTriplets(np.array([1, 1]), (2, 2), np.array([1.0, 2.0]))
+    N.SetFromTriplets(np.array(rows), tuple(cols), np.array(values))
+    assert N.GetTriplets() == M.GetTriplets()
+
+    # One element at a time, also with indexing as for dense matrices
+    N.SetElement(1, 2, 7.0)
+    N[2, 0] = 5.0
+    N.SetElement(2, 0, 1.0, False)
+    assert (N.GetItem(1, 2), N[2, 0], N[0, 1]) == (7.0, 6.0, 2.0)
+    assert N.GetNumNonZeros() == 5
+
+    # Entries outside the matrix, triplets of different lengths, and items that are not numbers are rejected
+    for bad in (([3], [0], [1.0]), ([0, 1], [0], [1.0, 2.0]), ([0.5], [0], [1.0]), ([0], [0], ["a"]), (0, [0], [1.0])):
+        with pytest.raises(RuntimeError):
+            M.SetFromTriplets(*bad)
+    with pytest.raises(RuntimeError):
+        M.GetItem(3, 0)
+    with pytest.raises(RuntimeError):
+        M.SetElement(0, 4, 1.0)
+    with pytest.raises(RuntimeError):
+        chrono.ChSparseMatrix(-1, 2)
+
+def test_system_matrices():
+    # The mass matrix of a free body: its mass for the translations, its inertia for the rotations
+    sys = chrono.ChSystemNSC()
+    body = chrono.ChBody()
+    body.SetMass(2)
+    body.SetInertiaXX(chrono.ChVector3d(1, 3, 5))
+    sys.AddBody(body)
+    sys.DoStepDynamics(1e-3)
+    M = chrono.ChSparseMatrix()
+    sys.GetMassMatrix(M)
+    assert (M.GetRows(), M.GetColumns()) == (6, 6)
+    dense = np.zeros((6, 6))
+    for i, j, value in zip(*M.GetTriplets()):
+        dense[i, j] += value
+    assert np.allclose(dense, np.diag([2, 2, 2, 1, 3, 5]), atol = ABS_ERR)
+
+def test_sparse_matrix_scipy():
+    sparse = pytest.importorskip("scipy.sparse")
+    np.random.seed(45)
+    rows = np.random.randint(0, 30, 120)
+    cols = np.random.randint(0, 20, 120)
+    A = sparse.coo_matrix((np.random.rand(120), (rows, cols)), shape = (30, 20))  # with duplicates, which both sum
+    for B in (A, A.tocsr(), A.tocsc()):
+        M = chrono.ChSparseMatrix.from_scipy(B)
+        assert (M.GetRows(), M.GetColumns()) == (30, 20)
+        C = M.to_scipy()
+        assert isinstance(C, sparse.csr_matrix)
+        assert C.shape == (30, 20)
+        assert abs(C - A).max() == pytest.approx(0, abs = ABS_ERR)

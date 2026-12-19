@@ -23,7 +23,7 @@ import pychrono.vehicle as veh
 from pychrono.fsi import (
     ChFsiFluidSystemSPH,
     ChFsiSystemSPH,
-    SoillProperties,
+    SoilProperties,
     SPHParameters,
     IntegrationScheme_RK2,
     ViscosityMethod_ARTIFICIAL_BILATERAL,

@@ -12,6 +12,7 @@
 // Authors: Alessandro Tasora, Radu Serban
 // =============================================================================
 
+#include <algorithm>
 #include <cmath>
 
 #include "chrono/timestepper/ChIntegrable.h"
@@ -72,7 +73,8 @@ bool ChIntegrableIIorder::StateSolveA(ChStateDelta& Dvdt,        // result: comp
         Qc.setZero();
 
         LoadResidual_F(R, 1.0);
-        LoadConstraint_Bias(Qc, x, v, T, 1.0, update_flags);  // numerical differentiation; ends at the original state
+        // numerical differentiation over a small fraction of the time step; ends at the original state
+        LoadConstraint_Bias(Qc, x, v, T, 1.0, std::abs(dt) / 100, false, update_flags);
 
         bool success = StateSolveCorrection(Dvdt, L, R, Qc, 1.0, 0, 0, x, v, T, false, UpdateFlags::UPDATE_ALL_NO_VISUAL, true, true);
 
@@ -101,33 +103,55 @@ bool ChIntegrableIIorder::StateSolveA(ChStateDelta& Dvdt,        // result: comp
     }
 }
 
-void ChIntegrableIIorder::LoadConstraint_Bias(ChVectorDynamic<>& Qc, const ChState& x, const ChStateDelta& v, const double T, const double c, UpdateFlags update_flags) {
+void ChIntegrableIIorder::LoadConstraint_Bias(ChVectorDynamic<>& Qc,
+                                              const ChState& x,
+                                              const ChStateDelta& v,
+                                              const double T,
+                                              const double c,
+                                              const double interval,
+                                              bool look_ahead,
+                                              UpdateFlags update_flags) {
     if (GetNumConstraints() == 0)
         return;
 
-    // Central differences along the motion at fixed v. The scaling factors select the rows: Ct only for the constraints
-    // at position level (c_vel = 0), C only for the constraints at speed level (c = 0). The product Cq*v enters for all
-    // constraints, but it does not change along the motion for those at speed level.
-    const double delta = 1e-6;
-    const double s = c / (2 * delta);
+    // Use the interval between times that are represented exactly, so that its rounding does not enter the differences.
+    double delta = std::max(interval > 0 ? interval : 1e-6, 1e-12 * std::abs(T));
+    delta = (T + delta) - T;
 
-    ChStateDelta dx(v);
-    dx *= delta;
-    ChState xdx(x.size(), this);
+    // Residual of the velocity-level constraint equations at the state reached after the time k * delta at fixed v. The
+    // scaling factors select the rows: Ct only for the constraints at position level (c_vel = 0), C only for the
+    // constraints at speed level (c = 0). The product Cq*v enters for all constraints, but it does not change along the
+    // motion for those at speed level.
+    auto residual = [&](double k) {
+        ChState xk(x);
+        if (k != 0) {
+            ChStateDelta dx(v);
+            dx *= k * delta;
+            StateIncrement(xk, x, dx);
+        }
+        StateScatter(xk, v, T + k * delta, update_flags);
+        ChVectorDynamic<> g;
+        g.setZero(GetNumConstraints());
+        LoadConstraint_Cqv(g, v, 1);
+        LoadConstraint_Ct(g, 1, 0);
+        LoadConstraint_C(g, 0, 1);
+        return g;
+    };
 
-    StateIncrement(xdx, x, dx);
-    StateScatter(xdx, v, T + delta, update_flags);
-    LoadConstraint_Cqv(Qc, v, s);
-    LoadConstraint_Ct(Qc, s, 0);
-    LoadConstraint_C(Qc, 0, s);
-
-    StateIncrement(xdx, x, -dx);
-    StateScatter(xdx, v, T - delta, update_flags);
-    LoadConstraint_Cqv(Qc, v, -s);
-    LoadConstraint_Ct(Qc, -s, 0);
-    LoadConstraint_C(Qc, 0, -s);
-
-    StateScatter(x, v, T, update_flags);  // back to the current state
+    // Go back from the latest time to the current one. Functions that compute their derivatives from the time of their
+    // previous evaluation (such as ChFunctionSetpointCallback) update them only when the time increases, so they keep them
+    // constant here and add nothing to the differences.
+    if (look_ahead) {
+        const ChVectorDynamic<> g2 = residual(2);
+        const ChVectorDynamic<> g1 = residual(1);
+        const ChVectorDynamic<> g0 = residual(0);  // ends at the current state
+        Qc += (c / (2 * delta)) * (4 * (g1 - g0) - (g2 - g0));
+    } else {
+        const ChVectorDynamic<> g_plus = residual(1);
+        const ChVectorDynamic<> g_minus = residual(-1);
+        Qc += (c / (2 * delta)) * (g_plus - g_minus);
+        StateScatter(x, v, T, update_flags);  // back to the current state
+    }
 }
 
 void ChIntegrableIIorder::StateIncrementX(ChState& x_new, const ChState& x, const ChStateDelta& Dx) {

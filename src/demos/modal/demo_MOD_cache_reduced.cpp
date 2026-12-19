@@ -32,7 +32,7 @@
 
 #include "chrono_modal/ChCmsAssembly.h"
 #include "chrono/physics/ChModalAnalysisUndamped.h"
-#include "chrono/solver/ChGeneralizedEigenSolver.h"
+#include "chrono/solver/ChGeneralizedEigenSolverSym.h"
 #include "chrono_irrlicht/ChVisualSystemIrrlicht.h"
 
 #include "chrono/solver/ChDirectSolverLS.h"
@@ -157,8 +157,9 @@ void RunModel(bool load_from_file) {
     modal_assembly->Add(my_root);
 
     if (!load_from_file) {
-        auto eigen_solver = chrono_types::make_shared<ChGeneralizedEigenSolverKrylovSchur>();
-        ChModalAnalysisUndamped<ChGeneralizedEigenSolverKrylovSchur> modal_solver(num_modes, 1e-5, true, false, eigen_solver);
+        // The matrices of the undeformed assembly are symmetric, so use the Lanczos eigenvalue solver.
+        auto eigen_solver = chrono_types::make_shared<ChGeneralizedEigenSolverLanczos>();
+        ChModalAnalysisUndamped<ChGeneralizedEigenSolverLanczos> modal_solver(num_modes, 1e-5, true, false, eigen_solver);
         ChCmsDampingRayleigh modal_damping(damping_alpha, damping_beta);
         modal_assembly->DoModalReduction(modal_solver, modal_damping);
         sys.Setup();

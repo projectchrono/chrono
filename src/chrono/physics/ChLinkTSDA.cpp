@@ -36,7 +36,10 @@ ChLinkTSDA::ChLinkTSDA()
       m_ode_fun(nullptr),
       m_nstates(0),
       m_variables(nullptr),
-      m_jacobians(nullptr) {}
+      m_jacobians(nullptr) {
+    // Set size of forcing term (without ODE states), also for a link that is loaded from an archive and not initialized
+    m_Qforce.setZero(12);
+}
 
 ChLinkTSDA::ChLinkTSDA(const ChLinkTSDA& other) : ChLink(other) {
     m_loc1 = other.m_loc1;

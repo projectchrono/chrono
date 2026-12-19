@@ -6,9 +6,9 @@
 
 option(CH_ENABLE_MODULE_SYNCHRONO "Enable the SynChrono module" OFF)
 
-IF(NOT CH_ENABLE_MODULE_SYNCHRONO)
+if(NOT CH_ENABLE_MODULE_SYNCHRONO)
   return()
-ENDIF()
+endif()
 
 message(STATUS "\n==== SynChrono module ====\n")
 

@@ -4,6 +4,9 @@ set(FEA_DEMOS
     demo_FEA_basic
     demo_FEA_dynamics
     demo_FEA_loads_statics
+    demo_FEA_ffrf_ladder
+    demo_FEA_ffrf_boom
+    demo_FEA_ffrf_substructuring
 )
 
 # Add demos that require IRRLICHT run-time visualization
@@ -31,6 +34,9 @@ endif()
 
 # Add demos that require VSG run-time visualization
 if(CH_ENABLE_MODULE_VSG)
+    set(FEA_DEMOS ${FEA_DEMOS}
+        demo_FEA_ffrf_visualization
+    )
     if(CH_ENABLE_MODULE_PARDISO_MKL)
     set(FEA_DEMOS ${FEA_DEMOS}
         demo_FEA_checkpoint

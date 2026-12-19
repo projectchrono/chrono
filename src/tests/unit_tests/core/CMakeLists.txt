@@ -1,4 +1,4 @@
-SET(TESTS
+set(TESTS
     utest_CH_archive
     utest_CH_archive_precision
     utest_CH_ChFunctions
@@ -15,6 +15,7 @@ SET(TESTS
     utest_CH_default_vismat
     utest_CH_default_vismat_firstaccess
     utest_CH_output_directory
+    utest_CH_timestepper_explicit
     utest_CH_openmp
 )
 
@@ -23,7 +24,7 @@ if(CH_ENABLE_MODULE_FEA)
     list(APPEND TESTS utest_CH_eigensolver utest_CH_solver_analyze utest_CH_timestepper_predictor)
 endif()
 
-SET(LIBS Chrono_core)
+set(LIBS Chrono_core)
 
-MESSAGE(STATUS "Add unit test programs for CORE module")
+message(STATUS "Add unit test programs for CORE module")
 build_utests(YES "${TESTS}" "core" "${LIBS}")

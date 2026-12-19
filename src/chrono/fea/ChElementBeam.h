@@ -64,9 +64,28 @@ class ChApi ChElementBeam : public ChElementGeneric {
     /// This function allows overriding the calculated value, e.g., for pre-compressed beams.
     void SetRestLength(double l) { length = l; }
 
+    /// Impose the rotation of the element axes, instead of computing it from the nodes.
+    /// The rotation is measured from the orientation of the axes at the last update before it was imposed. The element
+    /// then responds linearly to the displacements of its nodes, assumed to be small, relative to the element turned by
+    /// this rotation. A reduced modal::ChCmsAssembly, whose deformation is linear in its floating frame, imposes the
+    /// rotation of that frame on its internal elements. The section forces are still expressed in the axes computed from
+    /// the nodes.
+    /// This setting takes effect at the next update of the element. It is used by ChElementBeamEuler,
+    /// ChElementBeamTaperedTimoshenko, and the classes derived from them; other beam elements ignore it.
+    void SetImposedRotation(const ChQuaternion<>& rotation) {
+        m_imposed_rotation = rotation;
+        m_is_rotation_imposed = true;
+    }
+
+    /// Compute the rotation of the element axes from the nodes again (default), from the next update of the element on.
+    void ClearImposedRotation() { m_is_rotation_imposed = false; }
+
   protected:
     double mass;
     double length;
+
+    bool m_is_rotation_imposed = false;         ///< true if the rotation of the element axes is imposed
+    ChQuaternion<> m_imposed_rotation = QUNIT;  ///< imposed rotation, from the orientation before it was imposed
 };
 
 /// @} fea_elements

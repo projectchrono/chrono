@@ -18,6 +18,7 @@
 #include "chrono/solver/ChGeneralizedEigenSolverBase.h"
 #include "chrono/physics/ChSystem.h"
 #include "chrono/core/ChSparsityPatternLearner.h"
+#include "chrono/fea/ChElementBeam.h"
 #include "chrono/fea/ChNodeFEAxyz.h"
 #include "chrono/fea/ChNodeFEAxyzrot.h"
 #include "chrono/solver/ChDirectSolverLS.h"
@@ -39,6 +40,30 @@ namespace {
 ChPhysicsItem* AsPhysicsItem(const std::shared_ptr<ChBody>& body) {
     return body.get();
 }
+
+#ifdef CHRONO_FEA
+// The deformation of a reduced assembly is linear in its floating frame. Its beam elements must measure it along the
+// axes they have in the initial configuration, carried by that frame. Axes computed from the displaced nodes turn with
+// the bending beam: along them, a linear displacement field shows an axial strain that the reduced model does not have.
+
+// Impose a rotation on the axes of the beam elements of a mesh.
+void ImposeBeamRotation(const ChMesh& mesh, const ChQuaternion<>& rotation) {
+    for (const auto& element : mesh.GetElements()) {
+        if (auto beam = dynamic_cast<ChElementBeam*>(element.get()))
+            beam->SetImposedRotation(rotation);
+    }
+}
+
+// Let the beam elements of a mesh compute their axes from the nodes again.
+void ClearBeamRotation(const ChMesh& mesh) {
+    for (const auto& element : mesh.GetElements()) {
+        if (auto beam = dynamic_cast<ChElementBeam*>(element.get())) {
+            beam->ClearImposedRotation();
+            beam->Update();
+        }
+    }
+}
+#endif
 
 }  // namespace
 
@@ -79,6 +104,12 @@ ChCmsAssembly::~ChCmsAssembly() {
 void ChCmsAssembly::FlagModelAsReduced() {
     m_is_model_reduced = true;
     Setup();
+
+#ifdef CHRONO_FEA
+    // From now on, the internal beam elements keep their current axes, carried by the floating frame
+    for (auto& mesh : m_internal_meshes)
+        ImposeBeamRotation(*mesh, QUNIT);
+#endif
 }
 
 void ChCmsAssembly::SetModalSolver(std::shared_ptr<ChDirectSolverLS> newsolver) {
@@ -1400,6 +1431,7 @@ void ChCmsAssembly::UpdateInternalState(UpdateFlags update_flags) {
     }
 #ifdef CHRONO_FEA
     for (auto& mesh : m_internal_meshes) {
+        ImposeBeamRotation(*mesh, m_floating_frame_F.GetRot() * m_floating_frame_F0.GetRot().GetConjugate());
         mesh->IntStateScatter(mesh->GetOffset_x() - offset_x, assembly_x_new, mesh->GetOffset_w() - offset_w, assembly_v_new, T, update_flags);
     }
 #endif
@@ -1503,6 +1535,8 @@ void ChCmsAssembly::RemoveInternalMesh(std::shared_ptr<fea::ChMesh> mesh) {
 
     m_internal_meshes.erase(itr);
     mesh->SetSystem(nullptr);
+    if (m_is_model_reduced)
+        ClearBeamRotation(*mesh);
 
     if (system)
         system->ForceUpdate();
@@ -1603,6 +1637,8 @@ void ChCmsAssembly::RemoveAllInternalMeshes() {
 #ifdef CHRONO_FEA
     for (auto& mesh : m_internal_meshes) {
         mesh->SetSystem(nullptr);
+        if (m_is_model_reduced)
+            ClearBeamRotation(*mesh);
     }
     m_internal_meshes.clear();
 #endif
@@ -3068,6 +3104,11 @@ void ChCmsAssembly::LoadKRMMatrices(double Kfactor, double Rfactor, double Mfact
 // -----------------------------------------------------------------------------
 //  STREAMING - FILE HANDLING
 
+CH_ENUM_MAPPER_BEGIN(ChCmsAssembly_ReductionType_mapper, ChCmsAssembly::ReductionType)
+CH_ENUM_VAL(HERTING)
+CH_ENUM_VAL(CRAIG_BAMPTON)
+CH_ENUM_MAPPER_END(ChCmsAssembly_ReductionType_mapper)
+
 void ChCmsAssembly::ArchiveOut(ChArchiveOut& archive_out) {
     // version number
     archive_out.VersionWrite<ChCmsAssembly>();
@@ -3077,16 +3118,17 @@ void ChCmsAssembly::ArchiveOut(ChArchiveOut& archive_out) {
 
     // serialize all member data:
 
+    archive_out << CHNVP(ChCmsAssembly_ReductionType_mapper(m_modal_reduction_type), "m_modal_reduction_type");
+    archive_out << CHNVP(m_is_model_reduced, "m_is_model_reduced");
+    archive_out << CHNVP(m_internal_nodes_update, "m_internal_nodes_update");
+    archive_out << CHNVP(m_num_coords_static_correction, "m_num_coords_static_correction");
+    archive_out << CHNVP(m_modal_automatic_gravity, "m_modal_automatic_gravity");
     archive_out << CHNVP(m_internal_bodies, "internal_bodies");
     archive_out << CHNVP(m_internal_links, "internal_links");
 #ifdef CHRONO_FEA
     archive_out << CHNVP(m_internal_meshes, "internal_meshes");
 #endif
     archive_out << CHNVP(m_internal_other_items, "internal_other_physics_items");
-    archive_out << CHNVP(m_modal_reduction_type, "m_modal_reduction_type");
-    archive_out << CHNVP(m_is_model_reduced, "m_is_model_reduced");
-    archive_out << CHNVP(m_internal_nodes_update, "m_internal_nodes_update");
-    archive_out << CHNVP(m_modal_automatic_gravity, "m_modal_automatic_gravity");
     archive_out << CHNVP(m_modal_q, "modal_q");
     archive_out << CHNVP(m_modal_q_dt, "modal_q_dt");
     archive_out << CHNVP(m_modal_q_dtdt, "modal_q_dtdt");
@@ -3102,34 +3144,44 @@ void ChCmsAssembly::ArchiveIn(ChArchiveIn& archive_in) {
 
     // stream in all member data:
 
-    // trick needed because the "AddIntenal...()" functions are required
+    bool is_model_reduced = false;
+    archive_in >> CHNVP(ChCmsAssembly_ReductionType_mapper(m_modal_reduction_type), "m_modal_reduction_type");
+    archive_in >> CHNVP(is_model_reduced, "m_is_model_reduced");
+    archive_in >> CHNVP(m_internal_nodes_update, "m_internal_nodes_update");
+    archive_in >> CHNVP(m_num_coords_static_correction, "m_num_coords_static_correction");
+    archive_in >> CHNVP(m_modal_automatic_gravity, "m_modal_automatic_gravity");
+    if (is_model_reduced)
+        throw std::runtime_error(
+            "ChCmsAssembly::ArchiveIn: the archived assembly is reduced, and the archive does not hold its reduced model. Use SaveReducedModel and LoadReducedModel.");
+
+    // trick needed because the "AddInternal...()" functions are required
     std::vector<std::shared_ptr<ChBody>> tempbodies;
     archive_in >> CHNVP(tempbodies, "internal_bodies");
-    RemoveAllBodies();
+    RemoveAllInternalBodies();
     for (auto& body : tempbodies)
         AddInternalBody(body);
-    std::vector<std::shared_ptr<ChLink>> templinks;
+    std::vector<std::shared_ptr<ChLinkBase>> templinks;
     archive_in >> CHNVP(templinks, "internal_links");
-    RemoveAllLinks();
+    RemoveAllInternalLinks();
     for (auto& link : templinks)
         AddInternalLink(link);
 #ifdef CHRONO_FEA
     std::vector<std::shared_ptr<ChMesh>> tempmeshes;
-    archive_in >> CHNVP(tempmeshes, "internal_mesh");
-    RemoveAllMeshes();
+    archive_in >> CHNVP(tempmeshes, "internal_meshes");
+    RemoveAllInternalMeshes();
     for (auto& mesh : tempmeshes)
         AddInternalMesh(mesh);
+    for (const auto& mesh : GetMeshes()) {
+        if (mesh->GetNumNodes() == 0)
+            throw std::runtime_error("ChCmsAssembly::ArchiveIn: an FEA mesh has no nodes. Archives do not hold the nodes and elements of FEA meshes.");
+    }
 #endif
     std::vector<std::shared_ptr<ChPhysicsItem>> tempotherphysics;
     archive_in >> CHNVP(tempotherphysics, "internal_other_physics_items");
-    RemoveAllOtherPhysicsItems();
+    RemoveAllInternalOtherPhysicsItems();
     for (auto& mphys : tempotherphysics)
         AddInternalOtherPhysicsItem(mphys);
 
-    archive_in >> CHNVP(m_modal_reduction_type, "m_modal_reduction_type");
-    archive_in >> CHNVP(m_is_model_reduced, "m_is_model_reduced");
-    archive_in >> CHNVP(m_internal_nodes_update, "m_internal_nodes_update");
-    archive_in >> CHNVP(m_modal_automatic_gravity, "m_modal_automatic_gravity");
     archive_in >> CHNVP(m_modal_q, "modal_q");
     archive_in >> CHNVP(m_modal_q_dt, "modal_q_dt");
     archive_in >> CHNVP(m_modal_q_dtdt, "modal_q_dtdt");
@@ -3249,6 +3301,34 @@ bool ChCmsAssembly::LoadReducedModel(ChArchiveIn& archive_in) {
     // the inertia invariants are not archived
     if (m_is_model_reduced)
         ComputeInertiaInvariants();
+
+#ifdef CHRONO_FEA
+    for (auto& mesh : m_internal_meshes)
+        ClearBeamRotation(*mesh);
+
+    if (m_is_model_reduced) {
+        // The internal beam elements keep the axes they have in the initial configuration of the reduced model. This
+        // assembly may be in another one: move its nodes there to compute the axes, then move the boundary nodes back.
+        auto scatter = [this](const std::vector<std::shared_ptr<ChMesh>>& meshes, const ChState& x, const ChStateDelta& v) {
+            for (const auto& mesh : meshes)
+                mesh->IntStateScatter(mesh->GetOffset_x() - offset_x, x, mesh->GetOffset_w() - offset_w, v, GetChTime(), UpdateFlags::UPDATE_ALL_NO_VISUAL);
+        };
+        ChState x_current(m_full_state_x0);
+        ChStateDelta v_current;
+        ChStateDelta v_zero;
+        v_current.setZero(m_num_coords_vel_boundary + m_num_coords_vel_internal, nullptr);
+        v_zero.setZero(m_num_coords_vel_boundary + m_num_coords_vel_internal, nullptr);
+        double time;
+        for (const auto& mesh : meshlist)
+            mesh->IntStateGather(mesh->GetOffset_x() - offset_x, x_current, mesh->GetOffset_w() - offset_w, v_current, time);
+
+        scatter(meshlist, m_full_state_x0, v_zero);
+        scatter(m_internal_meshes, m_full_state_x0, v_zero);
+        for (auto& mesh : m_internal_meshes)
+            ImposeBeamRotation(*mesh, QUNIT);
+        scatter(meshlist, x_current, v_current);
+    }
+#endif
 
     return true;
 }

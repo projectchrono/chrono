@@ -19,9 +19,13 @@
 #include "chrono/core/ChMatrix.h"
 #include "chrono/core/ChTimer.h"
 
+#include <list>
+#include <utility>
 #include <vector>
 
 namespace chrono {
+
+class ChAssembly;
 
 /// @addtogroup chrono_physics
 /// @{
@@ -30,8 +34,8 @@ namespace chrono {
 /// Contrary to eigensolvers, these classes deals directly with Chrono data structures, creating the appropriate setup
 /// for running the inner eigensolver.
 /// Multiple requests spanning different frequency ranges can be specified.
-/// If the eigensolver returns an inaccurate mode, as at a base frequency too close to zero for a free structure, the
-/// analysis throws std::runtime_error (see SolveEigenProblem).
+/// The base frequency of a request may have any value, including zero for a free structure and the natural frequencies, with
+/// the eigensolvers of Chrono. If the eigensolver returns an inaccurate mode, the analysis throws std::runtime_error.
 class ChApi ChModalAnalysis {
   public:
     /// Request of a number of modes around a frequency.
@@ -42,16 +46,14 @@ class ChApi ChModalAnalysis {
 
     /// Creates a modal analysis.
     /// \a n_lower_modes number of lowest modes to be found.
-    /// \a base_freq frequency around which the modes will be found; for a free structure, use a value below the first
-    /// elastic frequency and not lower than about a hundredth of it.
+    /// \a base_freq frequency around which the modes will be found.
     /// \a scaleCq if true, the Cq matrix is scaled to improve conditioning.
     /// \a verbose if true, additional information is printed during the solution process.
     ChModalAnalysis(int n_lower_modes, double base_freq, bool scaleCq, bool verbose)
         : m_freq_spans({{n_lower_modes, base_freq}}), m_clip_position_coords(true), m_scale_Cq(scaleCq), m_verbose(verbose) {};
 
     /// Creates a modal analysis.
-    /// \a freq_spans pair of number of modes and frequency around which the modes will be found.
-    /// ill-conditioned problems.
+    /// \a freq_spans requests, each a number of modes and the frequency around which they will be found.
     /// \a scaleCq if true, the Cq matrix is scaled to improve conditioning.
     /// \a verbose if true, additional information is printed during the solution process.
     ChModalAnalysis(std::vector<ChFreqSpan> freq_spans, bool scaleCq, bool verbose)
@@ -78,6 +80,28 @@ class ChApi ChModalAnalysis {
     double GetTimeSolutionPostProcessing() const { return m_timer_solution_postprocessing(); }
 
   protected:
+    /// Switches the diagnostic output of an eigensolver on while this object exists, if requested.
+    template <typename EigenvalueSolverType>
+    class VerboseGuard {
+      public:
+        VerboseGuard(EigenvalueSolverType& solver, bool verbose) : m_solver(solver), m_verbose(solver.IsVerbose()) {
+            if (verbose)
+                m_solver.SetVerbose(true);
+        }
+        ~VerboseGuard() { m_solver.SetVerbose(m_verbose); }
+
+      private:
+        EigenvalueSolverType& m_solver;
+        bool m_verbose;
+    };
+
+    /// Load the stiffness, damping, and mass matrices and the constraint Jacobian of an assembly.
+    /// The matrices are resized. The damping matrix is not loaded if R is a null pointer.
+    void LoadMatrices(const ChAssembly& assembly, ChSparseMatrix& K, ChSparseMatrix* R, ChSparseMatrix& M, ChSparseMatrix& Cq) const;
+
+    /// Get the requests for the eigensolver, each a number of modes and an angular frequency.
+    std::list<std::pair<int, double>> GetRequests() const;
+
     mutable ChTimer m_timer_matrix_assembly;          ///< timer for matrix assembly
     mutable ChTimer m_timer_eigen_solver;             ///< timer for eigensolver solution
     mutable ChTimer m_timer_solution_postprocessing;  ///< timer for conversion of eigensolver solution

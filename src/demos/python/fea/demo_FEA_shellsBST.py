@@ -130,7 +130,7 @@ if (False):  # set as 'true' to execute this
     		+ "e: " + str(melement.e) + "\n"
     		+ "m: " + str(melement.m) + "\n"
     		+ "n: " + str(melement.n) + "\n" )
-    resultant = chrono.VNULL
+    resultant = chrono.ChVector3d(0, 0, 0)
     print( "Fi= \n" )
 
     for i in range(Fi.Size()-2):

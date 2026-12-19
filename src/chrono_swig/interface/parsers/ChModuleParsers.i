@@ -38,9 +38,12 @@
 
 %{
 /* Includes the header in the wrapper code */
+#include "chrono/ChConfig.h"
 #include "chrono/core/ChFrame.h"
+#ifdef CHRONO_HAS_YAML
 #include "chrono_parsers/yaml/ChParserYAML.h"
 #include "chrono_parsers/yaml/ChParserMbsYAML.h"
+#endif
 #include "chrono_parsers/urdf/ChParserURDF.h"
 
 #include "chrono/functions/ChFunction.h"
@@ -61,9 +64,11 @@ using namespace chrono::parsers;
 %}
 
 %shared_ptr(chrono::ChFrame<double>)
-%shared_ptr(chrono::ChFunction)  
+%shared_ptr(chrono::ChFunction)
+#ifdef CHRONO_HAS_YAML
 %shared_ptr(chrono::parsers::ChLoadController)
 %shared_ptr(chrono::parsers::ChMotorController)
+#endif
 
 // Undefine ChApiParsers otherwise SWIG gives a syntax error
 #define ChApi 
@@ -94,6 +99,9 @@ using namespace chrono::parsers;
 
 %template(Actuation) std::vector<double>;
 
+// The YAML parser is wrapped only if Chrono was built with YAML support. SWIG gets CHRONO_HAS_YAML
+// from the build system, the C++ compiler from chrono/ChConfig.h.
+#ifdef CHRONO_HAS_YAML
 // Cross-inheritance for callbacks that must be inherited.
 // Put these 'director' features _before_ class wrapping declaration.
 %feature("director") chrono::parsers::ChLoadController;
@@ -103,11 +111,14 @@ using namespace chrono::parsers;
 %include "chrono_swig/interface/core/ChPythonDirector.i"
 %ChKeepPythonDirector(chrono::parsers::ChLoadController)
 %ChKeepPythonDirector(chrono::parsers::ChMotorController)
+#endif
 
 /* Parse the header file to generate wrappers */
 %include "../../../chrono/core/ChFrame.h"
+#ifdef CHRONO_HAS_YAML
 %include "../../../chrono_parsers/yaml/ChParserYAML.h"
 %include "../../../chrono_parsers/yaml/ChParserMbsYAML.h"
+#endif
 %include "../../../chrono_parsers/urdf/ChParserURDF.h"
 // note: unignore these if tinyxml2/urdfdom can be wrapped
 %ignore chrono::parsers::ChParserURDF::CustomProcess;
