@@ -5,6 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Fixed\] Torque converter at the speed ratio 1](#fixed-torque-converter-at-the-speed-ratio-1)
   - [\[Fixed\] Brake type of the M113 and Marder models](#fixed-brake-type-of-the-m113-and-marder-models)
   - [\[Fixed\] ChLinkLockBrake with the HHT, Newmark, implicit Euler and trapezoidal integrators](#fixed-chlinklockbrake-with-the-hht-newmark-implicit-euler-and-trapezoidal-integrators)
   - [\[Fixed\] Constraints imposed at velocity level with the HHT, Newmark, implicit Euler and trapezoidal integrators](#fixed-constraints-imposed-at-velocity-level-with-the-hht-newmark-implicit-euler-and-trapezoidal-integrators)
@@ -169,6 +170,10 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Fixed] Torque converter at the speed ratio 1
+
+`ChShaftsTorqueConverter` transmits no torque without slip: within 0.02 of the speed ratio 1, its torque is now scaled down linearly to zero, whatever the capacity factor curve gives there. Before, the torque changed sign with a jump at the speed ratio 1, where the power flow reverses, unless the capacity factor was infinite there. The capacity factor curves of the Chrono::Vehicle models are all finite at the speed ratio 1 (the HMMWV curve gives 35), so the HHT, Newmark and implicit Euler integrators failed to converge whenever a converter ran at the speed ratio 1, for example when its output turned freely or when the throttle was released, and the linearized Euler integrators made its torque alternate between its two values. A converter now needs a slightly larger slip to transmit a small torque near the speed ratio 1: the HMMWV cruising at the speed ratio 0.98 is 0.2% slower.
 
 ## [Fixed] Brake type of the M113 and Marder models
 

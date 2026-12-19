@@ -20,6 +20,7 @@
 
 #include "chrono/core/ChDataPath.h"
 #include "chrono/functions/ChFunctionConst.h"
+#include "chrono/functions/ChFunctionInterp.h"
 #include "chrono/input_output/ChCheckpointASCII.h"
 #include "chrono/physics/ChShaftBodyConstraint.h"
 #include "chrono/physics/ChShaftsClutch.h"
@@ -29,6 +30,7 @@
 #include "chrono/physics/ChShaftsGearboxAngled.h"
 #include "chrono/physics/ChShaftsMotorSpeed.h"
 #include "chrono/physics/ChShaftsPlanetary.h"
+#include "chrono/physics/ChShaftsTorqueConverter.h"
 #include "chrono/physics/ChShaftsTorsionSpring.h"
 
 #include "chrono/physics/ChSystemNSC.h"
@@ -1028,3 +1030,113 @@ TEST(ChShaftsSpeedConstraint, assembly) {
     for (size_t i = 0; i < acc.size(); i++)
         EXPECT_NEAR(acc[i], 0, 1e-6) << "acceleration relation " << i;
 }
+
+// -----------------------------------------------------------------------------
+// Torque converter with the maps of the HMMWV automatic transmission, whose capacity factor stays finite at the speed
+// ratio 1. The impeller (inertia 0.5) drives the turbine (inertia 0.3); the stator is fixed. A converter transmits no
+// torque without slip, so its torques change sign continuously at the speed ratio 1, where the power flow reverses.
+// -----------------------------------------------------------------------------
+
+struct ConverterModel {
+    ChSystemNSC sys;
+    std::shared_ptr<ChShaft> impeller;
+    std::shared_ptr<ChShaft> turbine;
+    std::shared_ptr<ChShaftsTorqueConverter> converter;
+
+    explicit ConverterModel(ChTimestepper::Type type) {
+        sys.SetSolverType(ChSolver::Type::SPARSE_LU);
+        sys.SetTimestepperType(type);
+        if (auto integrator = std::dynamic_pointer_cast<ChTimestepperImplicit>(sys.GetTimestepper())) {
+            integrator->SetStepControl(false);
+            integrator->SetMaxIters(50);
+            integrator->SetAbsTolerances(1e-4, 1e2);
+        }
+
+        impeller = chrono_types::make_shared<ChShaft>();
+        impeller->SetInertia(0.5);
+        sys.AddShaft(impeller);
+        turbine = chrono_types::make_shared<ChShaft>();
+        turbine->SetInertia(0.3);
+        sys.AddShaft(turbine);
+        auto stator = chrono_types::make_shared<ChShaft>();
+        stator->SetFixed(true);
+        sys.AddShaft(stator);
+
+        auto capacity = chrono_types::make_shared<ChFunctionInterp>();
+        capacity->AddPoint(0.00, 15);
+        capacity->AddPoint(0.25, 15);
+        capacity->AddPoint(0.50, 15);
+        capacity->AddPoint(0.75, 16);
+        capacity->AddPoint(0.90, 18);
+        capacity->AddPoint(1.00, 35);
+        auto ratio = chrono_types::make_shared<ChFunctionInterp>();
+        ratio->AddPoint(0.00, 2.00);
+        ratio->AddPoint(0.25, 1.80);
+        ratio->AddPoint(0.50, 1.50);
+        ratio->AddPoint(0.75, 1.15);
+        ratio->AddPoint(1.00, 1.00);
+
+        converter = chrono_types::make_shared<ChShaftsTorqueConverter>();
+        converter->Initialize(impeller, turbine, stator);
+        converter->SetCurveCapacityFactor(capacity);
+        converter->SetCurveTorqueRatio(ratio);
+        sys.Add(converter);
+    }
+
+    // Torques of the converter on the impeller and on the turbine at the given speeds
+    std::pair<double, double> Torques(double impeller_speed, double turbine_speed) {
+        impeller->SetPosDt(impeller_speed);
+        turbine->SetPosDt(turbine_speed);
+        converter->Update(0, UpdateFlags::UPDATE_ALL);
+        return {converter->GetTorqueReactionOnInput(), converter->GetTorqueReactionOnOutput()};
+    }
+};
+
+TEST(ChShaftsTorqueConverter, continuous_at_coupling) {
+    // Away from the speed ratio 1, the torques follow the maps: at the speed ratio 0.5, the torque on the impeller is
+    // -(100 / 15)^2, and the torque on the turbine 1.5 times its opposite
+    ConverterModel m(ChTimestepper::Type::EULER_IMPLICIT_LINEARIZED);
+    auto half = m.Torques(100, 50);
+    EXPECT_NEAR(half.first, -std::pow(100.0 / 15, 2), 1e-9);
+    EXPECT_NEAR(half.second, 1.5 * std::pow(100.0 / 15, 2), 1e-9);
+
+    // Just below and just above the speed ratio 1, the torques vanish
+    auto below = m.Torques(100, 100 * (1 - 1e-6));
+    auto above = m.Torques(100, 100 * (1 + 1e-6));
+    EXPECT_NEAR(below.first, 0, 1e-3);
+    EXPECT_NEAR(below.second, 0, 1e-3);
+    EXPECT_NEAR(above.first, 0, 1e-3);
+    EXPECT_NEAR(above.second, 0, 1e-3);
+}
+
+class ChShaftsTorqueConverterTest : public ::testing::TestWithParam<ChTimestepper::Type> {};
+
+TEST_P(ChShaftsTorqueConverterTest, unloaded_turbine) {
+    // The impeller, driven by the torque 100, starts at the speed 100 and the turbine at rest. Once the turbine has
+    // caught up, both accelerate at 100 / (0.5 + 0.3) = 125, the turbine slightly slower than the impeller, which
+    // transmits it the torque 0.3 * 125 = 37.5. The Newton iterations of the implicit integrators converge at every step.
+    ConverterModel m(GetParam());
+    m.impeller->SetAppliedLoad(100);
+    m.impeller->SetPosDt(100);
+    double speed = 0;
+    for (int i = 0; i < 3000; i++) {
+        if (i == 2900)
+            speed = m.turbine->GetPosDt();
+        ASSERT_TRUE(m.sys.DoStepDynamics(1e-3));
+    }
+    EXPECT_NEAR((m.turbine->GetPosDt() - speed) / 0.1, 125, 0.5);
+    EXPECT_NEAR(m.converter->GetTorqueReactionOnOutput(), 37.5, 0.5);
+    EXPECT_GT(m.converter->GetSpeedRatio(), 0.98);
+    EXPECT_LT(m.converter->GetSpeedRatio(), 1);
+    if (auto integrator = std::dynamic_pointer_cast<ChTimestepperImplicit>(m.sys.GetTimestepper()))
+        EXPECT_EQ(integrator->GetNumTerminated(), 0u);
+}
+
+static std::string ConverterCaseName(const ::testing::TestParamInfo<ChTimestepper::Type>& info) {
+    return ChTimestepper::GetTypeAsString(info.param);
+}
+
+INSTANTIATE_TEST_SUITE_P(Physics,
+                         ChShaftsTorqueConverterTest,
+                         ::testing::Values(ChTimestepper::Type::EULER_IMPLICIT_LINEARIZED, ChTimestepper::Type::EULER_IMPLICIT, ChTimestepper::Type::HHT),
+                         ConverterCaseName);
