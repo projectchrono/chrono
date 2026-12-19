@@ -147,6 +147,12 @@ void ChContactNSCrolling::InjectConstraints(ChSystemDescriptor& descriptor) {
     // base behavior too
     ChContactNSC::InjectConstraints(descriptor);
 
+    // Same rule as the sliding constraints: no rolling constraint between two inactive objects.
+    const bool active = objA->IsContactActive() || objB->IsContactActive();
+    Rx.SetActive(active);
+    Ru.SetActive(active);
+    Rv.SetActive(active);
+
     descriptor.InsertConstraint(&Rx);
     descriptor.InsertConstraint(&Ru);
     descriptor.InsertConstraint(&Rv);

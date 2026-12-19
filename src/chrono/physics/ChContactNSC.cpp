@@ -198,6 +198,14 @@ void ChContactNSC::ContIntFromDescriptor(const unsigned int off_L, ChVectorDynam
 }
 
 void ChContactNSC::InjectConstraints(ChSystemDescriptor& descriptor) {
+    // A contact whose two objects are both inactive (for example a body that ManageSleepingBodies put to sleep after
+    // this contact was created against a fixed body) has a zero Schur complement. The iterative solvers would divide
+    // by it and keep a non-finite multiplier in the warm-start cache, which makes the body's velocity NaN when it
+    // wakes. Keep such a contact out of the solve, as ChContactContainerNSC::AddContact already does for new contacts.
+    const bool active = objA->IsContactActive() || objB->IsContactActive();
+    Nx.SetActive(active);
+    Tu.SetActive(active);
+    Tv.SetActive(active);
     descriptor.InsertConstraint(&Nx);
     descriptor.InsertConstraint(&Tu);
     descriptor.InsertConstraint(&Tv);
