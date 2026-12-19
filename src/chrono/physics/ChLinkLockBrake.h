@@ -19,10 +19,12 @@
 
 namespace chrono {
 
-/// Link representing a brake between two rigid bodies,
-/// including the sticking effect.
-/// It could be used to represent also linear brakes.
-/// This constraint can behave also as a clutch.
+/// Brake between two rigid bodies, with a torque of set magnitude against their relative rotation about Z.
+/// In mode TRANSLATEX, the brake applies instead a force of that magnitude against the relative translation along X.
+/// The direction of the torque is decided at the start of each step, against the relative velocity at that time, and
+/// kept for the whole step, so that the Newton iterations of the implicit integrators all see the same brake torque.
+/// The brake applies no torque at zero relative velocity and does not stick: near rest, its torque changes direction
+/// from step to step, and the relative velocity stays within the change that the brake torque makes in one step.
 ///
 ///  ***OBSOLETE***: consider using a ChLinkMotorRotation and add a ChShaftsClutch between shafts
 class ChApi ChLinkLockBrake : public ChLinkLock {
@@ -36,19 +38,17 @@ class ChApi ChLinkLockBrake : public ChLinkLock {
     /// "Virtual" copy constructor (covariant return type).
     virtual ChLinkLockBrake* Clone() const override { return new ChLinkLockBrake(*this); }
 
+    /// Decide the direction of the brake torque for the step about to start.
+    virtual void Setup() override;
+
     virtual void UpdateForces(double time) override;
 
     virtual void SetDisabled(bool mdis) override;
 
     double GetBrakeTorque() const { return brake_torque; }
 
+    /// Set the magnitude of the brake torque (or of the brake force, in mode TRANSLATEX).
     void SetBrakeTorque(double mset) { brake_torque = mset; }
-
-    double GetStickingCoeff() const { return stick_ratio; }
-
-    /// Set the sticking coefficient, as a ratio respect to the brake torque.
-    /// If less than 1, the brake will not have any sticking effect.
-    void SetStickingCoeff(double mset) { stick_ratio = mset; }
 
     Mode GetBrakeMode() const { return brake_mode; }
 
@@ -61,13 +61,16 @@ class ChApi ChLinkLockBrake : public ChLinkLock {
     virtual void ArchiveIn(ChArchiveIn& archive_in) override;
 
   protected:
+    /// Direction of the brake torque against the current relative velocity: -1, 1, or 0 at zero relative velocity.
+    int ComputeDirection() const;
+
     double brake_torque;  ///< applied torque.
-    double stick_ratio;  ///< static sticking torque = stick ratio * brake torque (if <1, sticking effect is turned off)
 
     Mode brake_mode;  ///< default works as traditional rotating brake, but can also be linear, on x
 
-    int last_dir;     ///< 0= clockwise, 1= anticlockw.  -- internal
-    bool must_stick;  ///< if true, change DOF mask to add link -- internal
+    int m_direction;          ///< direction of the brake torque in the current step: -1, 1, or 0 (no torque)
+    double m_step_time;       ///< time at the start of the current step (NaN if the system does not call Setup)
+    double m_applied_torque;  ///< magnitude of the brake torque included in the forces of the last update
 };
 
 CH_CLASS_VERSION(ChLinkLockBrake, 0)

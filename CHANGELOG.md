@@ -5,6 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Fixed\] ChLinkLockBrake with the HHT, Newmark, implicit Euler and trapezoidal integrators](#fixed-chlinklockbrake-with-the-hht-newmark-implicit-euler-and-trapezoidal-integrators)
   - [\[Fixed\] Constraints imposed at velocity level with the HHT, Newmark, implicit Euler and trapezoidal integrators](#fixed-constraints-imposed-at-velocity-level-with-the-hht-newmark-implicit-euler-and-trapezoidal-integrators)
   - [\[Changed\] Contact restitution of the M113 and Marder models](#changed-contact-restitution-of-the-m113-and-marder-models)
   - [\[Fixed\] Driveshaft speed of the simple vehicle drivelines](#fixed-driveshaft-speed-of-the-simple-vehicle-drivelines)
@@ -167,6 +168,12 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Fixed] ChLinkLockBrake with the HHT, Newmark, implicit Euler and trapezoidal integrators
+
+`ChLinkLockBrake`, the brake between two bodies used by the simple brakes of Chrono::Vehicle (`ChBrakeSimple`, `ChTrackBrakeSimple`), now decides the direction of its torque at the start of each step, against the relative velocity at that time, and keeps it for the whole step. Before, the brake took the direction from the relative velocity at every update of the state, so the integrators that iterate within a step (`HHT`, `NEWMARK`, `EULER_IMPLICIT` and `TRAPEZOIDAL`) saw its torque change direction between Newton iterations whenever the relative velocity was near zero, and the iterations of such steps reached their limit without converging. In Chrono::Vehicle, this happened whenever a simple brake stopped a wheel or a sprocket, for example when the BDS driveline of the M113 steers by braking one sprocket: in 2 s of a path-following run, up to 246 steps reached the iteration limit with HHT, and none do now. With the linearized Euler integrators (`EULER_IMPLICIT_LINEARIZED`, `EULER_IMPLICIT_PROJECTED`), which take the forces at the start of the step, the results do not change, except at a relative velocity of exactly zero: the brake now applies no torque there, where it applied its full torque along the positive direction of its axis.
+
+The brake does not stick: near rest, its torque changes direction from step to step, and the relative velocity stays within the change that the brake torque makes in one step. `ChLinkLockBrake::SetStickingCoeff()` and `GetStickingCoeff()`, which set a sticking coefficient that the brake never used, are removed. For brakes that stick, use the shaft brakes (`ChBrakeShafts`, `ChTrackBrakeShafts`), which are built on `ChShaftsClutch`.
 
 ## [Fixed] Constraints imposed at velocity level with the HHT, Newmark, implicit Euler and trapezoidal integrators
 
