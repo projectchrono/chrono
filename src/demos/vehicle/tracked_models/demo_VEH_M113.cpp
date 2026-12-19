@@ -57,7 +57,7 @@ bool fix_chassis = false;
 bool create_track = true;
 
 // Initial vehicle position
-ChVector3d initLoc(-40, 0, 0.8);
+ChVector3d initLoc(-40, 0, 0.7);
 
 // Initial vehicle orientation
 ChQuaternion<> initRot(1, 0, 0, 0);

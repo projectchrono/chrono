@@ -41,7 +41,7 @@ fix_chassis = False
 create_track = True
 
 # Initial vehicle position and orientation
-initLoc = chrono.ChVector3d(-40, 0, 0.8)
+initLoc = chrono.ChVector3d(-40, 0, 0.7)
 initRot = chrono.ChQuaterniond(1, 0, 0, 0)
 
 # Rigid terrain dimensions
