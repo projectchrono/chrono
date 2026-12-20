@@ -184,12 +184,24 @@ void ChLinkMotorRotationSpeed::LoadKRMMatrices(double Kfactor, double Rfactor, d
     }
 }
 
+void ChLinkMotorRotationSpeed::IntLoadConstraint_C(const unsigned int off_L, ChVectorDynamic<>& Qc, const double c, const double c_vel, bool do_clamp, double recovery_clamp) {
+    ChLinkMotorRotation::IntLoadConstraint_C(off_L, Qc, c, c_vel, do_clamp, recovery_clamp);
+
+    // Without drift avoidance, the rotation is imposed at velocity level only: residual of the speed relation, with the
+    // factor 1/2 of the rotation constraint
+    unsigned int ncrz = mask.GetNumConstraints() - 1;
+    if (!avoid_angle_drift && mask.GetConstraint(ncrz).IsActive()) {
+        Qc(off_L + ncrz) += c_vel * 0.5 * (GetMotorAngleDt() - m_func->GetVal(GetChTime()));
+    }
+}
+
 void ChLinkMotorRotationSpeed::IntLoadConstraint_Ct(const unsigned int off_L, ChVectorDynamic<>& Qc, const double c, const double c_vel) {
+    // Term -f(t) of the speed relation; with drift avoidance, the constraint is at position level
     double mCt = -0.5 * m_func->GetVal(GetChTime());
 
     unsigned int ncrz = mask.GetNumConstraints() - 1;
     if (mask.GetConstraint(ncrz).IsActive()) {
-        Qc(off_L + ncrz) += c * mCt;
+        Qc(off_L + ncrz) += (avoid_angle_drift ? c : c_vel) * mCt;
     }
 }
 

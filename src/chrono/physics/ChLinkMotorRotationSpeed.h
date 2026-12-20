@@ -89,6 +89,7 @@ class ChApi ChLinkMotorRotationSpeed : public ChLinkMotorRotation {
                                  const ChVectorDynamic<>& Qc) override;
     virtual void IntFromDescriptor(const unsigned int off_v, ChStateDelta& v, const unsigned int off_L, ChVectorDynamic<>& L) override;
 
+    virtual void IntLoadConstraint_C(const unsigned int off, ChVectorDynamic<>& Qc, const double c, const double c_vel, bool do_clamp, double recovery_clamp) override;
     virtual void IntLoadConstraint_Ct(const unsigned int off, ChVectorDynamic<>& Qc, const double c, const double c_vel) override;
 
     virtual void VariablesFbReset() override;
