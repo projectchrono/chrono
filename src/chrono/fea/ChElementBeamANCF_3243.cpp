@@ -189,8 +189,12 @@ ChMatrix33d ChElementBeamANCF_3243::GetPK2Stress(const double xi, const double e
     ChMatrix33d J_0xi;  // Element Jacobian between the reference configuration and normalized configuration
     J_0xi.noalias() = m_ebar0 * Sxi_D;
 
-    Sxi_D = Sxi_D * J_0xi.inverse();  // Adjust the shape function derivative matrix to account for the potentially
-                                      // distorted reference configuration
+    ChMatrix33d A_0;  // Orientation of the local beam frame in the reference configuration
+    Calc_A_0(A_0, xi);
+
+    // Adjust the shape function derivative matrix to account for the potentially distorted reference configuration and
+    // take the derivatives along the axes of the local beam frame, in which the material is defined
+    Sxi_D = Sxi_D * J_0xi.inverse() * A_0;
 
     Matrix3xN e_bar;  // Element coordinates in matrix form
     CalcCoordMatrix(e_bar);
@@ -240,7 +244,9 @@ ChMatrix33d ChElementBeamANCF_3243::GetPK2Stress(const double xi, const double e
     SPK2(0, 1) = sigmaPK2(5);
     SPK2(1, 0) = sigmaPK2(5);
 
-    return SPK2;
+    // The stress tensor above has its components along the axes of the local beam frame.  Return its components along
+    // the axes of the global frame.
+    return A_0 * SPK2 * A_0.transpose();
 }
 
 // Get the von Mises stress value at the normalized element coordinates (xi, eta, zeta) [-1...1] at the current
@@ -253,8 +259,12 @@ double ChElementBeamANCF_3243::GetVonMissesStress(const double xi, const double 
     ChMatrix33d J_0xi;  // Element Jacobian between the reference configuration and normalized configuration
     J_0xi.noalias() = m_ebar0 * Sxi_D;
 
-    Sxi_D = Sxi_D * J_0xi.inverse();  // Adjust the shape function derivative matrix to account for the potentially
-                                      // distorted reference configuration
+    ChMatrix33d A_0;  // Orientation of the local beam frame in the reference configuration
+    Calc_A_0(A_0, xi);
+
+    // Adjust the shape function derivative matrix to account for the potentially distorted reference configuration and
+    // take the derivatives along the axes of the local beam frame, in which the material is defined
+    Sxi_D = Sxi_D * J_0xi.inverse() * A_0;
 
     Matrix3xN e_bar;  // Element coordinates in matrix form
     CalcCoordMatrix(e_bar);
@@ -800,6 +810,12 @@ void ChElementBeamANCF_3243::PrecomputeInternalForceMatricesWeightsContInt() {
     // First calculate the matrices and constants for the portion of the Enhance Continuum Mechanics/Selective Reduced
     // Integration that does not include the Poisson effect.
     for (unsigned int it_xi = 0; it_xi < GQTable->Lroots[GQ_idx_xi].size(); it_xi++) {
+        // Orientation of the local beam frame in the reference configuration, the same for all points of the cross
+        // section.  The elasticity matrices D0 and Dv of the Enhanced Continuum Mechanics method are defined in this
+        // frame, and so must the strains be.
+        ChMatrix33d A_0;
+        Calc_A_0(A_0, GQTable->Lroots[GQ_idx_xi][it_xi]);
+
         for (unsigned int it_eta = 0; it_eta < GQTable->Lroots[GQ_idx_eta_zeta].size(); it_eta++) {
             for (unsigned int it_zeta = 0; it_zeta < GQTable->Lroots[GQ_idx_eta_zeta].size(); it_zeta++) {
                 double GQ_weight = GQTable->Weight[GQ_idx_xi][it_xi] * GQTable->Weight[GQ_idx_eta_zeta][it_eta] *
@@ -815,8 +831,9 @@ void ChElementBeamANCF_3243::PrecomputeInternalForceMatricesWeightsContInt() {
                 Calc_Sxi_D(Sxi_D, xi, eta, zeta);
                 J_0xi.noalias() = m_ebar0 * Sxi_D;
 
-                // Adjust the shape function derivative matrix to account for a potentially deformed reference state
-                SD_precompute_D = Sxi_D * J_0xi.inverse();
+                // Adjust the shape function derivative matrix to account for a potentially deformed reference state and
+                // take the derivatives along the axes of the local beam frame
+                SD_precompute_D = Sxi_D * J_0xi.inverse() * A_0;
                 m_kGQ_D0(index) = -J_0xi.determinant() * GQ_weight;
 
                 // Group all of the columns together in blocks with the shape function derivatives for the section that
@@ -844,8 +861,14 @@ void ChElementBeamANCF_3243::PrecomputeInternalForceMatricesWeightsContInt() {
         Calc_Sxi_D(Sxi_D, xi, eta, zeta);
         J_0xi.noalias() = m_ebar0 * Sxi_D;
 
-        // Adjust the shape function derivative matrix to account for a potentially deformed reference state
-        SD_precompute_D = Sxi_D * J_0xi.inverse();
+        // Orientation of the local beam frame in the reference configuration.  The elasticity matrices D0 and Dv
+        // of the Enhanced Continuum Mechanics method are defined in this frame, so the strains must be as well.
+        ChMatrix33d A_0;
+        Calc_A_0(A_0, xi);
+
+        // Adjust the shape function derivative matrix to account for a potentially deformed reference state and
+        // take the derivatives along the axes of the local beam frame
+        SD_precompute_D = Sxi_D * J_0xi.inverse() * A_0;
         m_kGQ_Dv(it_xi) = -J_0xi.determinant() * GQ_weight;
 
         // Group all of the columns together in blocks with the shape function derivative for the Poisson effect at the
@@ -900,6 +923,12 @@ void ChElementBeamANCF_3243::PrecomputeInternalForceMatricesWeightsPreInt() {
     // reference configuration & GQ Weights times the determinate of the element Jacobian for later Calculating the
     // portion of the Selective Reduced Integration that does account for the Poisson effect
     for (unsigned int it_xi = 0; it_xi < GQTable->Lroots[GQ_idx_xi].size(); it_xi++) {
+        // Orientation of the local beam frame in the reference configuration, the same for all points of the cross
+        // section.  The elasticity matrices D0 and Dv of the Enhanced Continuum Mechanics method are defined in this
+        // frame, and so must the strains be.
+        ChMatrix33d A_0;
+        Calc_A_0(A_0, GQTable->Lroots[GQ_idx_xi][it_xi]);
+
         for (unsigned int it_eta = 0; it_eta < GQTable->Lroots[GQ_idx_eta_zeta].size(); it_eta++) {
             for (unsigned int it_zeta = 0; it_zeta < GQTable->Lroots[GQ_idx_eta_zeta].size(); it_zeta++) {
                 double GQ_weight = GQTable->Weight[GQ_idx_xi][it_xi] * GQTable->Weight[GQ_idx_eta_zeta][it_eta] *
@@ -914,7 +943,9 @@ void ChElementBeamANCF_3243::PrecomputeInternalForceMatricesWeightsPreInt() {
                 Calc_Sxi_D(Sxi_D, xi, eta, zeta);
                 J_0xi.noalias() = m_ebar0 * Sxi_D;
 
-                MatrixNx3c Sxi_D_0xi = Sxi_D * J_0xi.inverse();
+                // Adjust the shape function derivative matrix to account for a potentially deformed reference state and
+                // take the derivatives along the axes of the local beam frame
+                MatrixNx3c Sxi_D_0xi = Sxi_D * J_0xi.inverse() * A_0;
                 double GQWeight_det_J_0xi = -J_0xi.determinant() * GQ_weight;
 
                 // Shortcut for:
@@ -1024,7 +1055,14 @@ void ChElementBeamANCF_3243::PrecomputeInternalForceMatricesWeightsPreInt() {
         Calc_Sxi_D(Sxi_D, xi, eta, zeta);
         J_0xi.noalias() = m_ebar0 * Sxi_D;
 
-        MatrixNx3c Sxi_D_0xi = Sxi_D * J_0xi.inverse();
+        // Orientation of the local beam frame in the reference configuration.  The elasticity matrices D0 and Dv
+        // of the Enhanced Continuum Mechanics method are defined in this frame, so the strains must be as well.
+        ChMatrix33d A_0;
+        Calc_A_0(A_0, xi);
+
+        // Adjust the shape function derivative matrix to account for a potentially deformed reference state and
+        // take the derivatives along the axes of the local beam frame
+        MatrixNx3c Sxi_D_0xi = Sxi_D * J_0xi.inverse() * A_0;
         double GQWeight_det_J_0xi = -J_0xi.determinant() * GQ_weight;
 
         m_K3Compact += GQWeight_det_J_0xi * 0.5 *
@@ -3096,6 +3134,22 @@ double ChElementBeamANCF_3243::Calc_det_J_0xi(double xi, double eta, double zeta
     Calc_J_0xi(J_0xi, xi, eta, zeta);
 
     return (J_0xi.determinant());
+}
+
+// Calculate the orientation of the local beam frame in the reference configuration, for the cross section at the given
+// normalized coordinate xi along the beam axis. This is the frame in which the beam material is defined. Its first axis
+// is tangent to the beam axis, its second axis is the first direction of the cross section made orthogonal to the first
+// axis, and its third axis completes the right-handed frame (the same convention as the one used in
+// EvaluateSectionFrame for the current configuration). The frame is evaluated on the beam axis and is the same for all
+// points of a cross section. For a beam along the global X axis whose cross section directions are along the global Y
+// and Z axes, the result is the identity matrix up to round-off.
+
+void ChElementBeamANCF_3243::Calc_A_0(ChMatrix33d& A_0, double xi) {
+    ChMatrix33d J_0xi;  // Element Jacobian between the reference configuration and normalized configuration
+    Calc_J_0xi(J_0xi, xi, 0, 0);
+
+    // Gram-Schmidt orthonormalization of the gradients along the beam axis and along the first cross section direction
+    A_0.SetFromAxisX(ChVector3d(J_0xi.col(0)), ChVector3d(J_0xi.col(1)));
 }
 
 ////////////////////////////////////////////////////////////////

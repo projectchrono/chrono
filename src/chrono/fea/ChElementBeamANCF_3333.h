@@ -168,10 +168,16 @@ class ChApi ChElementBeamANCF_3333 : public ChElementANCF,
 
     /// Get the Green-Lagrange strain tensor at the normalized element coordinates (xi, eta, zeta) at the current state
     /// of the element.  Normalized element coordinates span from -1 to 1.
+    /// The components of the tensor are expressed along the axes of the global frame.
     ChMatrix33<> GetGreenLagrangeStrain(const double xi, const double eta, const double zeta);
 
-    /// Get the 2nd Piola-Kirchoff stress tensor at the normalized element coordinates (xi, eta, zeta) at the current
+    /// Get the 2nd Piola-Kirchhoff stress tensor at the normalized element coordinates (xi, eta, zeta) at the current
     /// state of the element.  Normalized element coordinates span from -1 to 1.
+    /// The stress is evaluated at this point with the full elasticity matrix of the material, which is defined in the
+    /// local beam frame of the reference configuration (first axis tangent to the beam axis, second axis along the
+    /// first direction of the cross section made orthogonal to the first axis).  The split of the elasticity matrix
+    /// used for the generalized internal force does not enter this calculation.  The components of the returned tensor
+    /// are expressed along the axes of the global frame.
     ChMatrix33<> GetPK2Stress(const double xi, const double eta, const double zeta);
 
     /// Get the von Mises stress value at the normalized element coordinates (xi, eta, zeta) at the current state
@@ -422,6 +428,12 @@ class ChApi ChElementBeamANCF_3333 : public ChElementANCF,
     /// Calculate the determinate of the element Jacobian of the reference configuration with respect to the normalized
     /// configuration
     double Calc_det_J_0xi(double xi, double eta, double zeta);
+
+    /// Calculate the orientation of the local beam frame in the reference configuration, for the cross section at the
+    /// normalized coordinate xi along the beam axis.  The columns of A_0 are the unit vectors of the frame in which the
+    /// material is defined: the tangent to the beam axis, the first direction of the cross section made orthogonal to
+    /// the tangent, and their cross product.
+    void Calc_A_0(ChMatrix33<double>& A_0, double xi);
 
     /// Access a statically-allocated set of tables, from 0 to a 10th order, with precomputed tables.
     static ChQuadratureTables* GetStaticGQTables();
