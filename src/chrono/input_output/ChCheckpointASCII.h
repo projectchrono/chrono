@@ -42,6 +42,12 @@ class ChApi ChCheckpointASCII : public ChCheckpoint {
     virtual void ReadFile(const std::string& filename) override;
     virtual void WriteFile(const std::string& filename) override;
 
+    /// Save a block of data that is not part of a physics item, as one line.
+    virtual void SaveBlock(const ChCheckpointWriter& block) override;
+
+    /// Load a block of data saved with SaveBlock.
+    virtual void LoadBlock(ChCheckpointReader& block) override;
+
   private:
     // Checkpoint export functions
 

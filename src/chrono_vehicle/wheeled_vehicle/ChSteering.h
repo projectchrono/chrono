@@ -68,6 +68,14 @@ class CH_VEHICLE_API ChSteering : public ChPart {
     /// Get the maximum rate of change of the steering input applied to the mechanism.
     double GetMaxInputRate() const { return m_max_input_rate; }
 
+    /// Save the states of this steering subsystem to the specified checkpoint database.
+    /// Besides the states of the mechanism components, this saves the applied steering input, its rate of change and the
+    /// time of its last update, so that a restart continues a change of the applied input that was in progress.
+    virtual void SaveCheckpoint(ChCheckpoint& database) const override;
+
+    /// Load the states of this steering subsystem from the specified checkpoint database.
+    virtual void LoadCheckpoint(ChCheckpoint& database) override;
+
     /// Log current constraint violations.
     virtual void LogConstraintViolations() {}
 
@@ -90,12 +98,18 @@ class CH_VEHICLE_API ChSteering : public ChPart {
     /// applied steering input.
     double UpdateInput(double time, double steering);
 
+    /// Get the rate of change of the applied steering input over the interval of its last update.
+    /// A mechanism driven through a ChFunctionSetpoint passes it as the derivative of the setpoint. Checkpoints save it,
+    /// but not the previous setpoint, from which ChFunctionSetpoint::SetSetpoint would compute the derivative.
+    double GetInputRate() const { return m_input_rate; }
+
     ChFrame<> m_rel_xform;           ///< location and orientation relative to associated chassis
     std::shared_ptr<ChBody> m_link;  ///< handle to the main steering link
 
   private:
     double m_max_input_rate;  ///< maximum rate of change of the applied steering input
     double m_input;           ///< steering input applied to the mechanism
+    double m_input_rate;      ///< rate of change of the applied steering input over the last update interval
     double m_input_time;      ///< time of the last update of the applied steering input
 };
 

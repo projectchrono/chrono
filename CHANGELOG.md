@@ -174,7 +174,7 @@ Change Log
 
 ## [Changed] Rate limit of the steering input of wheeled vehicles
 
-The steering mechanisms of wheeled vehicles (`ChPitmanArm`, `ChPitmanArmShafts`, `ChRackPinion` and `ChRotaryArm`, and the vehicle models and JSON templates built on them) now limit the rate of change of the steering input they apply. The applied input follows the driver steering input, but it changes by at most 10 per second (from center to full steering in 0.1 s), several times faster than human or robot steering, so a step of the driver input becomes a ramp. Before, a step of the driver input moved the steering motor, a position-level constraint, by a finite angle within one step: the Newton iterations of the HHT and Newmark integrators then diverged (an HMMWV at 9 m/s, with a step of the steering input from 0 to 0.4, reached NaN within 5 steps), and every integrator gave the steering linkage an impulse. Results change only where the driver input changes faster than the limit, for example at a step of the input, or at the start of a simulation with a nonzero steering input, since the applied input starts at zero, the input of the assembled mechanism. Use `ChSteering::SetMaxInputRate()` to change the limit; with an infinite rate, the mechanism applies the driver input as is.
+The steering mechanisms of wheeled vehicles (`ChPitmanArm`, `ChPitmanArmShafts`, `ChRackPinion` and `ChRotaryArm`, and the vehicle models and JSON templates built on them) now limit the rate of change of the steering input they apply. The applied input follows the driver steering input, but it changes by at most 10 per second (from center to full steering in 0.1 s), several times faster than human or robot steering, so a step of the driver input becomes a ramp. Before, a step of the driver input moved the steering motor, a position-level constraint, by a finite angle within one step: the Newton iterations of the HHT and Newmark integrators then diverged (an HMMWV at 9 m/s, with a step of the steering input from 0 to 0.4, reached NaN within 5 steps), and every integrator gave the steering linkage an impulse. Results change only where the driver input changes faster than the limit, for example at a step of the input, or at the start of a simulation with a nonzero steering input, since the applied input starts at zero, the input of the assembled mechanism. Use `ChSteering::SetMaxInputRate()` to change the limit; with an infinite rate, the mechanism applies the driver input as is. Vehicle checkpoints save the applied input, so that a restart continues a ramp in progress.
 
 ## [Fixed] Torque converter at the speed ratio 1
 
@@ -545,6 +545,9 @@ described in the developer manual "Physics Item Lifecycle".
 - COMPONENT checkpoints support whole FEA meshes (`ChAssembly::Components::meshes`) and any other
   physics item (`ChAssembly::Components::items`), including their accelerations, reactions (for
   example, the multipliers of a `ChExternalDynamicsDAE`) and internal state.
+- COMPONENT checkpoints can also hold blocks of data that are not part of a physics item, saved with
+  `ChCheckpoint::SaveBlock` and loaded with `LoadBlock`. Chrono::Vehicle steering mechanisms use them to
+  save the steering input they apply.
 - Chrono::Vehicle deformable tires (ANCF, Reissner and solid FEA tires) implement `WriteCheckpoint` and
   `ReadCheckpoint`.
 - The checkpoint time and states are now written with full precision. Previously, the time was written

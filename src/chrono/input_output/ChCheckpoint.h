@@ -29,6 +29,9 @@
 
 namespace chrono {
 
+class ChCheckpointWriter;
+class ChCheckpointReader;
+
 /// @addtogroup chrono_io
 /// @{
 
@@ -62,6 +65,9 @@ namespace chrono {
 ///   cp.Load(time, components);
 ///   ...
 ///   </pre>
+///
+/// A COMPONENT checkpoint can also hold blocks of data that are not part of any physics item (see SaveBlock and
+/// LoadBlock), interleaved with the component states.
 class ChApi ChCheckpoint {
   public:
     /// Checkpoint output format.
@@ -95,6 +101,15 @@ class ChApi ChCheckpoint {
     void Load(double& time, ChAssembly::Components& components);
 
     void Load(ChAssembly::Components& components);
+
+    /// Save a block of data that is not part of a physics item, such as the state of a vehicle subsystem.
+    /// Only for a COMPONENT type checkpoint DB. The block is stored after the data saved so far, and must be loaded with
+    /// LoadBlock at the same point of the load sequence.
+    virtual void SaveBlock(const ChCheckpointWriter& block) = 0;
+
+    /// Load a block of data saved with SaveBlock.
+    /// Only for a COMPONENT type checkpoint DB. Throws if the checkpoint has no more data.
+    virtual void LoadBlock(ChCheckpointReader& block) = 0;
 
     /// Open the checkpoint database from the disk file with the specified name and read the checkpoint.
     virtual void ReadFile(const std::string& filename) = 0;

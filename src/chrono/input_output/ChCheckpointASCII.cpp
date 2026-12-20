@@ -223,6 +223,23 @@ ChCheckpointReader ChCheckpointASCII::ParseBlock(const std::string& line) {
     return ChCheckpointReader(std::move(entries));
 }
 
+void ChCheckpointASCII::SaveBlock(const ChCheckpointWriter& block) {
+    CheckIfComponentType();
+    WriteBlock(block);
+}
+
+void ChCheckpointASCII::LoadBlock(ChCheckpointReader& block) {
+    CheckIfOpen();
+    CheckIfComponentType();
+
+    std::string line;
+    if (!std::getline(m_istream, line)) {
+        cerr << "Error: missing checkpoint data block" << endl;
+        throw std::runtime_error("Missing checkpoint data block");
+    }
+    block = ParseBlock(line);
+}
+
 void ChCheckpointASCII::CheckIfOpen() const {
     if (!m_file_read) {
         cerr << "Error: input checkpoint file not open" << endl;
