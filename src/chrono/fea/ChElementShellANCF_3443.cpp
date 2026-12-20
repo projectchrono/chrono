@@ -222,8 +222,12 @@ ChMatrix33<> ChElementShellANCF_3443::GetPK2Stress(const double layer,
     ChMatrix33<double> J_0xi;  // Element Jacobian between the reference configuration and normalized configuration
     J_0xi.noalias() = m_ebar0 * Sxi_D;
 
-    Sxi_D = Sxi_D * J_0xi.inverse();  // Adjust the shape function derivative matrix to account for the potentially
-                                      // distorted reference configuration
+    ChMatrix33<> A_0;  // Orientation of the local shell frame in the reference configuration
+    Calc_A_0(A_0, xi, eta);
+
+    // Adjust the shape function derivative matrix to account for the potentially distorted reference configuration and
+    // take the derivatives along the axes of the local shell frame, in which the layer materials are defined
+    Sxi_D = Sxi_D * J_0xi.inverse() * A_0;
 
     Matrix3xN e_bar;  // Element coordinates in matrix form
     CalcCoordMatrix(e_bar);
@@ -277,7 +281,9 @@ ChMatrix33<> ChElementShellANCF_3443::GetPK2Stress(const double layer,
     SPK2(0, 1) = sigmaPK2(5);
     SPK2(1, 0) = sigmaPK2(5);
 
-    return SPK2;
+    // The stress tensor above has its components along the axes of the local shell frame.  Return its components along
+    // the axes of the global frame.
+    return A_0 * SPK2 * A_0.transpose();
 }
 
 // Get the von Mises stress value at the normalized **layer** coordinates (xi, eta, layer_zeta) at the current state
@@ -296,8 +302,12 @@ double ChElementShellANCF_3443::GetVonMissesStress(const double layer,
     ChMatrix33<double> J_0xi;  // Element Jacobian between the reference configuration and normalized configuration
     J_0xi.noalias() = m_ebar0 * Sxi_D;
 
-    Sxi_D = Sxi_D * J_0xi.inverse();  // Adjust the shape function derivative matrix to account for the potentially
-                                      // distorted reference configuration
+    ChMatrix33<> A_0;  // Orientation of the local shell frame in the reference configuration
+    Calc_A_0(A_0, xi, eta);
+
+    // Adjust the shape function derivative matrix to account for the potentially distorted reference configuration and
+    // take the derivatives along the axes of the local shell frame, in which the layer materials are defined
+    Sxi_D = Sxi_D * J_0xi.inverse() * A_0;
 
     Matrix3xN e_bar;  // Element coordinates in matrix form
     CalcCoordMatrix(e_bar);
@@ -912,6 +922,11 @@ void ChElementShellANCF_3443::PrecomputeInternalForceMatricesWeightsContInt() {
 
         for (unsigned int it_xi = 0; it_xi < GQTable->Lroots[GQ_idx_xi_eta].size(); it_xi++) {
             for (unsigned int it_eta = 0; it_eta < GQTable->Lroots[GQ_idx_xi_eta].size(); it_eta++) {
+                // Orientation of the local shell frame in the reference configuration, the same for all points through
+                // the thickness.  The layer materials are defined in this frame, so the strains must be as well.
+                ChMatrix33<> A_0;
+                Calc_A_0(A_0, GQTable->Lroots[GQ_idx_xi_eta][it_xi], GQTable->Lroots[GQ_idx_xi_eta][it_eta]);
+
                 for (unsigned int it_zeta = 0; it_zeta < GQTable->Lroots[GQ_idx_zeta].size(); it_zeta++) {
                     double GQ_weight = GQTable->Weight[GQ_idx_xi_eta][it_xi] * GQTable->Weight[GQ_idx_xi_eta][it_eta] *
                                        GQTable->Weight[GQ_idx_zeta][it_zeta];
@@ -928,7 +943,8 @@ void ChElementShellANCF_3443::PrecomputeInternalForceMatricesWeightsContInt() {
                     J_0xi.noalias() = m_ebar0 * Sxi_D;
 
                     // Adjust the shape function derivative matrix to account for a potentially deformed reference state
-                    SD_precompute_D = Sxi_D * J_0xi.inverse();
+                    // and take the derivatives along the axes of the local shell frame
+                    SD_precompute_D = Sxi_D * J_0xi.inverse() * A_0;
                     m_kGQ((kl * NIP) + index) = -J_0xi.determinant() * GQ_weight;
 
                     // Group all of the columns together in blocks, and then layer by layer across the entire element
@@ -1026,6 +1042,11 @@ void ChElementShellANCF_3443::PrecomputeInternalForceMatricesWeightsPreInt() {
         // the internal force calculations
         for (unsigned int it_xi = 0; it_xi < GQTable->Lroots[GQ_idx_xi_eta].size(); it_xi++) {
             for (unsigned int it_eta = 0; it_eta < GQTable->Lroots[GQ_idx_xi_eta].size(); it_eta++) {
+                // Orientation of the local shell frame in the reference configuration, the same for all points through
+                // the thickness.  The layer materials are defined in this frame, so the strains must be as well.
+                ChMatrix33<> A_0;
+                Calc_A_0(A_0, GQTable->Lroots[GQ_idx_xi_eta][it_xi], GQTable->Lroots[GQ_idx_xi_eta][it_eta]);
+
                 for (unsigned int it_zeta = 0; it_zeta < GQTable->Lroots[GQ_idx_zeta].size(); it_zeta++) {
                     double GQ_weight = GQTable->Weight[GQ_idx_xi_eta][it_xi] * GQTable->Weight[GQ_idx_xi_eta][it_eta] *
                                        GQTable->Weight[GQ_idx_zeta][it_zeta];
@@ -1040,7 +1061,9 @@ void ChElementShellANCF_3443::PrecomputeInternalForceMatricesWeightsPreInt() {
                     Calc_Sxi_D(Sxi_D, xi, eta, zeta, thickness, layer_midsurface_offset);
                     J_0xi.noalias() = m_ebar0 * Sxi_D;
 
-                    MatrixNx3c Sxi_D_0xi = Sxi_D * J_0xi.inverse();
+                    // Adjust the shape function derivative matrix to account for a potentially deformed reference state
+                    // and take the derivatives along the axes of the local shell frame
+                    MatrixNx3c Sxi_D_0xi = Sxi_D * J_0xi.inverse() * A_0;
                     double GQWeight_det_J_0xi = -J_0xi.determinant() * GQ_weight;
 
                     m_K3Compact += GQWeight_det_J_0xi * 0.5 *
@@ -2741,6 +2764,18 @@ double ChElementShellANCF_3443::Calc_det_J_0xi(double xi, double eta, double zet
     Calc_J_0xi(J_0xi, xi, eta, zeta, thickness, zoffset);
 
     return (J_0xi.determinant());
+}
+
+// Calculate the orientation of the local shell frame in the reference configuration at the normalized element
+// coordinates (xi, eta) on the midsurface: the first axis is tangent to the xi direction, the third axis is normal to
+// the midsurface, and the second axis completes the right-handed frame (same convention as EvaluateSectionFrame)
+
+void ChElementShellANCF_3443::Calc_A_0(ChMatrix33<double>& A_0, double xi, double eta) {
+    ChMatrix33<double> J_0xi;
+    Calc_J_0xi(J_0xi, xi, eta, 0, m_thicknessZ, m_midsurfoffset);
+
+    // Gram-Schmidt orthonormalization of the gradients along the xi and eta directions
+    A_0.SetFromAxisX(ChVector3d(J_0xi.col(0)), ChVector3d(J_0xi.col(1)));
 }
 
 void ChElementShellANCF_3443::RotateReorderStiffnessMatrix(ChMatrix66d& D, double theta) {

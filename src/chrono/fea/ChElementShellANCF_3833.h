@@ -220,11 +220,15 @@ class ChApi ChElementShellANCF_3833 : public ChElementANCF,
 
     /// Get the Green-Lagrange strain tensor at the normalized element coordinates (xi, eta, zeta) at the current state
     /// of the element.  Normalized element coordinates span from -1 to 1.
+    /// The components of the tensor are expressed along the axes of the global frame.
     ChMatrix33<> GetGreenLagrangeStrain(const double xi, const double eta, const double zeta);
 
-    /// Get the 2nd Piola-Kirchoff stress tensor at the normalized **layer** coordinates (xi, eta, layer_zeta) at the
+    /// Get the 2nd Piola-Kirchhoff stress tensor at the normalized **layer** coordinates (xi, eta, layer_zeta) at the
     /// current state of the element for the specified layer number (0 indexed) since the stress can be discontinuous at
     /// the layer boundary.   "layer_zeta" spans -1 to 1 from the bottom surface to the top surface
+    /// The material of the layer is defined in the local shell frame of the reference configuration (first axis tangent
+    /// to the xi direction of the midsurface, rotated by the fiber angle of the layer about the normal to the
+    /// midsurface).  The components of the returned tensor are expressed along the axes of the global frame.
     ChMatrix33<> GetPK2Stress(const double layer, const double xi, const double eta, const double layer_zeta);
 
     /// Get the von Mises stress value at the normalized **layer** coordinates (xi, eta, layer_zeta) at the current
@@ -503,6 +507,12 @@ class ChApi ChElementShellANCF_3833 : public ChElementANCF,
     /// Calculate the determinate of the element Jacobian of the reference configuration with respect to the normalized
     /// configuration
     double Calc_det_J_0xi(double xi, double eta, double zeta, double thickness, double zoffset);
+
+    /// Calculate the orientation of the local shell frame in the reference configuration at the normalized element
+    /// coordinates (xi, eta) on the midsurface.  The columns of A_0 are the unit vectors of the frame in which the
+    /// layer materials are defined (before the rotation by the fiber angle): the tangent to the xi direction, the
+    /// in-plane direction orthogonal to it, and the normal to the midsurface.
+    void Calc_A_0(ChMatrix33<double>& A_0, double xi, double eta);
 
     /// Calculate the rotated 6x6 stiffness matrix and reorder it to match the Voigt notation order used with this
     /// element
