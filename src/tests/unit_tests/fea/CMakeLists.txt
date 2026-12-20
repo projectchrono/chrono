@@ -20,6 +20,7 @@ set(TESTS
 	utest_FEA_ANCFshell_3833_Formulation
 	utest_FEA_ANCFhexa_3843_Formulation
     utest_FEA_ANCFhexa_3813_9
+    utest_FEA_ANCFhexa_3813_9_Orientation
     utest_FEA_node_accumulators
     utest_FEA_stiffness_matrix
     utest_FEA_ffrf

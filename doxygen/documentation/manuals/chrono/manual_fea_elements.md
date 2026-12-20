@@ -1,4 +1,4 @@
-﻿
+
 FEA Elements      {#manual_fea_elements}
 =======================
 
@@ -135,8 +135,9 @@ The chrono::fea::ChElementHexaANCF_3813 is a brick element implemented using the
 
 The chrono::fea::ChElementHexaANCF_3813_9 is a brick element implemented using the ANCF formulation.
 
-- 9 nodes of ChNodeFEAxyz type (8 at the corners, 1 at the center)
-- Linear interpolation
+- 9 nodes: 8 corner nodes of ChNodeFEAxyz type, with positions, and 1 central node of ChNodeFEAcurv type, with three curvature vectors
+- Trilinear interpolation of the 8 corner positions, with quadratic terms added by the curvature vectors of the central node
+- The reference configuration must be a rectangular box with the dimensions given in SetDimensions (in any orientation), with zero curvature vectors at the central node
 - 8 integration points
 - Strain formulations for large strains:
   - Green-Lagrange

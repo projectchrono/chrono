@@ -20,6 +20,9 @@
 //// - more use of Eigen expressions
 //// - split up the ridiculously big switch cases!
 
+#include <algorithm>
+#include <iostream>
+
 #include "chrono/core/ChQuadrature.h"
 #include "chrono/fea/ChElementHexaANCF_3813_9.h"
 #include "chrono/input_output/ChCheckpointBlock.h"
@@ -131,6 +134,56 @@ void ChElementHexaANCF_3813_9::SetupInitial(ChSystem* system) {
     //// TODO any other initializations go here
 
     m_GaussScaling = (GetDimensions().x() * GetDimensions().y() * GetDimensions().z()) / 8;
+
+    // Both strain formulations obtain the deformation from the gradient of the current position vector with respect to
+    // the box coordinates of the element: the Green-Lagrange strain in the box axes, and the Hencky strain from the
+    // left Cauchy-Green deformation tensor in global components.  This is correct only for a rectangular box reference
+    // configuration with the dimensions given in SetDimensions, for which the gradient J0 of the reference position
+    // vector with respect to the box coordinates is a rotation (orthogonal, with a positive determinant) everywhere in
+    // the element.  The entries of J0 are polynomials of degree at most one in each box coordinate, so the entries of
+    // J0^T * J0 - I are of degree at most two in each box coordinate.  They are therefore zero everywhere in the
+    // element if they are zero at the 27 points checked below: the corners, edge midpoints, face centers and center.
+    const double box_tolerance = 1e-6;  // largest allowed absolute entry of J0^T * J0 - I
+    double box_error = 0;               // largest absolute entry of J0^T * J0 - I at the points checked
+    bool positive_dimensions = GetDimensions().x() > 0 && GetDimensions().y() > 0 && GetDimensions().z() > 0;
+    bool positive_determinant = true;
+    if (positive_dimensions) {
+        for (double x : {-1.0, 0.0, 1.0}) {
+            for (double y : {-1.0, 0.0, 1.0}) {
+                for (double z : {-1.0, 0.0, 1.0}) {
+                    ShapeVector Nx;
+                    ShapeVector Ny;
+                    ShapeVector Nz;
+                    ChMatrixNM<double, 1, 3> Nx_d0;
+                    ChMatrixNM<double, 1, 3> Ny_d0;
+                    ChMatrixNM<double, 1, 3> Nz_d0;
+                    Calc_detJ0(x, y, z, Nx, Ny, Nz, Nx_d0, Ny_d0, Nz_d0);
+                    ChMatrixNM<double, 3, 3> J0;
+                    J0 << Nx_d0.transpose(), Ny_d0.transpose(), Nz_d0.transpose();
+                    box_error =
+                        std::max(box_error, (J0.transpose() * J0 - ChMatrix33<>::Identity()).lpNorm<Eigen::Infinity>());
+                    if (!(J0.determinant() > 0))
+                        positive_determinant = false;
+                }
+            }
+        }
+    }
+    if (!positive_dimensions || !positive_determinant || box_error > box_tolerance) {
+        ChVector3d first_node(m_d0(0, 0), m_d0(0, 1), m_d0(0, 2));  // reference position of the first node
+        std::cerr << "Warning: the reference configuration of the ChElementHexaANCF_3813_9 with its first node at ("
+                  << first_node << ") is not a rectangular box with the dimensions (" << GetDimensions()
+                  << ") given in SetDimensions: ";
+        if (!positive_dimensions)
+            std::cerr << "the dimensions must be positive";
+        else if (!positive_determinant)
+            std::cerr << "the determinant of the gradient of the reference position vector with respect to the box "
+                         "coordinates is not positive at some of the points checked (mirrored or collapsed box)";
+        else
+            std::cerr << "the gradient J0 of the reference position vector with respect to the box coordinates is not "
+                         "orthogonal (largest absolute entry of J0^T * J0 - I at the points checked: "
+                      << box_error << ")";
+        std::cerr << ". The element strains and stresses are not correct." << std::endl;
+    }
 
     ComputeMassMatrix();
     ComputeGravityForceScale();
@@ -349,21 +402,9 @@ void Brick9_Force::Evaluate(ChVectorN<double, 33>& result, const double x, const
                   Nz_d(0, 0) * Nx_d(0, 1) * Ny_d(0, 2) - Nx_d(0, 2) * Ny_d(0, 1) * Nz_d(0, 0) -
                   Ny_d(0, 2) * Nz_d(0, 1) * Nx_d(0, 0) - Nz_d(0, 2) * Nx_d(0, 1) * Ny_d(0, 0);
 
-    ChMatrixNM<double, 3, 3> j0;
-
-    // Calculates inverse of rd0 (j0) (position vector gradient: Initial Configuration)
-    j0(0, 0) = Ny_d0(0, 1) * Nz_d0(0, 2) - Nz_d0(0, 1) * Ny_d0(0, 2);
-    j0(0, 1) = Ny_d0(0, 2) * Nz_d0(0, 0) - Ny_d0(0, 0) * Nz_d0(0, 2);
-    j0(0, 2) = Ny_d0(0, 0) * Nz_d0(0, 1) - Nz_d0(0, 0) * Ny_d0(0, 1);
-    j0(1, 0) = Nz_d0(0, 1) * Nx_d0(0, 2) - Nx_d0(0, 1) * Nz_d0(0, 2);
-    j0(1, 1) = Nz_d0(0, 2) * Nx_d0(0, 0) - Nx_d0(0, 2) * Nz_d0(0, 0);
-    j0(1, 2) = Nz_d0(0, 0) * Nx_d0(0, 1) - Nz_d0(0, 1) * Nx_d0(0, 0);
-    j0(2, 0) = Nx_d0(0, 1) * Ny_d0(0, 2) - Ny_d0(0, 1) * Nx_d0(0, 2);
-    j0(2, 1) = Ny_d0(0, 0) * Nx_d0(0, 2) - Nx_d0(0, 0) * Ny_d0(0, 2);
-    j0(2, 2) = Nx_d0(0, 0) * Ny_d0(0, 1) - Ny_d0(0, 0) * Nx_d0(0, 1);
-    j0 /= detJ0;
-
-    // Do we need to account for deformed initial configuration in DefF?
+    // Gradient of the current position vector with respect to the box coordinates of the element.  For the
+    // rectangular box reference configuration assumed by this element, the gradient of the reference position vector
+    // with respect to the box coordinates is a rotation, so DefF * DefF^T is the left Cauchy-Green deformation tensor.
     ChMatrixNM<double, 3, 3> DefF;
     DefF(0, 0) = Nx_d(0, 0);
     DefF(1, 0) = Nx_d(0, 1);
@@ -544,11 +585,13 @@ void Brick9_Force::Evaluate(ChVectorN<double, 33>& result, const double x, const
             LogStrain(1) = 0.5 * log(BETRI_eig(2));
             LogStrain(2) = 0.5 * log(BETRI_eig(0));
 
-            ChMatrixNM<double, 3, 3> FI = DefF.inverse();  ///< Inverse of total deformation gradient
-            ChMatrixNM<double, 6, 33> strainD;             ///< Jacobian of strains w.r.t. coordinates
+            // Inverse of the gradient of the current position vector with respect to the box coordinates
+            ChMatrixNM<double, 3, 3> FI = DefF.inverse();
+            ChMatrixNM<double, 6, 33> strainD;
 
-            // Obtain Jacobian of strains w.r.t. element coordinates
-            m_element->ComputeStrainD_Brick9(strainD, Nx, Ny, Nz, FI, j0);
+            // Matrix that maps the variations of the nodal coordinates to the symmetric part of the gradient of the
+            // virtual displacement with respect to the current position vector
+            m_element->ComputeStrainD_Brick9(strainD, Nx, Ny, Nz, FI);
 
             // Obtain eigenvalues of Kirchhoff stress tensor
             ChVectorN<double, 3> StressK_eig;
@@ -1344,20 +1387,9 @@ void Brick9_Jacobian::Evaluate(ChMatrixNM<double, 33, 33>& result, const double 
                   Nz_d(0, 0) * Nx_d(0, 1) * Ny_d(0, 2) - Nx_d(0, 2) * Ny_d(0, 1) * Nz_d(0, 0) -
                   Ny_d(0, 2) * Nz_d(0, 1) * Nx_d(0, 0) - Nz_d(0, 2) * Nx_d(0, 1) * Ny_d(0, 0);
 
-    ChMatrixNM<double, 3, 3> j0;
-    // Calculates inverse of rd0 (j0) (position vector gradient: Initial Configuration)
-    j0(0, 0) = Ny_d0(0, 1) * Nz_d0(0, 2) - Nz_d0(0, 1) * Ny_d0(0, 2);
-    j0(0, 1) = Ny_d0(0, 2) * Nz_d0(0, 0) - Ny_d0(0, 0) * Nz_d0(0, 2);
-    j0(0, 2) = Ny_d0(0, 0) * Nz_d0(0, 1) - Nz_d0(0, 0) * Ny_d0(0, 1);
-    j0(1, 0) = Nz_d0(0, 1) * Nx_d0(0, 2) - Nx_d0(0, 1) * Nz_d0(0, 2);
-    j0(1, 1) = Nz_d0(0, 2) * Nx_d0(0, 0) - Nx_d0(0, 2) * Nz_d0(0, 0);
-    j0(1, 2) = Nz_d0(0, 0) * Nx_d0(0, 1) - Nz_d0(0, 1) * Nx_d0(0, 0);
-    j0(2, 0) = Nx_d0(0, 1) * Ny_d0(0, 2) - Ny_d0(0, 1) * Nx_d0(0, 2);
-    j0(2, 1) = Ny_d0(0, 0) * Nx_d0(0, 2) - Nx_d0(0, 0) * Ny_d0(0, 2);
-    j0(2, 2) = Nx_d0(0, 0) * Ny_d0(0, 1) - Ny_d0(0, 0) * Nx_d0(0, 1);
-    j0 /= detJ0;
-
-    // Current deformation gradient matrix
+    // Gradient of the current position vector with respect to the box coordinates of the element.  For the
+    // rectangular box reference configuration assumed by this element, the gradient of the reference position vector
+    // with respect to the box coordinates is a rotation, so DefF * DefF^T is the left Cauchy-Green deformation tensor.
     ChMatrixNM<double, 3, 3> DefF;
 
     DefF(0, 0) = Nx_d(0, 0);
@@ -1472,10 +1504,12 @@ void Brick9_Jacobian::Evaluate(ChMatrixNM<double, 33, 33>& result, const double 
             ChMatrixNM<double, 9, 33> Gd;
             Gd.setZero();
 
+            // The stresses are in the components of the box coordinates, so the shape function derivatives are taken
+            // with respect to the box coordinates.
             for (int ii = 0; ii < 11; ii++) {
-                double Temp1 = j0(0, 0) * Nx(0, ii) + j0(1, 0) * Ny(0, ii) + j0(2, 0) * Nz(0, ii);
-                double Temp2 = j0(0, 1) * Nx(0, ii) + j0(1, 1) * Ny(0, ii) + j0(2, 1) * Nz(0, ii);
-                double Temp3 = j0(0, 2) * Nx(0, ii) + j0(1, 2) * Ny(0, ii) + j0(2, 2) * Nz(0, ii);
+                double Temp1 = Nx(0, ii);
+                double Temp2 = Ny(0, ii);
+                double Temp3 = Nz(0, ii);
                 Gd(0, 3 * (ii)) = Temp1;
                 Gd(1, 3 * (ii) + 1) = Temp1;
                 Gd(2, 3 * (ii) + 2) = Temp1;
@@ -1604,10 +1638,12 @@ void Brick9_Jacobian::Evaluate(ChMatrixNM<double, 33, 33>& result, const double 
             LogStrain(1) = 0.5 * log(BETRI_eig(2));
             LogStrain(2) = 0.5 * log(BETRI_eig(0));
 
-            // Obtain Jacobian of strains w.r.t. element coordinates
-            ChMatrixNM<double, 3, 3> FI = DefF.inverse();  // Inverse of total deformation gradient
-            ChMatrixNM<double, 6, 33> strainD;             // Jacobian of strains w.r.t. coordinates
-            m_element->ComputeStrainD_Brick9(strainD, Nx, Ny, Nz, FI, j0);
+            // Inverse of the gradient of the current position vector with respect to the box coordinates
+            ChMatrixNM<double, 3, 3> FI = DefF.inverse();
+            // Matrix that maps the variations of the nodal coordinates to the symmetric part of the gradient of the
+            // virtual displacement with respect to the current position vector
+            ChMatrixNM<double, 6, 33> strainD;
+            m_element->ComputeStrainD_Brick9(strainD, Nx, Ny, Nz, FI);
 
             // Obtain eigenvalues of Kirchhoff stress tensor
             ChVectorN<double, 3> StressK_eig;
@@ -2543,15 +2579,17 @@ void Brick9_Jacobian::Evaluate(ChMatrixNM<double, 33, 33>& result, const double 
             Sigm(7, 7) = Stress(3);
             Sigm(8, 8) = Stress(3);
 
-            // Gd is the total deformation gradient differentiated by the coordinates (9 components diff. by 33
-            // coordinates)
+            // Gd maps the variations of the nodal coordinates to the gradient of the virtual displacement with
+            // respect to the current position vector (9 components by 33 coordinates)
             ChMatrixNM<double, 9, 33> Gd;
             Gd.setZero();
 
+            // The Kirchhoff stress is in global components, so the shape function derivatives are taken with respect
+            // to the current position vector.
             for (int ii = 0; ii < 11; ii++) {
-                double Temp1 = j0(0, 0) * Nx(0, ii) + j0(1, 0) * Ny(0, ii) + j0(2, 0) * Nz(0, ii);
-                double Temp2 = j0(0, 1) * Nx(0, ii) + j0(1, 1) * Ny(0, ii) + j0(2, 1) * Nz(0, ii);
-                double Temp3 = j0(0, 2) * Nx(0, ii) + j0(1, 2) * Ny(0, ii) + j0(2, 2) * Nz(0, ii);
+                double Temp1 = FI(0, 0) * Nx(0, ii) + FI(1, 0) * Ny(0, ii) + FI(2, 0) * Nz(0, ii);
+                double Temp2 = FI(0, 1) * Nx(0, ii) + FI(1, 1) * Ny(0, ii) + FI(2, 1) * Nz(0, ii);
+                double Temp3 = FI(0, 2) * Nx(0, ii) + FI(1, 2) * Ny(0, ii) + FI(2, 2) * Nz(0, ii);
                 Gd(0, 3 * (ii)) = Temp1;
                 Gd(1, 3 * (ii) + 1) = Temp1;
                 Gd(2, 3 * (ii) + 2) = Temp1;
@@ -2710,19 +2748,19 @@ void ChElementHexaANCF_3813_9::ComputeStrainD_Brick9(ChMatrixNM<double, 6, 33>& 
                                                      ChMatrixNM<double, 1, 11> Nx,
                                                      ChMatrixNM<double, 1, 11> Ny,
                                                      ChMatrixNM<double, 1, 11> Nz,
-                                                     ChMatrixNM<double, 3, 3> FI,
-                                                     ChMatrixNM<double, 3, 3> J0I) {
+                                                     ChMatrixNM<double, 3, 3> FI) {
     strainD.setZero();
 
-    double Tempx = FI(0, 0) * J0I(0, 0) + FI(1, 0) * J0I(0, 1) + FI(2, 0) * J0I(0, 2);
-    double Tempy = FI(0, 0) * J0I(1, 0) + FI(1, 0) * J0I(1, 1) + FI(2, 0) * J0I(1, 2);
-    double Tempz = FI(0, 0) * J0I(2, 0) + FI(1, 0) * J0I(2, 1) + FI(2, 0) * J0I(2, 2);
-    double Tempx1 = FI(0, 1) * J0I(0, 0) + FI(1, 1) * J0I(0, 1) + FI(2, 1) * J0I(0, 2);
-    double Tempy1 = FI(0, 1) * J0I(1, 0) + FI(1, 1) * J0I(1, 1) + FI(2, 1) * J0I(1, 2);
-    double Tempz1 = FI(0, 1) * J0I(2, 0) + FI(1, 1) * J0I(2, 1) + FI(2, 1) * J0I(2, 2);
-    double Tempx2 = FI(0, 2) * J0I(0, 0) + FI(1, 2) * J0I(0, 1) + FI(2, 2) * J0I(0, 2);
-    double Tempy2 = FI(0, 2) * J0I(1, 0) + FI(1, 2) * J0I(1, 1) + FI(2, 2) * J0I(1, 2);
-    double Tempz2 = FI(0, 2) * J0I(2, 0) + FI(1, 2) * J0I(2, 1) + FI(2, 2) * J0I(2, 2);
+    // Derivatives of the box coordinates with respect to the current position vector
+    double Tempx = FI(0, 0);
+    double Tempy = FI(1, 0);
+    double Tempz = FI(2, 0);
+    double Tempx1 = FI(0, 1);
+    double Tempy1 = FI(1, 1);
+    double Tempz1 = FI(2, 1);
+    double Tempx2 = FI(0, 2);
+    double Tempy2 = FI(1, 2);
+    double Tempz2 = FI(2, 2);
 
     strainD(0, 0) = Nx(0, 0) * (Tempx) + Ny(0, 0) * (Tempy) + Nz(0, 0) * (Tempz);
     strainD(0, 3) = Nx(0, 1) * (Tempx) + Ny(0, 1) * (Tempy) + Nz(0, 1) * (Tempz);

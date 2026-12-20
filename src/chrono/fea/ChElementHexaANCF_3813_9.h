@@ -33,6 +33,10 @@ namespace fea {
 /// Hexahedronal solid element with 8 nodes and a central curvature node.
 /// While technically not an ANCF element, the name is justified because the implementation can use the same ANCF
 /// machinery.
+/// The reference configuration of the element must be a rectangular box with the dimensions given in SetDimensions,
+/// in any orientation, with zero curvature vectors at the central node: both strain formulations obtain the deformation
+/// from the gradient of the current position vector with respect to the box coordinates of the element, which is
+/// correct only for such a configuration (a warning is printed at setup otherwise).
 class ChApi ChElementHexaANCF_3813_9 : public ChElementANCF,
                                        public ChElementHexahedron,
                                        public ChElementGeneric,
@@ -118,6 +122,7 @@ class ChApi ChElementHexaANCF_3813_9 : public ChElementANCF,
     double m_DP_yield;
     double m_DPCapBeta;  ///  DP_Cap parameter
     /// Set element dimensions (x, y, z directions).
+    /// These must be the edge lengths of the rectangular box reference configuration of the element.
     void SetDimensions(const ChVector3d& dims) { m_dimensions = dims; }
     /// Get the element dimensions (x, y, z directions).
     const ChVector3d& GetDimensions() const { return m_dimensions; }
@@ -356,12 +361,16 @@ class ChApi ChElementHexaANCF_3813_9 : public ChElementANCF,
     // Calculate the current 33x1 matrix of nodal coordinate derivatives.
     void CalcCoordDtMatrix(ChVectorN<double, 33>& dt);
 
+    // Calculate the strain-displacement matrix of the Hencky formulation: the matrix that maps the variations (or the
+    // time derivatives) of the nodal coordinates to the symmetric part of the gradient of the virtual displacement (or
+    // of the velocity) with respect to the current position vector, built from the derivatives of the shape functions
+    // with respect to the current position vector.  FI is the inverse of the gradient of the current position vector
+    // with respect to the box coordinates.
     void ComputeStrainD_Brick9(ChMatrixNM<double, 6, 33>& strainD,
                                ChMatrixNM<double, 1, 11> Nx,
                                ChMatrixNM<double, 1, 11> Ny,
                                ChMatrixNM<double, 1, 11> Nz,
-                               ChMatrixNM<double, 3, 3> FI,
-                               ChMatrixNM<double, 3, 3> J0I);
+                               ChMatrixNM<double, 3, 3> FI);
 
     void ComputeHardening(double alpha, double& val, double& der);
 
