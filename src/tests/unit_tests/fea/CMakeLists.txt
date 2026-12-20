@@ -12,6 +12,7 @@ set(TESTS
     utest_FEA_EASBrickMooneyR_Grav
     utest_FEA_ANCFConstraints
     utest_FEA_ANCFContact
+    utest_FEA_ANCF_Translation
     utest_FEA_compute_contact_mesh
     utest_FEA_beams_static
 	utest_FEA_ANCFbeam_3243_Formulation
