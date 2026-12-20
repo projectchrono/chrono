@@ -258,6 +258,7 @@ using namespace chrono::vehicle::m113;
 %import(module = "pychrono.core") "chrono_swig/interface/core/ChContactContainer.i"
 %import(module = "pychrono.core") "chrono_swig/interface/core/ChFunction.i"
 %import(module = "pychrono.core") "chrono_swig/interface/core/ChContactMaterial.i"
+%import(module = "pychrono.core") "../../../chrono/collision/ChCollisionSystem.h"
 %import(module = "pychrono.core") "../../../chrono/fea/ChContinuumMaterial.h"
 %import(module = "pychrono.core") "../../../chrono/physics/ChPhysicsItem.h"
 %import(module = "pychrono.core") "../../../chrono/physics/ChNodeBase.h"

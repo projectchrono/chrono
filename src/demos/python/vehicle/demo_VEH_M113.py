@@ -85,6 +85,7 @@ def main():
 
     m113 = veh.M113()
     m113.SetContactMethod(contact_method)
+    m113.SetCollisionSystemType(chrono.ChCollisionSystem.Type_BULLET)
     m113.SetTrackShoeType(shoe_type)
     m113.SetDoublePinTrackShoeType(shoe_topology)
     m113.SetTrackBushings(use_track_bushings)
@@ -104,7 +105,6 @@ def main():
 
     m113.SetInitPosition(chrono.ChCoordsysd(initLoc, initRot))
     m113.Initialize()
-    m113.GetSystem().SetCollisionSystemType(chrono.ChCollisionSystem.Type_BULLET)
 
     vehicle = m113.GetVehicle()
 
