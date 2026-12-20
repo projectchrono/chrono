@@ -60,6 +60,9 @@ class DistanceIdlerFunction : public ChFunction {
 ChDistanceIdler::ChDistanceIdler(const std::string& name) : ChIdler(name) {}
 
 ChDistanceIdler::~ChDistanceIdler() {
+    if (!IsInitialized())
+        return;
+
     auto sys = m_carrier->GetSystem();
     if (sys) {
         sys->Remove(m_carrier);

@@ -31,6 +31,9 @@ ChTranslationalDamperSuspension::ChTranslationalDamperSuspension(const std::stri
     : ChTrackSuspension(name, has_shock, lock_arm) {}
 
 ChTranslationalDamperSuspension::~ChTranslationalDamperSuspension() {
+    if (!IsInitialized())
+        return;
+
     auto sys = m_arm->GetSystem();
     if (sys) {
         sys->Remove(m_arm);

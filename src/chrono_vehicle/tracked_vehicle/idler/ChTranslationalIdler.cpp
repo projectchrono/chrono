@@ -37,6 +37,9 @@ namespace vehicle {
 ChTranslationalIdler::ChTranslationalIdler(const std::string& name) : ChIdler(name) {}
 
 ChTranslationalIdler::~ChTranslationalIdler() {
+    if (!IsInitialized())
+        return;
+
     auto sys = m_carrier->GetSystem();
     if (sys) {
         sys->Remove(m_carrier);

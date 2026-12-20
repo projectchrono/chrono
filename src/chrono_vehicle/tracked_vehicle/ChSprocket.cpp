@@ -33,6 +33,9 @@ namespace vehicle {
 ChSprocket::ChSprocket(const std::string& name) : ChPart(name), m_lateral_contact(true) {}
 
 ChSprocket::~ChSprocket() {
+    if (!IsInitialized())
+        return;
+
     auto sys = m_gear->GetSystem();
     if (sys) {
         sys->Remove(m_gear);
