@@ -5,6 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Fixed\] Loads on objects with fixed nodes](#fixed-loads-on-objects-with-fixed-nodes)
   - [\[Fixed\] Damping counted twice by the linearized Euler integrators](#fixed-damping-counted-twice-by-the-linearized-euler-integrators)
   - [\[Changed\] Rate limit of the steering input of wheeled vehicles](#changed-rate-limit-of-the-steering-input-of-wheeled-vehicles)
   - [\[Fixed\] Torque converter at the speed ratio 1](#fixed-torque-converter-at-the-speed-ratio-1)
@@ -172,6 +173,10 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Fixed] Loads on objects with fixed nodes
+
+The generic loads `ChLoad`, `ChLoadCustom` and `ChLoadCustomMultiple` now apply their forces to the right nodes when the loaded object has fixed nodes. The load vector of an object holds one block per node, fixed nodes included, but `ChLoad` and `ChLoadCustom` skipped the rows of a fixed node when adding the vector to the system: every node after a fixed one received the force computed for the node before it, and the force computed for the last node was lost. This affected, for example, `ChLoaderGravity` and `ChLoaderPressure` on FEA elements or element faces with a fixed node, and any custom load on such an element. The products with a load mass matrix (`LoadIntLoadResidual_Mv`, `LoadIntLoadLumpedMass_Md`) had the same error in all three classes, including `ChLoadCustomMultiple` on a fixed body, for example a body-body load attached to a fixed ground; its force was already applied correctly. Loads on objects without fixed nodes, including the loads on single bodies and nodes, are not affected.
 
 ## [Fixed] Damping counted twice by the linearized Euler integrators
 

@@ -165,46 +165,20 @@ void ChLoad::ComputeJacobian(ChState* state_x, ChStateDelta* state_w) {
 }
 
 void ChLoad::LoadIntLoadResidual_F(ChVectorDynamic<>& R, double c) {
-    unsigned int rowQ = 0;
-    for (unsigned int i = 0; i < loader->GetLoadable()->GetNumSubBlocks(); ++i) {
-        if (loader->GetLoadable()->IsSubBlockActive(i)) {
-            unsigned int moffset = loader->GetLoadable()->GetSubBlockOffset(i);
-            for (unsigned int row = 0; row < loader->GetLoadable()->GetSubBlockSize(i); ++row) {
-                R(row + moffset) += loader->Q(rowQ) * c;
-                ++rowQ;
-            }
-        }
-    }
+    unsigned int row = 0;
+    ScatterLoadableVector(*loader->GetLoadable(), c * loader->Q, R, row);
 }
 
 void ChLoad::LoadIntLoadResidual_Mv(ChVectorDynamic<>& R, const ChVectorDynamic<>& w, double c) {
     if (!m_jacobians)
         return;
-    // fetch w as a contiguous vector
-    ChVectorDynamic<> grouped_w(LoadGetNumCoordsVelLevel());
-    ChVectorDynamic<> grouped_cMv(LoadGetNumCoordsVelLevel());
-    unsigned int rowQ = 0;
-    for (unsigned int i = 0; i < loader->GetLoadable()->GetNumSubBlocks(); ++i) {
-        if (loader->GetLoadable()->IsSubBlockActive(i)) {
-            unsigned int moffset = loader->GetLoadable()->GetSubBlockOffset(i);
-            for (unsigned int row = 0; row < loader->GetLoadable()->GetSubBlockSize(i); ++row) {
-                grouped_w(rowQ) = w(row + moffset);
-                ++rowQ;
-            }
-        }
-    }
-    // do computation R=c*M*v
-    grouped_cMv = c * m_jacobians->M * grouped_w;
-    rowQ = 0;
-    for (unsigned int i = 0; i < loader->GetLoadable()->GetNumSubBlocks(); ++i) {
-        if (loader->GetLoadable()->IsSubBlockActive(i)) {
-            unsigned int moffset = loader->GetLoadable()->GetSubBlockOffset(i);
-            for (unsigned int row = 0; row < loader->GetLoadable()->GetSubBlockSize(i); ++row) {
-                R(row + moffset) += grouped_cMv(rowQ);
-                ++rowQ;
-            }
-        }
-    }
+    auto& loadable = *loader->GetLoadable();
+    ChVectorDynamic<> grouped_w = ChVectorDynamic<>::Zero(LoadGetNumCoordsVelLevel());
+    unsigned int row = 0;
+    GatherLoadableVector(loadable, w, grouped_w, row);
+    ChVectorDynamic<> grouped_cMw = c * (m_jacobians->M * grouped_w);
+    row = 0;
+    ScatterLoadableVector(loadable, grouped_cMw, R, row);
 }
 
 void ChLoad::LoadIntLoadResidual_Rv(ChVectorDynamic<>& R, const ChVectorDynamic<>& w, double c) {
@@ -222,17 +196,8 @@ void ChLoad::LoadIntLoadResidual_Rv(ChVectorDynamic<>& R, const ChVectorDynamic<
 void ChLoad::LoadIntLoadLumpedMass_Md(ChVectorDynamic<>& Md, double& err, double c) {
     if (!m_jacobians)
         return;
-    // do computation Md=c*diag(M)
-    unsigned int rowQ = 0;
-    for (unsigned int i = 0; i < loader->GetLoadable()->GetNumSubBlocks(); ++i) {
-        if (loader->GetLoadable()->IsSubBlockActive(i)) {
-            unsigned int moffset = loader->GetLoadable()->GetSubBlockOffset(i);
-            for (unsigned int row = 0; row < loader->GetLoadable()->GetSubBlockSize(i); ++row) {
-                Md(row + moffset) += c * m_jacobians->M(rowQ, rowQ);
-                ++rowQ;
-            }
-        }
-    }
+    unsigned int row = 0;
+    ScatterLoadableVector(*loader->GetLoadable(), c * m_jacobians->M.diagonal(), Md, row);
     err = m_jacobians->M.sum() - m_jacobians->M.diagonal().sum();
 }
 
@@ -315,47 +280,19 @@ void ChLoadCustom::ComputeJacobian(ChState* state_x, ChStateDelta* state_w) {
 }
 
 void ChLoadCustom::LoadIntLoadResidual_F(ChVectorDynamic<>& R, const double c) {
-    unsigned int rowQ = 0;
-    for (unsigned int i = 0; i < loadable->GetNumSubBlocks(); ++i) {
-        if (loadable->IsSubBlockActive(i)) {
-            unsigned int moffset = loadable->GetSubBlockOffset(i);
-            for (unsigned int row = 0; row < loadable->GetSubBlockSize(i); ++row) {
-                R(row + moffset) += load_Q(rowQ) * c;
-                ++rowQ;
-            }
-        }
-    }
+    unsigned int row = 0;
+    ScatterLoadableVector(*loadable, c * load_Q, R, row);
 }
 
 void ChLoadCustom::LoadIntLoadResidual_Mv(ChVectorDynamic<>& R, const ChVectorDynamic<>& w, const double c) {
     if (!m_jacobians)
         return;
-    // fetch w as a contiguous vector
-    ChVectorDynamic<> grouped_w(LoadGetNumCoordsVelLevel());
-    grouped_w.setZero();
-    unsigned int rowQ = 0;
-    for (unsigned int i = 0; i < loadable->GetNumSubBlocks(); ++i) {
-        if (loadable->IsSubBlockActive(i)) {
-            unsigned int moffset = loadable->GetSubBlockOffset(i);
-            for (unsigned int row = 0; row < loadable->GetSubBlockSize(i); ++row) {
-                grouped_w(rowQ) = w(row + moffset);
-                ++rowQ;
-            }
-        }
-    }
-    // do computation R=c*M*v
-    ChVectorDynamic<> grouped_cMv(LoadGetNumCoordsVelLevel());
-    grouped_cMv = c * m_jacobians->M * grouped_w;
-    rowQ = 0;
-    for (unsigned int i = 0; i < loadable->GetNumSubBlocks(); ++i) {
-        if (loadable->IsSubBlockActive(i)) {
-            unsigned int moffset = loadable->GetSubBlockOffset(i);
-            for (unsigned int row = 0; row < loadable->GetSubBlockSize(i); ++row) {
-                R(row + moffset) += grouped_cMv(rowQ);
-                ++rowQ;
-            }
-        }
-    }
+    ChVectorDynamic<> grouped_w = ChVectorDynamic<>::Zero(LoadGetNumCoordsVelLevel());
+    unsigned int row = 0;
+    GatherLoadableVector(*loadable, w, grouped_w, row);
+    ChVectorDynamic<> grouped_cMw = c * (m_jacobians->M * grouped_w);
+    row = 0;
+    ScatterLoadableVector(*loadable, grouped_cMw, R, row);
 }
 
 void ChLoadCustom::LoadIntLoadResidual_Rv(ChVectorDynamic<>& R, const ChVectorDynamic<>& w, double c) {
@@ -372,17 +309,8 @@ void ChLoadCustom::LoadIntLoadResidual_Rv(ChVectorDynamic<>& R, const ChVectorDy
 void ChLoadCustom::LoadIntLoadLumpedMass_Md(ChVectorDynamic<>& Md, double& err, const double c) {
     if (!m_jacobians)
         return;
-    // do computation Md=c*diag(M)
-    unsigned int rowQ = 0;
-    for (unsigned int i = 0; i < loadable->GetNumSubBlocks(); ++i) {
-        if (loadable->IsSubBlockActive(i)) {
-            unsigned int moffset = loadable->GetSubBlockOffset(i);
-            for (unsigned int row = 0; row < loadable->GetSubBlockSize(i); ++row) {
-                Md(row + moffset) += c * m_jacobians->M(rowQ, rowQ);
-                ++rowQ;
-            }
-        }
-    }
+    unsigned int row = 0;
+    ScatterLoadableVector(*loadable, c * m_jacobians->M.diagonal(), Md, row);
     err = m_jacobians->M.sum() - m_jacobians->M.diagonal().sum();
 }
 
@@ -525,37 +453,14 @@ void ChLoadCustomMultiple::LoadIntLoadResidual_F(ChVectorDynamic<>& R, const dou
 void ChLoadCustomMultiple::LoadIntLoadResidual_Mv(ChVectorDynamic<>& R, const ChVectorDynamic<>& w, const double c) {
     if (!m_jacobians)
         return;
-    // fetch w as a contiguous vector
-    ChVectorDynamic<> grouped_w(LoadGetNumCoordsVelLevel());
-    grouped_w.setZero();
-    unsigned int rowQ = 0;
-    for (unsigned int k = 0; k < (unsigned int)loadables.size(); ++k) {
-        for (unsigned int i = 0; i < loadables[k]->GetNumSubBlocks(); ++i) {
-            if (loadables[k]->IsSubBlockActive(i)) {
-                unsigned int moffset = loadables[k]->GetSubBlockOffset(i);
-                for (unsigned int row = 0; row < loadables[k]->GetSubBlockSize(i); ++row) {
-                    grouped_w(rowQ) = w(row + moffset);
-                    ++rowQ;
-                }
-            }
-        }
-    }
-
-    // do computation R=c*M*v
-    ChVectorDynamic<> grouped_cMv(LoadGetNumCoordsVelLevel());
-    grouped_cMv = c * m_jacobians->M * grouped_w;
-    rowQ = 0;
-    for (unsigned int k = 0; k < (unsigned int)loadables.size(); ++k) {
-        for (unsigned int i = 0; i < loadables[k]->GetNumSubBlocks(); ++i) {
-            if (loadables[k]->IsSubBlockActive(i)) {
-                unsigned int moffset = loadables[k]->GetSubBlockOffset(i);
-                for (unsigned int row = 0; row < loadables[k]->GetSubBlockSize(i); ++row) {
-                    R(row + moffset) += grouped_cMv(rowQ);
-                    ++rowQ;
-                }
-            }
-        }
-    }
+    ChVectorDynamic<> grouped_w = ChVectorDynamic<>::Zero(LoadGetNumCoordsVelLevel());
+    unsigned int row = 0;
+    for (const auto& loadable : loadables)
+        GatherLoadableVector(*loadable, w, grouped_w, row);
+    ChVectorDynamic<> grouped_cMw = c * (m_jacobians->M * grouped_w);
+    row = 0;
+    for (const auto& loadable : loadables)
+        ScatterLoadableVector(*loadable, grouped_cMw, R, row);
 }
 
 void ChLoadCustomMultiple::LoadIntLoadResidual_Rv(ChVectorDynamic<>& R, const ChVectorDynamic<>& w, double c) {
@@ -574,19 +479,10 @@ void ChLoadCustomMultiple::LoadIntLoadResidual_Rv(ChVectorDynamic<>& R, const Ch
 void ChLoadCustomMultiple::LoadIntLoadLumpedMass_Md(ChVectorDynamic<>& Md, double& err, double c) {
     if (!m_jacobians)
         return;
-    // do computation Md=c*diag(M)
-    unsigned int rowQ = 0;
-    for (int k = 0; k < loadables.size(); ++k) {
-        for (unsigned int i = 0; i < loadables[k]->GetNumSubBlocks(); ++i) {
-            if (loadables[k]->IsSubBlockActive(i)) {
-                unsigned int moffset = loadables[k]->GetSubBlockOffset(i);
-                for (unsigned int row = 0; row < loadables[k]->GetSubBlockSize(i); ++row) {
-                    Md(row + moffset) += c * m_jacobians->M(rowQ, rowQ);
-                    ++rowQ;
-                }
-            }
-        }
-    }
+    ChVectorDynamic<> grouped_cMd = c * m_jacobians->M.diagonal();
+    unsigned int row = 0;
+    for (const auto& loadable : loadables)
+        ScatterLoadableVector(*loadable, grouped_cMd, Md, row);
     err = m_jacobians->M.sum() - m_jacobians->M.diagonal().sum();
 }
 
