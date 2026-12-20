@@ -44,7 +44,7 @@ Duro_Chassis::Duro_Chassis(const std::string& name, bool fixed, CollisionType ch
     // In this model, we use a single contact material.
     ChContactMaterialData minfo;
     minfo.mu = 1.0f;
-    minfo.cr = 0.5f;
+    minfo.cr = 0.1f;
     m_geometry.materials.push_back(minfo);
 
     m_body_inertia(0, 0) = m_body_inertiaXX.x();
