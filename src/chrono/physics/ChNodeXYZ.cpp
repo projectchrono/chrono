@@ -21,7 +21,7 @@ ChNodeXYZ::ChNodeXYZ() : pos(VNULL), pos_dt(VNULL), pos_dtdt(VNULL) {}
 
 ChNodeXYZ::ChNodeXYZ(const ChVector3d& initial_pos) : pos(initial_pos), pos_dt(VNULL), pos_dtdt(VNULL) {}
 
-bool ChNodeXYZ::TestMigrationFilter(ChFilter& filter) {
+bool ChNodeXYZ::TestMigrationFilter(ChMigrationFilter& filter) {
     if (auto shape_filter = dynamic_cast<ChFilterIsInsideShape*>(&filter))
         return shape_filter->TestPointInside(GetPos());
     return true;

@@ -1083,7 +1083,7 @@ TEST(ChArchiveJSON, ChVectorDynamicTest) {
 
 namespace {
 
-class MigrationAgeFilter : public ChFilter {
+class MigrationAgeFilter : public ChMigrationFilter {
   public:
     MigrationAgeFilter(int minimum, int maximum) : minimum(minimum), maximum(maximum) {}
     bool TestIsInside(int age) const { return age >= minimum && age <= maximum; }
@@ -1106,7 +1106,7 @@ class MigrationEmployee {
         archive_in >> CHNVP(tag);
     }
 
-    bool TestMigrationFilter(ChFilter& filter) {
+    bool TestMigrationFilter(ChMigrationFilter& filter) {
         if (auto age_filter = dynamic_cast<MigrationAgeFilter*>(&filter))
             return age_filter->TestIsInside(age);
         return true;

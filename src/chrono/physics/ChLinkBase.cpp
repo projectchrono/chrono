@@ -27,7 +27,7 @@ ChLinkBase::ChLinkBase(const ChLinkBase& other) : ChPhysicsItem(other) {
     broken = other.broken;
 }
 
-bool ChLinkBase::TestMigrationFilter(ChFilter& filter) {
+bool ChLinkBase::TestMigrationFilter(ChMigrationFilter& filter) {
     if (auto shape_filter = dynamic_cast<ChFilterIsInsideShape*>(&filter))
         return shape_filter->TestPointInside(GetFrame1Abs().GetPos()) &&
                shape_filter->TestPointInside(GetFrame2Abs().GetPos());

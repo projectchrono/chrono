@@ -160,7 +160,7 @@ void ChMesh::EmptyAccumulators(const std::vector<unsigned int>& indices) {
     }
 }
 
-bool ChElementBase::TestMigrationFilter(ChFilter& filter) {
+bool ChElementBase::TestMigrationFilter(ChMigrationFilter& filter) {
     auto shape_filter = dynamic_cast<ChFilterIsInsideShape*>(&filter);
     if (!shape_filter)
         return true;

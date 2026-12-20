@@ -699,7 +699,7 @@ ChAABB ChBody::GetTotalAABB() const {
     return ChAABB();  // default: inverted bounding box
 }
 
-bool ChBody::TestMigrationFilter(ChFilter& filter) {
+bool ChBody::TestMigrationFilter(ChMigrationFilter& filter) {
     if (auto shape_filter = dynamic_cast<ChFilterIsInsideShape*>(&filter)) {
         if (GetCollisionModel())
             return shape_filter->TestAABBOverlap(GetTotalAABB());

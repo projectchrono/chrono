@@ -67,7 +67,7 @@ class ChApi ChElementBase {
     virtual std::shared_ptr<ChNodeFEAbase> GetNode(unsigned int n) = 0;
 
     /// Test the AABB of XYZ nodes against a migration filter.
-    bool TestMigrationFilter(ChFilter& filter);
+    bool TestMigrationFilter(ChMigrationFilter& filter);
 
     // FEM functions
 

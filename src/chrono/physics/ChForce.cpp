@@ -280,7 +280,7 @@ CH_ENUM_VAL(BODY_DIR)
 CH_ENUM_VAL(WORLD_DIR)
 CH_ENUM_MAPPER_END(ChForce_AlignmentFrame_mapper)
 
-bool ChForce::TestMigrationFilter(ChFilter& filter) {
+bool ChForce::TestMigrationFilter(ChMigrationFilter& filter) {
     return Body ? Body->TestMigrationFilter(filter) : true;
 }
 

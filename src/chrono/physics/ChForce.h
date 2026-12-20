@@ -62,7 +62,7 @@ class ChApi ChForce : public ChObj {
     void SetBody(ChBody* newRB) { Body = newRB; }
 
     /// Delegate spatial migration filtering to the parent body.
-    bool TestMigrationFilter(ChFilter& filter);
+    bool TestMigrationFilter(ChMigrationFilter& filter);
 
     /// Sets the mode (force or torque)
     void SetMode(ForceType m_mode) { mode = m_mode; }

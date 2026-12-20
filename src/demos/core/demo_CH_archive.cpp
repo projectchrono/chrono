@@ -635,7 +635,7 @@ class myMigrationEmployee {
     void ArchiveOut(ChArchiveOut& archive_out) { archive_out << CHNVP(age) << CHNVP(tag); }
     void ArchiveIn(ChArchiveIn& archive_in) { archive_in >> CHNVP(age) >> CHNVP(tag); }
 
-    bool TestMigrationFilter(ChFilter& filter);
+    bool TestMigrationFilter(ChMigrationFilter& filter);
 
     int GetTag() const { return tag; }
     void SetTag(int value) { tag = value; }
@@ -644,7 +644,7 @@ class myMigrationEmployee {
     int tag;
 };
 
-class myFilterAge : public ChFilter {
+class myFilterAge : public ChMigrationFilter {
   public:
     myFilterAge(int minimum, int maximum) : minimum(minimum), maximum(maximum) {}
     bool TestIsInside(int age) const { return age >= minimum && age <= maximum; }
@@ -654,7 +654,7 @@ class myFilterAge : public ChFilter {
     int maximum;
 };
 
-bool myMigrationEmployee::TestMigrationFilter(ChFilter& filter) {
+bool myMigrationEmployee::TestMigrationFilter(ChMigrationFilter& filter) {
     if (auto age_filter = dynamic_cast<myFilterAge*>(&filter))
         return age_filter->TestIsInside(age);
     return true;

@@ -376,9 +376,9 @@ static const char NVP_MIGRATION = (1 << 3);
 static const char NVP_MIGRATION_TRAVERSE = (1 << 4);
 
 /// Base class for user-defined migration filters.
-class ChApi ChFilter {
+class ChApi ChMigrationFilter {
   public:
-    virtual ~ChFilter() = default;
+    virtual ~ChMigrationFilter() = default;
 };
 
 CH_CREATE_MEMBER_DETECTOR(TestMigrationFilter)
@@ -432,7 +432,7 @@ template <class T>
 struct ChMigrationIsSharedPtr<std::shared_ptr<T>> : std::true_type {};
 
 template <class T>
-bool ChTestMigrationFilter(T& value, ChFilter* filter) {
+bool ChTestMigrationFilter(T& value, ChMigrationFilter* filter) {
     if (!filter)
         return true;
     if constexpr (std::is_pointer<T>::value || ChMigrationIsSharedPtr<T>::value) {
@@ -1086,8 +1086,8 @@ class ChApi ChArchiveOut : public ChArchive {
     bool migration_mode = false;
     bool migration_payload = false;
     bool defer_migration_removals = false;
-    ChFilter* filter_is_in_source = nullptr;
-    ChFilter* filter_is_in_destination = nullptr;
+    ChMigrationFilter* filter_is_in_source = nullptr;
+    ChMigrationFilter* filter_is_in_destination = nullptr;
     std::vector<std::function<void()>> migration_removals;
     std::vector<ChValue*> migration_owners;
     std::vector<unsigned int> migration_ordinals;
@@ -1181,8 +1181,8 @@ class ChApi ChArchiveOut : public ChArchive {
     /// Warning! If so, check your objects do not have a same tag, and never use 0 as tag.
     void SetUseGetTagAsID(bool mt) { this->use_gettag_as_id = mt; }
 
-    void SetFilterIsInSource(ChFilter& filter) { filter_is_in_source = &filter; }
-    void SetFilterIsInDestination(ChFilter& filter) { filter_is_in_destination = &filter; }
+    void SetFilterIsInSource(ChMigrationFilter& filter) { filter_is_in_source = &filter; }
+    void SetFilterIsInDestination(ChMigrationFilter& filter) { filter_is_in_destination = &filter; }
 
     bool IsMigration() const { return migration_mode; }
     bool IsMigrationSelection() const { return migration_mode && !migration_payload; }

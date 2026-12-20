@@ -136,7 +136,7 @@ class ChApi ChOverlapTestAABB : public ChOverlapTest {
 };
 
 /// Migration filter adapter for point and AABB overlap tests against a generic volume.
-class ChApi ChFilterIsInsideShape : public ChFilter {
+class ChApi ChFilterIsInsideShape : public ChMigrationFilter {
   public:
     ChFilterIsInsideShape(const ChOverlapTest& shape) : shape(shape) {}
 

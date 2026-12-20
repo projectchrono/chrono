@@ -81,7 +81,7 @@ class ChApi ChLinkBase : public ChPhysicsItem {
     virtual bool SupportsCheckpoint() const override { return true; }
 
     /// Test both endpoint positions against a migration filter.
-    bool TestMigrationFilter(ChFilter& filter);
+    bool TestMigrationFilter(ChMigrationFilter& filter);
 
     /// Method to allow serialization of transient data to archives.
     virtual void ArchiveOut(ChArchiveOut& archive_out) override;
