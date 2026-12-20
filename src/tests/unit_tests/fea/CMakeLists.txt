@@ -7,6 +7,7 @@ set(TESTS
     utest_FEA_ANCFShell_Ort
     utest_FEA_ANCFShell_OrtGrav
     utest_FEA_ANCFshell_Orientation
+    utest_FEA_ANCFshell_Layers
     utest_FEA_EASBrickIso
     utest_FEA_EASBrickIso_Grav
     utest_FEA_EASBrickMooneyR_Grav

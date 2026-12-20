@@ -235,9 +235,8 @@ ChMatrix33<> ChElementShellANCF_3833::GetPK2Stress(const double layer,
                                                    const double eta,
                                                    const double layer_zeta) {
     MatrixNx3c Sxi_D;  // Matrix of normalized shape function derivatives
-    double layer_midsurface_offset =
-        -m_thicknessZ / 2 + m_layer_zoffsets[layer] + m_layers[layer].GetThickness() / 2 + m_midsurfoffset;
-    Calc_Sxi_D(Sxi_D, xi, eta, layer_zeta, m_layers[layer].GetThickness(), layer_midsurface_offset);
+    double layer_zoffset = GetLayerZoffset(layer);
+    Calc_Sxi_D(Sxi_D, xi, eta, layer_zeta, m_layers[layer].GetThickness(), layer_zoffset);
 
     ChMatrix33<double> J_0xi;  // Element Jacobian between the reference configuration and normalized configuration
     J_0xi.noalias() = m_ebar0 * Sxi_D;
@@ -315,9 +314,8 @@ double ChElementShellANCF_3833::GetVonMissesStress(const double layer,
                                                    const double eta,
                                                    const double layer_zeta) {
     MatrixNx3c Sxi_D;  // Matrix of normalized shape function derivatives
-    double layer_midsurface_offset =
-        -m_thicknessZ / 2 + m_layer_zoffsets[layer] + m_layers[layer].GetThickness() / 2 + m_midsurfoffset;
-    Calc_Sxi_D(Sxi_D, xi, eta, layer_zeta, m_layers[layer].GetThickness(), layer_midsurface_offset);
+    double layer_zoffset = GetLayerZoffset(layer);
+    Calc_Sxi_D(Sxi_D, xi, eta, layer_zeta, m_layers[layer].GetThickness(), layer_zoffset);
 
     ChMatrix33<double> J_0xi;  // Element Jacobian between the reference configuration and normalized configuration
     J_0xi.noalias() = m_ebar0 * Sxi_D;
@@ -917,9 +915,7 @@ void ChElementShellANCF_3833::ComputeMassMatrixAndGravityForce() {
     for (size_t kl = 0; kl < m_numLayers; kl++) {
         double rho = m_layers[kl].GetMaterial()->GetDensity();  // Density of the material for the current layer
         double thickness = m_layers[kl].GetThickness();
-        double zoffset = m_layer_zoffsets[kl];
-        double layer_midsurface_offset =
-            -m_thicknessZ / 2 + m_layer_zoffsets[kl] + m_layers[kl].GetThickness() / 2 + m_midsurfoffset;
+        double layer_zoffset = GetLayerZoffset(kl);
 
         // Sum the contribution to the mass matrix and generalized force due to gravity at the current point
         for (unsigned int it_xi = 0; it_xi < GQTable->Lroots[GQ_idx_xi_eta].size(); it_xi++) {
@@ -930,11 +926,11 @@ void ChElementShellANCF_3833::ComputeMassMatrixAndGravityForce() {
                     double xi = GQTable->Lroots[GQ_idx_xi_eta][it_xi];
                     double eta = GQTable->Lroots[GQ_idx_xi_eta][it_eta];
                     double zeta = GQTable->Lroots[GQ_idx_zeta][it_zeta];
-                    double det_J_0xi = Calc_det_J_0xi(xi, eta, zeta, thickness,
-                                                      zoffset);  // determinant of the element Jacobian (volume ratio)
+                    double det_J_0xi = Calc_det_J_0xi(
+                        xi, eta, zeta, thickness, layer_zoffset);  // determinant of the element Jacobian (volume ratio)
 
                     VectorN Sxi_compact;  // Vector of the Unique Normalized Shape Functions
-                    Calc_Sxi_compact(Sxi_compact, xi, eta, zeta, thickness, layer_midsurface_offset);
+                    Calc_Sxi_compact(Sxi_compact, xi, eta, zeta, thickness, layer_zoffset);
 
                     m_GravForceScale += (GQ_weight * rho * det_J_0xi) * Sxi_compact;
                     MassMatrixCompactSquare += (GQ_weight * rho * det_J_0xi) * Sxi_compact * Sxi_compact.transpose();
@@ -978,7 +974,7 @@ void ChElementShellANCF_3833::PrecomputeInternalForceMatricesWeightsContInt() {
 
     for (size_t kl = 0; kl < m_numLayers; kl++) {
         double thickness = m_layers[kl].GetThickness();
-        double layer_midsurface_offset = -m_thicknessZ / 2 + m_layer_zoffsets[kl] + thickness / 2 + m_midsurfoffset;
+        double layer_zoffset = GetLayerZoffset(kl);
 
         for (unsigned int it_xi = 0; it_xi < GQTable->Lroots[GQ_idx_xi_eta].size(); it_xi++) {
             for (unsigned int it_eta = 0; it_eta < GQTable->Lroots[GQ_idx_xi_eta].size(); it_eta++) {
@@ -999,7 +995,7 @@ void ChElementShellANCF_3833::PrecomputeInternalForceMatricesWeightsContInt() {
                         J_0xi;  // Element Jacobian between the reference configuration and normalized configuration
                     MatrixNx3c Sxi_D;  // Matrix of normalized shape function derivatives
 
-                    Calc_Sxi_D(Sxi_D, xi, eta, zeta, thickness, layer_midsurface_offset);
+                    Calc_Sxi_D(Sxi_D, xi, eta, zeta, thickness, layer_zoffset);
                     J_0xi.noalias() = m_ebar0 * Sxi_D;
 
                     // Adjust the shape function derivative matrix to account for a potentially deformed reference state
@@ -1036,8 +1032,7 @@ void ChElementShellANCF_3833::PrecomputeInternalForceMatricesWeightsPreInt() {
 
     for (size_t kl = 0; kl < m_numLayers; kl++) {
         double thickness = m_layers[kl].GetThickness();
-        double layer_midsurface_offset =
-            -m_thicknessZ / 2 + m_layer_zoffsets[kl] + m_layers[kl].GetThickness() / 2 + m_midsurfoffset;
+        double layer_zoffset = GetLayerZoffset(kl);
 
         // =============================================================================
         // Get the stiffness tensor in 6x6 matrix form for the current layer and rotate it in the midsurface according
@@ -1118,7 +1113,7 @@ void ChElementShellANCF_3833::PrecomputeInternalForceMatricesWeightsPreInt() {
                         J_0xi;  // Element Jacobian between the reference configuration and normalized configuration
                     MatrixNx3c Sxi_D;  // Matrix of normalized shape function derivatives
 
-                    Calc_Sxi_D(Sxi_D, xi, eta, zeta, thickness, layer_midsurface_offset);
+                    Calc_Sxi_D(Sxi_D, xi, eta, zeta, thickness, layer_zoffset);
                     J_0xi.noalias() = m_ebar0 * Sxi_D;
 
                     // Adjust the shape function derivative matrix to account for a potentially deformed reference state

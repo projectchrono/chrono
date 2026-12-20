@@ -449,6 +449,13 @@ class ChApi ChElementShellANCF_3443 : public ChElementANCF,
     /// derivatives.
     void CalcCombinedCoordMatrix(MatrixNx6& ebar_ebardot);
 
+    /// Get the offset of the bottom of the given layer from the bottom of the element, including the midsurface offset.
+    /// This is the zoffset argument of the shape function methods below for that layer.
+    double GetLayerZoffset(size_t layer) const { return m_layer_zoffsets[layer] + m_midsurfoffset; }
+
+    // In the shape function methods below, thickness is the thickness of a layer (or of the whole element) and
+    // zoffset is the offset of the bottom of that layer from the bottom of the element, including the midsurface
+    // offset.  The normalized coordinate zeta spans the layer from -1 (bottom) to 1 (top).
     /// Calculate the Nx1 Compact Vector of the Normalized Shape Functions (just the unique values)
     void Calc_Sxi_compact(VectorN& Sxi_compact, double xi, double eta, double zeta, double thickness, double zoffset);
 
