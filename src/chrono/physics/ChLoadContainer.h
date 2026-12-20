@@ -59,6 +59,11 @@ class ChApi ChLoadContainer : public ChPhysicsItem {
                                     const ChVectorDynamic<>& w,  ///< the w vector
                                     const double c               ///< a scaling factor
                                     ) override;
+    virtual void IntLoadResidual_Rv(const unsigned int off,      ///< offset in R residual
+                                    ChVectorDynamic<>& R,        ///< result: the R residual, R += c*(-dF/dv)*w
+                                    const ChVectorDynamic<>& w,  ///< the w vector
+                                    const double c               ///< a scaling factor
+                                    ) override;
     virtual void IntLoadLumpedMass_Md(const unsigned int off,  ///< offset in Md vector
                                       ChVectorDynamic<>& Md,  ///< result: Md vector, diagonal of the lumped mass matrix
                                       double& err,    ///< result: not touched if lumping does not introduce errors

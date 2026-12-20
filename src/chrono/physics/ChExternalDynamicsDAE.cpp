@@ -256,6 +256,20 @@ void ChExternalDynamicsDAE::IntLoadResidual_Mv(const unsigned int off,      // o
     }
 }
 
+void ChExternalDynamicsDAE::IntLoadResidual_Rv(const unsigned int off,      // offset in R residual
+                                               ChVectorDynamic<>& R,        // result: the R residual, R += c*(-dF/dv)*w
+                                               const ChVectorDynamic<>& w,  // the w vector
+                                               const double c               // a scaling factor
+) {
+    // The force Jacobians are loaded only for a stiff model
+    if (!IsActive() || !IsStiff())
+        return;
+
+    // dF/dyd at the current state (m_J is reloaded with the system factors in LoadKRMMatrices)
+    ComputeForceJacobian(GetSystem()->GetChTime(), 0, 1);
+    R.segment(off, m_nyd) -= c * (m_J * w.segment(off, m_nyd));
+}
+
 void ChExternalDynamicsDAE::IntLoadLumpedMass_Md(
     const unsigned int off,  // offset in Md vector
     ChVectorDynamic<>& Md,   // result: Md += c * diag(M), diagonal of the lumped mass matrix
@@ -400,13 +414,13 @@ void ChExternalDynamicsDAE::ComputeForceJacobian(double time, double alpha, doub
     // If Jacobian not provided, approximate with finite differences (here, m_ny = m_nyd)
     if (!has_jac) {
         ChVectorDynamic<> F(m_nyd);
-        for (unsigned int i = 0; i < m_nyd; i++) {
+        for (unsigned int i = 0; i < m_nyd && alpha != 0; i++) {
             m_y(i) += m_FD_delta;
             CalculateForce(time, m_y, m_yd, F);
             m_J.col(i) += (F - m_F) * (alpha / m_FD_delta);
             m_y(i) -= m_FD_delta;
         }
-        for (unsigned int i = 0; i < m_nyd; i++) {
+        for (unsigned int i = 0; i < m_nyd && beta != 0; i++) {
             m_yd(i) += m_FD_delta;
             CalculateForce(time, m_y, m_yd, F);
             m_J.col(i) += (F - m_F) * (beta / m_FD_delta);

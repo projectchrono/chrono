@@ -115,6 +115,21 @@ void ChShaftsGear::IntLoadResidual_F(const unsigned int off, ChVectorDynamic<>& 
     }
 }
 
+void ChShaftsGear::IntLoadResidual_Rv(const unsigned int off,      // offset in R residual
+                                      ChVectorDynamic<>& R,        // result: the R residual, R += c*(-dF/dv)*w
+                                      const ChVectorDynamic<>& w,  // the w vector
+                                      const double c               // a scaling factor
+) {
+    // The compliant torque -damping*Cq*v has the damping matrix damping*Cq'*Cq. It enters the system matrix through
+    // the compliance set in LoadKRMMatrices, not through a KRM block.
+    if (!is_compliant)
+        return;
+
+    double Cq_w = 0;
+    constraint.AddJacobianTimesVectorInto(Cq_w, w);
+    constraint.AddJacobianTransposedTimesScalarInto(R, c * torsional_damping * Cq_w);
+}
+
 void ChShaftsGear::IntLoadConstraint_C(const unsigned int off_L,
                                        ChVectorDynamic<>& Qc,
                                        const double c,

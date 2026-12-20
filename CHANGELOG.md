@@ -5,6 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Fixed\] Damping counted twice by the linearized Euler integrators](#fixed-damping-counted-twice-by-the-linearized-euler-integrators)
   - [\[Changed\] Rate limit of the steering input of wheeled vehicles](#changed-rate-limit-of-the-steering-input-of-wheeled-vehicles)
   - [\[Fixed\] Torque converter at the speed ratio 1](#fixed-torque-converter-at-the-speed-ratio-1)
   - [\[Fixed\] Brake type of the M113 and Marder models](#fixed-brake-type-of-the-m113-and-marder-models)
@@ -171,6 +172,12 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Fixed] Damping counted twice by the linearized Euler integrators
+
+`EULER_IMPLICIT_LINEARIZED` (the default integrator) and `EULER_IMPLICIT_PROJECTED` no longer count a velocity-dependent force twice when its velocity Jacobian (its damping matrix) is in the system matrix. These integrators solve one linear system for the new velocities, with the forces evaluated at the start of the step, and the damping matrix in the system matrix applied the velocity dependence a second time: a damper acted as if its coefficient were doubled (a stiff `ChLinkTSDA` with damping ratio 0.1 decayed as with 0.2), and with `h c / m > 1` a damped velocity changed sign at every step instead of decaying. The right-hand side now includes the damping matrix times `h` times the velocities at the start of the step, so that each step is the linearization of backward Euler about the state at the start of the step; for a linear damper, the step is exactly backward Euler. Results change, and now have the intended damping, for models with the following items under these two integrators: stiff `ChLinkTSDA` (including its internal ODE states) and `ChLinkRSDA`; stiff loads (`ChLoad`, `ChLoadCustom` and `ChLoadCustomMultiple` with a damping Jacobian, for example the `ChLoadBodyBodyBushing` classes); stiff `ChExternalDynamicsODE` and `ChExternalDynamicsDAE` items (for example hydraulic actuators and `ChExternalFmu`); and `ChShaftsGear` and `ChLinkLockGear` with compliant teeth. Damping tuned against the previous behavior may need to be revised. Results do not change for models without such items, with a lumped-mass solver, or with the other integrators. FEA elements do not add this term yet, so Rayleigh damping that an element includes in its internal forces is still counted twice by these two integrators.
+
+A physics item adds the term through the new virtual function `ChPhysicsItem::IntLoadResidual_Rv`, and a load through `ChLoadBase::LoadIntLoadResidual_Rv`. Each adds the product of the item's damping matrix with a given vector, and by default adds nothing. An item that provides a velocity Jacobian, through a KRM block or otherwise, should override it, but only if that Jacobian is the derivative of a force that the item adds in `IntLoadResidual_F`.
 
 ## [Changed] Rate limit of the steering input of wheeled vehicles
 

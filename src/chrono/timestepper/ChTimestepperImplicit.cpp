@@ -553,20 +553,22 @@ void ChTimestepperEulerImplicitLinearized::OnAdvance(double dt) {
 
     Vold = V;
 
-    // solve only 1st Newton step, using v_new = 0, so  Dv = v_new , therefore
+    // Single linear solve for the new velocities, with f linearized about the old state (x_old, v_old) and
+    // x_new - x_old = dt*v_new:
+    //    f(x_new, v_new) ~ f + dF/dx*dt*v_new + dF/dv*(v_new - v_old)
+    // This gives the Anitescu/Trinkle timestepper:
     //
-    // [ M - dt*dF/dv - dt^2*dF/dx    Cq' ] [ Dv     ] = [ M*(v_old - v_new) + dt*f]
-    // [ Cq                           0   ] [ -dt*Dl ] = [ -C/dt - Ct ]
-    //
-    // becomes the Anitescu/Trinkle timestepper:
-    //
-    // [ M - dt*dF/dv - dt^2*dF/dx    Cq' ] [ v_new  ] = [ M*(v_old) + dt*f]
+    // [ M - dt*dF/dv - dt^2*dF/dx    Cq' ] [ v_new  ] = [ M*(v_old) + dt*f - dt*dF/dv*v_old ]
     // [ Cq                           0   ] [ -dt*l  ] = [ -C/dt - Ct ]
+    //
+    // The term -dt*dF/dv*v_old keeps the velocity-dependent part of f, evaluated at v_old, from being counted again
+    // through the matrix. No similar term is needed for dF/dx, which multiplies the full position increment dt*v_new.
 
     // The unknowns are the new velocities, so the constraints imposed at velocity level only enter with the term b of
     // their speed relation Cq*v + b = 0, which they load as Ct, and not with their residual, which they load as C.
     integrable->LoadResidual_F(R, dt);       // R  = df*f
     integrable->LoadResidual_Mv(R, V, 1.0);  // R += M*(v_old)
+    integrable->LoadResidual_Rv(R, V, dt);   // R += dt*(-dF/dv)*v_old
     integrable->LoadConstraint_C(Qc, 1.0 / dt, 0.0, Qc_do_clamp,
                                  Qc_clamping);    // Qc = C/dt  (sign will be flipped later in StateSolveCorrection)
     integrable->LoadConstraint_Ct(Qc, 1.0, 1.0);  // Qc += Ct  (sign will be flipped later in StateSolveCorrection)
@@ -644,12 +646,15 @@ void ChTimestepperEulerImplicitProjected::OnAdvance(double dt) {
 
     // 1. Anitescu/Trinkle timestepper (it could be without the C/dt correction):
     //
-    // [ M - dt*dF/dv - dt^2*dF/dx    Cq' ] [ v_new  ] = [ M*(v_old) + dt*f]
+    // [ M - dt*dF/dv - dt^2*dF/dx    Cq' ] [ v_new  ] = [ M*(v_old) + dt*f - dt*dF/dv*v_old ]
     // [ Cq                           0   ] [ -dt*l  ] = [ -Ct ]
+    //
+    // with f linearized about the old state, as in ChTimestepperEulerImplicitLinearized.
 
     // As in ChTimestepperEulerImplicitLinearized, the constraints imposed at velocity level only enter with their Ct
     integrable->LoadResidual_F(R, dt);                           // R  = dt*f
     integrable->LoadResidual_Mv(R, V, 1.0);                      // R += M*(v_old)
+    integrable->LoadResidual_Rv(R, V, dt);                       // R += dt*(-dF/dv)*v_old
     integrable->LoadConstraint_C(Qc, 1.0 / dt, 0.0, Qc_do_clamp, 0);  // Qc = C/dt  ...may be avoided...
     integrable->LoadConstraint_Ct(Qc, 1.0, 1.0);                      // Qc += Ct    (sign will be flipped later by StateSolveCorrection)
 

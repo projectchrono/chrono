@@ -123,6 +123,15 @@ class ChApi ChLoadBase : public ChObj {
                                         double c                     ///< scaling factor
                                         ) = 0;
 
+    /// Increment a vector R with the product of the damping matrix and a vector w, scaled by the factor c.
+    /// In other words, perform the operation: R += c*(-dQ/dv)*w.
+    /// Used by the linearized implicit Euler integrators (see ChPhysicsItem::IntLoadResidual_Rv). The damping matrix
+    /// must be the velocity Jacobian of the load Q. The default implementation does nothing.
+    virtual void LoadIntLoadResidual_Rv(ChVectorDynamic<>& R,        ///< result: the R residual, R += c*(-dQ/dv)*w
+                                        const ChVectorDynamic<>& w,  ///< the w vector
+                                        double c                     ///< scaling factor
+    ) {}
+
     /// Add the lumped mass to an Md vector, representing a mass diagonal matrix.
     /// In other words, perform the operation: Md += c*diag(M).
     /// Used by lumped explicit integrators. If mass lumping is impossible or approximate, adds scalar error to "err"
@@ -202,6 +211,13 @@ class ChApi ChLoad : public ChLoadBase {
                                         double c                     ///< scaling factor
                                         ) override;
 
+    /// Increment a vector R with the product of the damping matrix and a vector w, scaled by the factor c.
+    /// In other words, perform the operation: R += c*(-dQ/dv)*w.
+    virtual void LoadIntLoadResidual_Rv(ChVectorDynamic<>& R,        ///< result: the R residual, R += c*(-dQ/dv)*w
+                                        const ChVectorDynamic<>& w,  ///< the w vector
+                                        double c                     ///< scaling factor
+                                        ) override;
+
     /// Add the lumped mass to an Md vector, representing a mass diagonal matrix.
     /// In other words, perform the operation: Md += c*diag(M).
     /// Used by lumped explicit integrators. If mass lumping is impossible or approximate, adds scalar error to "err"
@@ -260,6 +276,13 @@ class ChApi ChLoadCustom : public ChLoadBase {
     /// This default implementation uses the computed Jacobians (if available) to extract M = -dQ/da and then calculates
     /// R += c*M*w. A derived class should override this method if an analytical expressions for c*M*w is available.
     virtual void LoadIntLoadResidual_Mv(ChVectorDynamic<>& R,        ///< result: the R residual, R += c*M*w
+                                        const ChVectorDynamic<>& w,  ///< the w vector
+                                        double c                     ///< scaling factor
+                                        ) override;
+
+    /// Increment a vector R with the product of the damping matrix and a vector w, scaled by the factor c.
+    /// In other words, perform the operation: R += c*(-dQ/dv)*w.
+    virtual void LoadIntLoadResidual_Rv(ChVectorDynamic<>& R,        ///< result: the R residual, R += c*(-dQ/dv)*w
                                         const ChVectorDynamic<>& w,  ///< the w vector
                                         double c                     ///< scaling factor
                                         ) override;
@@ -330,6 +353,13 @@ class ChApi ChLoadCustomMultiple : public ChLoadBase {
     /// This default implementation uses the computed Jacobians (if available) to extract M = -dQ/da and then calculates
     /// R += c*M*w. A derived class should override this method if an analytical expressions for c*M*w is available.
     virtual void LoadIntLoadResidual_Mv(ChVectorDynamic<>& R,        ///< result: the R residual, R += c*M*w
+                                        const ChVectorDynamic<>& w,  ///< the w vector
+                                        double c                     ///< scaling factor
+                                        ) override;
+
+    /// Increment a vector R with the product of the damping matrix and a vector w, scaled by the factor c.
+    /// In other words, perform the operation: R += c*(-dQ/dv)*w.
+    virtual void LoadIntLoadResidual_Rv(ChVectorDynamic<>& R,        ///< result: the R residual, R += c*(-dQ/dv)*w
                                         const ChVectorDynamic<>& w,  ///< the w vector
                                         double c                     ///< scaling factor
                                         ) override;

@@ -246,6 +246,7 @@ class ChApi ChExternalDynamicsDAE : public ChPhysicsItem {
                                     ChVectorDynamic<>& R,
                                     const ChVectorDynamic<>& v,
                                     const double c) override;
+    virtual void IntLoadResidual_Rv(const unsigned int off, ChVectorDynamic<>& R, const ChVectorDynamic<>& w, const double c) override;
     virtual void IntLoadLumpedMass_Md(const unsigned int off,
                                       ChVectorDynamic<>& Md,
                                       double& err,

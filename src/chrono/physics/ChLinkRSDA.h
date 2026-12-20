@@ -164,6 +164,7 @@ class ChApi ChLinkRSDA : public ChLink {
   private:
     virtual void Update(double time, UpdateFlags update_flags) override;
     virtual void IntLoadResidual_F(const unsigned int off, ChVectorDynamic<>& R, const double c) override;
+    virtual void IntLoadResidual_Rv(const unsigned int off, ChVectorDynamic<>& R, const ChVectorDynamic<>& w, const double c) override;
     virtual void ConstraintsFbLoadForces(double factor = 1) override;
 
     virtual void InjectKRMMatrices(ChSystemDescriptor& descriptor) override;
