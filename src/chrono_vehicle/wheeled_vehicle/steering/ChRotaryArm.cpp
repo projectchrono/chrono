@@ -120,8 +120,10 @@ void ChRotaryArm::Construct(std::shared_ptr<ChChassis> chassis,
 
 // -----------------------------------------------------------------------------
 void ChRotaryArm::Synchronize(double time, const DriverInputs& driver_inputs) {
+    // The derivative of the setpoint is the rate of the applied input, which checkpoints save
+    double input = UpdateInput(time, driver_inputs.m_steering);
     auto fun = std::static_pointer_cast<ChFunctionSetpoint>(m_revolute->GetAngleFunction());
-    fun->SetSetpoint(getMaxAngle() * driver_inputs.m_steering, time);
+    fun->SetSetpointAndDerivatives(getMaxAngle() * input, getMaxAngle() * GetInputRate(), 0);
 }
 
 void ChRotaryArm::InitializeInertiaProperties() {

@@ -141,8 +141,8 @@ void ChLinkField::IntLoadConstraint_Ct(const unsigned int off_L,
     double mCt = -offset_function->GetDer(this->GetChTime());
 
     if (m_field->IsFirstOrderField()) {
-        // for 1st order fields, the constraint is at speed level, so use c_vel as scaling factor
-        Qc(off_L) += c_vel * mCt;
+        // for 1st order fields, the constraint is at speed level: the time term of the relation, scaled by c_vel
+        Qc(off_L) += c_vel * (-offset_function->GetVal(this->GetChTime()));
     } else {
         // for 2nd order fields, the constraint is at position level, so use c as scaling factor
         Qc(off_L) += c * mCt;
@@ -343,8 +343,8 @@ void ChLinkFieldField::IntLoadConstraint_Ct(const unsigned int off_L,
     double mCt = -offset_function->GetDer(this->GetChTime());
 
     if (this->m_field_1->IsFirstOrderField() && this->m_field_2->IsFirstOrderField()) {
-        // for 1st order fields, the constraint is at speed level, so use c_vel as scaling factor
-        Qc(off_L) += c_vel * mCt;
+        // for 1st order fields, the constraint is at speed level: the time term of the relation, scaled by c_vel
+        Qc(off_L) += c_vel * (-offset_function->GetVal(this->GetChTime()));
     } else {
         // for 2nd order fields, the constraint is at position level, so use c as scaling factor
         Qc(off_L) += c * mCt;

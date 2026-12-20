@@ -1965,11 +1965,10 @@ void ChSystem::ComputeAssemblyResiduals() {
             C(constr->GetOffset()) = constr->GetRightHandSide();
     }
 
-    // Terms b of the velocity-level equations Cq v + b = 0: Ct, and the residuals of the constraints imposed at velocity
-    // level, as in the velocity level of the assembly analysis
+    // Terms b of the velocity-level equations Cq v + b = 0: Ct, which is the term b of the speed relation for the
+    // constraints imposed at velocity level only, as in the velocity level of the assembly analysis
     Qc.setZero();
-    LoadConstraint_Ct(Qc, 1.0, 0.0);
-    LoadConstraint_C(Qc, 0.0, 1.0);
+    LoadConstraint_Ct(Qc, 1.0, 1.0);
     IntToDescriptor(0, V, F, 0, L, Qc);
 
     for (const auto& constr : constraints) {

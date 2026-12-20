@@ -460,9 +460,10 @@ void ChTimestepperExplicitProjected::Advance(double dt) {
     this->Qc_do_clamp = true;
     // integrable->LoadResidual_F(R, dt);        // R  = dt*f  NO! effect of forces F already taken into account by the explicit stepper
     integrable->LoadResidual_Mv(R, V, 1.0);      // R += M*(v_old)
-    integrable->LoadConstraint_C(Qc, stab_factor * 1.0 / dt, stab_factor * 1.0, true,
-                                 Qc_clamping);   // Qc = C/dt   (true = clamping enabled, super handy for very small dt as often in explicit stepping)
-    integrable->LoadConstraint_Ct(Qc, 1.0, dt);  // Qc += Ct    (sign will be flipped later by StateSolveCorrection)
+    // The unknowns are the new velocities: the constraints imposed at velocity level only enter with their Ct
+    integrable->LoadConstraint_C(Qc, stab_factor * 1.0 / dt, 0.0, true,
+                                 Qc_clamping);    // Qc = C/dt   (true = clamping enabled, super handy for very small dt as often in explicit stepping)
+    integrable->LoadConstraint_Ct(Qc, 1.0, 1.0);  // Qc += Ct    (sign will be flipped later by StateSolveCorrection)
 
     integrable->StateSolveCorrection(       //
         Vend, L, R, Qc,                     // note, L as impulses, for warm starting

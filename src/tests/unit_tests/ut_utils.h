@@ -150,7 +150,7 @@ void Assert_near(const SymMat22& a, const SymMat22& b, real COMPARE_EPS = CH_REA
 
 #ifdef CHRONO_HAS_THRUST
 
-void Assert_near(const real a[], const real b[], int n, real COMPARE_EPS = CH_REAL_EPSILON) {
+void Assert_near(const real a[], const real b[], size_t n, real COMPARE_EPS = CH_REAL_EPSILON) {
     // Local copies (will be modified)
     std::vector<real> av(a, a + n);
     std::vector<real> bv(b, b + n);
@@ -158,7 +158,7 @@ void Assert_near(const real a[], const real b[], int n, real COMPARE_EPS = CH_RE
     std::sort(av.begin(), av.end());
     std::sort(bv.begin(), bv.end());
     // Loop and compare
-    for (int i = 0; i < n; i++)
+    for (size_t i = 0; i < n; i++)
         ASSERT_NEAR(av[i], bv[i], COMPARE_EPS);
 }
 
@@ -174,7 +174,7 @@ void Assert_near(const std::vector<real>& a, const std::vector<real>& b, real CO
         ASSERT_NEAR(av[i], bv[i], COMPARE_EPS);
 }
 
-void Assert_near(const real3 a[], const real3 b[], int n, real COMPARE_EPS = CH_REAL_EPSILON) {
+void Assert_near(const real3 a[], const real3 b[], size_t n, real COMPARE_EPS = CH_REAL_EPSILON) {
     // Local copies (will be modified)
     std::vector<real3> av(a, a + n);
     std::vector<real3> bv(b, b + n);
@@ -182,7 +182,7 @@ void Assert_near(const real3 a[], const real3 b[], int n, real COMPARE_EPS = CH_
     std::sort(av.begin(), av.end(), [](real3 u, real3 v) { return std::tie(u.x, u.y, u.z) < std::tie(v.x, v.y, v.z); });
     std::sort(bv.begin(), bv.end(), [](real3 u, real3 v) { return std::tie(u.x, u.y, u.z) < std::tie(v.x, v.y, v.z); });
     // Loop and compare
-    for (int i = 0; i < n; i++)
+    for (size_t i = 0; i < n; i++)
         Assert_near(av[i], bv[i], COMPARE_EPS);
 }
 

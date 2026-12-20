@@ -84,6 +84,9 @@ ChTrackAssemblyBandANCF::ChTrackAssemblyBandANCF(const std::string& name, Vehicl
       m_alpha(0.05) {}
 
 ChTrackAssemblyBandANCF::~ChTrackAssemblyBandANCF() {
+    if (!IsInitialized())
+        return;
+
     auto sys = m_track_mesh->GetSystem();
     if (sys) {
         sys->Remove(m_track_mesh);
@@ -246,6 +249,8 @@ void ChTrackAssemblyBandANCF::Initialize(std::shared_ptr<ChChassis> chassis,
                                          const ChVector3d& location,
                                          bool create_shoes) {
     ChTrackAssembly::Initialize(chassis, location, create_shoes);
+    if (!create_shoes)
+        return;
 
     auto element_type = m_shoes[0]->GetElementType();
     int element_dof = (element_type == ChTrackShoeBandANCF::ElementType::ANCF_4 ? 24 : 72);

@@ -214,10 +214,9 @@ void ChLinkMotorRotationDriveline::IntLoadConstraint_C(const unsigned int off_L,
     ChLinkMotorRotation::IntLoadConstraint_C(off_L, Qc, c, c_vel, do_clamp, recovery_clamp);
 
     unsigned int nc = mask.GetNumConstraints();
-    // the following always set zero C, so skip them ...
-    // innerconstraint1->IntLoadConstraint_C(off_L + nc + 0, Qc, c, c_vel, do_clamp, recovery_clamp);
-    // innerconstraint2->IntLoadConstraint_C(off_L + nc + 1, Qc, c, c_vel, do_clamp, recovery_clamp);
-    // ...and compute custom violation C:
+    // The 2nd shaft-3D-1D constraint is imposed at velocity level only
+    innerconstraint2->IntLoadConstraint_C(off_L + nc + 1, Qc, c, c_vel, do_clamp, recovery_clamp);
+    // The 1st one takes a custom violation C:
     double cnstr_rot_error = GetMotorAngle() - (innershaft1->GetPos() - innershaft2->GetPos());
 
     double cnstr_violation = c * cnstr_rot_error;

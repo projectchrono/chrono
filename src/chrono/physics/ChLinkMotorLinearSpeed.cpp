@@ -59,10 +59,20 @@ void ChLinkMotorLinearSpeed::Update(double time, UpdateFlags update_flags) {
         C(m_actuated_idx) = 0.0;
 }
 
+void ChLinkMotorLinearSpeed::IntLoadConstraint_C(const unsigned int off_L, ChVectorDynamic<>& Qc, const double c, const double c_vel, bool do_clamp, double recovery_clamp) {
+    ChLinkMotorLinear::IntLoadConstraint_C(off_L, Qc, c, c_vel, do_clamp, recovery_clamp);
+
+    // Without drift avoidance, the translation is imposed at velocity level only: residual of the speed relation
+    if (!avoid_position_drift && mask.GetConstraint(m_actuated_idx).IsActive()) {
+        Qc(off_L + m_actuated_idx) += c_vel * (GetMotorPosDt() - m_func->GetVal(GetChTime()));
+    }
+}
+
 void ChLinkMotorLinearSpeed::IntLoadConstraint_Ct(const unsigned int off_L, ChVectorDynamic<>& Qc, const double c, const double c_vel) {
+    // Term -f(t) of the speed relation; with drift avoidance, the constraint is at position level
     double mCt = -m_func->GetVal(GetChTime());
     if (mask.GetConstraint(m_actuated_idx).IsActive()) {
-        Qc(off_L + m_actuated_idx) += c * mCt;
+        Qc(off_L + m_actuated_idx) += (avoid_position_drift ? c : c_vel) * mCt;
     }
 }
 

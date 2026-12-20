@@ -121,8 +121,18 @@ void ChShaftsClutch::Setup() {
         }
         m_overload = overload;
     } else if (slip * m_slip_direction <= 0) {
-        // Slipping in the last step: stick again if the slip stopped or reversed
-        m_slipping = false;
+        // Slipping in the last step, and the slip stopped or reversed: stick again if the clutch can hold the shafts.
+        // The torque that holds them is estimated from the relative acceleration of the shafts at the end of the last
+        // step, in which the clutch transmitted torque_react, and from the inertias of the two shafts. If other torques
+        // reversed the slip, this estimate exceeds a limit, and the clutch slips on against the new slip.
+        const double inv_inertia = InverseInertia(shaft1, shaft2);
+        double hold = torque_react;
+        if (inv_inertia > 0)
+            hold -= GetRelativePosDt2() / inv_inertia;
+        if (hold >= low && hold <= high)
+            m_slipping = false;
+        else
+            m_slip_direction = slip < 0 ? -1 : 1;
     }
 
     if (m_slipping) {

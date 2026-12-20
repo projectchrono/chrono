@@ -28,6 +28,11 @@
 namespace chrono {
 
 /// Class for a physical system in which contact is modeled using a smooth (penalty-based) method.
+///
+/// The contact forces are computed once per step, at collision detection, and held fixed over the step, so contacts
+/// are integrated explicitly with every timestepper. The step size must resolve the contact frequencies, and HHT and
+/// Newmark need much smaller steps than the Euler implicit timesteppers unless the contacts are strongly damped. See
+/// \ref collision_smc_step "Time Step with SMC Contacts" in the collisions manual.
 class ChApi ChSystemSMC : public ChSystem {
   public:
     /// Enum for SMC contact type.

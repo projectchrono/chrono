@@ -118,10 +118,8 @@ void ChIntegrableIIorder::LoadConstraint_Bias(ChVectorDynamic<>& Qc,
     double delta = std::max(interval > 0 ? interval : 1e-6, 1e-12 * std::abs(T));
     delta = (T + delta) - T;
 
-    // Residual of the velocity-level constraint equations at the state reached after the time k * delta at fixed v. The
-    // scaling factors select the rows: Ct only for the constraints at position level (c_vel = 0), C only for the
-    // constraints at speed level (c = 0). The product Cq*v enters for all constraints, but it does not change along the
-    // motion for those at speed level.
+    // Residual Cq*v + Ct of the velocity-level constraint equations at the state reached after the time k * delta at
+    // fixed v. For the constraints imposed at velocity level only, Ct is the term b of the speed relation Cq*v + b = 0.
     auto residual = [&](double k) {
         ChState xk(x);
         if (k != 0) {
@@ -133,8 +131,7 @@ void ChIntegrableIIorder::LoadConstraint_Bias(ChVectorDynamic<>& Qc,
         ChVectorDynamic<> g;
         g.setZero(GetNumConstraints());
         LoadConstraint_Cqv(g, v, 1);
-        LoadConstraint_Ct(g, 1, 0);
-        LoadConstraint_C(g, 0, 1);
+        LoadConstraint_Ct(g, 1, 1);
         return g;
     };
 

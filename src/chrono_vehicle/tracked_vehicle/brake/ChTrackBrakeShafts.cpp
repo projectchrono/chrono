@@ -24,6 +24,9 @@ namespace vehicle {
 ChTrackBrakeShafts::ChTrackBrakeShafts(const std::string& name) : ChTrackBrake(name), m_braking(0) {}
 
 ChTrackBrakeShafts::~ChTrackBrakeShafts() {
+    if (!IsInitialized())
+        return;
+
     auto sys = m_shaft->GetSystem();
     if (sys) {
         sys->Remove(m_shaft);

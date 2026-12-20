@@ -29,6 +29,9 @@ namespace vehicle {
 ChTrackWheel::ChTrackWheel(const std::string& name) : ChPart(name), m_track(nullptr) {}
 
 ChTrackWheel::~ChTrackWheel() {
+    if (!IsInitialized())
+        return;
+
     auto sys = m_wheel->GetSystem();
     if (sys) {
         sys->Remove(m_wheel);

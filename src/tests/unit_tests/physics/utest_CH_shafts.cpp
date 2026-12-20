@@ -19,12 +19,18 @@
 #include <string>
 
 #include "chrono/core/ChDataPath.h"
+#include "chrono/functions/ChFunctionConst.h"
+#include "chrono/functions/ChFunctionInterp.h"
 #include "chrono/input_output/ChCheckpointASCII.h"
 #include "chrono/physics/ChShaftBodyConstraint.h"
 #include "chrono/physics/ChShaftsClutch.h"
 #include "chrono/physics/ChShaftsFreewheel.h"
 #include "chrono/physics/ChShaftsGear.h"
+#include "chrono/physics/ChShaftsGearbox.h"
+#include "chrono/physics/ChShaftsGearboxAngled.h"
+#include "chrono/physics/ChShaftsMotorSpeed.h"
 #include "chrono/physics/ChShaftsPlanetary.h"
+#include "chrono/physics/ChShaftsTorqueConverter.h"
 #include "chrono/physics/ChShaftsTorsionSpring.h"
 
 #include "chrono/physics/ChSystemNSC.h"
@@ -534,6 +540,28 @@ TEST_P(ChShaftsClutchTest, brake) {
     EXPECT_FALSE(m.clutch->IsSlipping());
 }
 
+TEST_P(ChShaftsClutchTest, alternating_load) {
+    // A brake (shaft 2 fixed) with the small torque limit 1 cannot hold shaft 1, which starts at the speed 0.5, against
+    // the load 10 -+ 1000, alternating from step to step. Shaft 1 slips: its speed alternates by about 1 from step to
+    // step and changes sign in the first 0.05 s, where the load, not the brake, reverses the slip. The mean of two
+    // successive speeds starts at 0.5 - 0.49 and grows at 10 per second, less the brake torque once the speed keeps its
+    // sign: it reaches 0.01 + 10 - 0.95 = 9.06 at 1 s.
+    ClutchModel m(GetParam());
+    m.shaft2->SetFixed(true);
+    m.clutch->SetTorqueLimit(1);
+    m.shaft1->SetPosDt(0.5);
+    double speed = 0.5;
+    double mean = 0;
+    for (int i = 0; i < 1000; i++) {
+        m.shaft1->SetAppliedLoad(i % 2 == 0 ? 10 - 1000 : 10 + 1000);
+        ASSERT_TRUE(m.sys.DoStepDynamics(1e-3));
+        mean = 0.5 * (speed + m.shaft1->GetPosDt());
+        speed = m.shaft1->GetPosDt();
+    }
+    EXPECT_NEAR(mean, 0.01 + 10 - 0.95, 0.1);
+    EXPECT_EQ(m.clutch->IsSlipping(), m.LinearSolver());
+}
+
 TEST_P(ChShaftsClutchTest, checkpoint_restart) {
     // A restart from a checkpoint taken while the clutch slips repeats the run (to roundoff, with iterative solvers)
     const std::string out_dir = GetChronoTestOutputPath() + "/ch_shafts/";
@@ -782,3 +810,333 @@ TEST_P(ChShaftsFreewheelTest, redundant) {
 }
 
 INSTANTIATE_TEST_SUITE_P(Physics, ChShaftsFreewheelTest, ::testing::ValuesIn(solver_cases), SolverCaseName);
+
+// -----------------------------------------------------------------------------
+// Constraints imposed at velocity level only: gearboxes with a body as truss, shaft-body couplings, and gears, planetary
+// gears and speed motors that do not track the phase or the angle. A step of any integrator, and the velocity level of
+// the assembly, remove an error of the constrained speeds: those that solve for the new velocities impose the speed
+// relations on them, and those that iterate on increments drive the residuals of the speed relations to zero.
+// -----------------------------------------------------------------------------
+
+const SolverCase speed_cases[] = {{"SparseQR_EulerLinearized", ChSolver::Type::SPARSE_QR, ChTimestepper::Type::EULER_IMPLICIT_LINEARIZED},
+                                  {"SparseQR_EulerProjected", ChSolver::Type::SPARSE_QR, ChTimestepper::Type::EULER_IMPLICIT_PROJECTED},
+                                  {"SparseQR_Euler", ChSolver::Type::SPARSE_QR, ChTimestepper::Type::EULER_IMPLICIT},
+                                  {"SparseQR_Trapezoidal", ChSolver::Type::SPARSE_QR, ChTimestepper::Type::TRAPEZOIDAL},
+                                  {"SparseQR_TrapezoidalLinearized", ChSolver::Type::SPARSE_QR, ChTimestepper::Type::TRAPEZOIDAL_LINEARIZED},
+                                  {"SparseQR_Newmark", ChSolver::Type::SPARSE_QR, ChTimestepper::Type::NEWMARK},
+                                  {"SparseQR_HHT", ChSolver::Type::SPARSE_QR, ChTimestepper::Type::HHT}};
+
+// Shafts of unit inertia joined to each other, and to a free body that spins and moves, by all the constraints imposed
+// at velocity level only, with initial speeds that violate every speed relation
+struct SpeedConstraintModel {
+    ChSystemNSC sys;
+    std::shared_ptr<ChBody> body;
+    std::shared_ptr<ChShaft> gearbox_in, gearbox_out;    // gearbox with ratio 0.24, on the body about z
+    std::shared_ptr<ChShaft> angled_in, angled_out;      // angled gearbox with ratio 2, on the body about x and y
+    std::shared_ptr<ChShaft> rotation_shaft;             // rotation of the body about rotation_dir
+    std::shared_ptr<ChShaft> translation_shaft;          // speed of a point of the body along translation_dir
+    std::shared_ptr<ChShaft> gear_in, gear_out;          // gear with ratio 3
+    std::shared_ptr<ChShaft> carrier, planet1, planet2;  // differential: w_carrier = (w_planet1 + w_planet2) / 2
+    std::shared_ptr<ChShaft> motor_out, motor_in;        // speed motor with speed 3
+    ChVector3d gearbox_dir = VECT_Z;
+    ChVector3d angled_dir1 = VECT_X;
+    ChVector3d angled_dir2 = VECT_Y;
+    ChVector3d rotation_dir = ChVector3d(0, 0.6, 0.8);
+    ChVector3d translation_dir = VECT_X;
+    ChVector3d translation_pos = ChVector3d(0.2, 0.1, -0.3);
+
+    std::shared_ptr<ChShaft> AddShaft(double speed) {
+        auto shaft = chrono_types::make_shared<ChShaft>();
+        shaft->SetInertia(1);
+        shaft->SetPosDt(speed);
+        sys.AddShaft(shaft);
+        return shaft;
+    }
+
+    explicit SpeedConstraintModel(const SolverCase& c) {
+        sys.SetGravitationalAcceleration(VNULL);
+        sys.SetSolverType(c.solver);
+        sys.SetTimestepperType(c.integrator);
+        if (auto hht = std::dynamic_pointer_cast<ChTimestepperHHT>(sys.GetTimestepper()))
+            hht->SetStepControl(false);
+
+        body = chrono_types::make_shared<ChBody>();
+        body->SetMass(2);
+        body->SetInertiaXX(ChVector3d(1, 2, 3));
+        body->SetRot(QuatFromAngleZ(CH_PI / 6));
+        body->SetPosDt(ChVector3d(1, 2, 0));
+        body->SetAngVelLocal(ChVector3d(0.5, -0.3, 0.8));
+        sys.AddBody(body);
+
+        gearbox_in = AddShaft(10);
+        gearbox_out = AddShaft(0);
+        auto gearbox = chrono_types::make_shared<ChShaftsGearbox>();
+        gearbox->Initialize(gearbox_in, gearbox_out, body, gearbox_dir);
+        gearbox->SetTransmissionRatio(0.24);
+        sys.Add(gearbox);
+
+        angled_in = AddShaft(3);
+        angled_out = AddShaft(-1);
+        auto angled = chrono_types::make_shared<ChShaftsGearboxAngled>();
+        angled->Initialize(angled_in, angled_out, body, angled_dir1, angled_dir2);
+        angled->SetTransmissionRatio(2);
+        sys.Add(angled);
+
+        rotation_shaft = AddShaft(4);
+        auto rotation = chrono_types::make_shared<ChShaftBodyRotation>();
+        rotation->Initialize(rotation_shaft, body, rotation_dir);
+        sys.Add(rotation);
+
+        translation_shaft = AddShaft(0);
+        auto translation = chrono_types::make_shared<ChShaftBodyTranslation>();
+        translation->Initialize(translation_shaft, body, translation_dir, translation_pos);
+        sys.Add(translation);
+
+        gear_in = AddShaft(1);
+        gear_out = AddShaft(0);
+        auto gear = chrono_types::make_shared<ChShaftsGear>();
+        gear->Initialize(gear_in, gear_out);
+        gear->SetTransmissionRatio(3);
+        gear->AvoidPhaseDrift(false);
+        sys.Add(gear);
+
+        carrier = AddShaft(1);
+        planet1 = AddShaft(4);
+        planet2 = AddShaft(0);
+        auto planetary = chrono_types::make_shared<ChShaftsPlanetary>();
+        planetary->Initialize(carrier, planet1, planet2);
+        planetary->SetTransmissionRatios(1, -0.5, -0.5);
+        planetary->AvoidPhaseDrift(false);
+        sys.Add(planetary);
+
+        motor_out = AddShaft(0);
+        motor_in = AddShaft(0);
+        auto motor = chrono_types::make_shared<ChShaftsMotorSpeed>();
+        motor->Initialize(motor_out, motor_in);
+        motor->SetSpeedFunction(chrono_types::make_shared<ChFunctionConst>(3));
+        motor->AvoidDrift(false);
+        sys.Add(motor);
+    }
+
+    // Residuals of the speed relations, as the left-hand sides of the constraint equations
+    std::vector<double> SpeedResiduals() const {
+        ChVector3d w = body->GetAngVelLocal();
+        ChVector3d v = body->GetPosDt();
+        return {0.24 * gearbox_in->GetPosDt() - gearbox_out->GetPosDt() + 0.76 * Vdot(gearbox_dir, w),
+                2 * angled_in->GetPosDt() - angled_out->GetPosDt() + Vdot(2 * angled_dir1 - angled_dir2, w),
+                Vdot(Vnorm(rotation_dir), w) - rotation_shaft->GetPosDt(),
+                Vdot(body->TransformDirectionLocalToParent(translation_dir), v) + Vdot(Vcross(translation_pos, translation_dir), w) - translation_shaft->GetPosDt(),
+                3 * gear_in->GetPosDt() - gear_out->GetPosDt(),
+                carrier->GetPosDt() - 0.5 * planet1->GetPosDt() - 0.5 * planet2->GetPosDt(),
+                motor_out->GetPosDt() - motor_in->GetPosDt() - 3};
+    }
+
+    // Residuals of the speed relations differentiated in time, as the left-hand sides of the acceleration-level
+    // constraint equations; for the point of the body, d/dt (R d) = R (w x d) with the angular velocity w in the body frame
+    std::vector<double> AccelerationResiduals() const {
+        ChVector3d w = body->GetAngVelLocal();
+        ChVector3d wdt = body->GetAngAccLocal();
+        ChVector3d v = body->GetPosDt();
+        ChVector3d vdt = body->GetPosDt2();
+        return {0.24 * gearbox_in->GetPosDt2() - gearbox_out->GetPosDt2() + 0.76 * Vdot(gearbox_dir, wdt),
+                2 * angled_in->GetPosDt2() - angled_out->GetPosDt2() + Vdot(2 * angled_dir1 - angled_dir2, wdt),
+                Vdot(Vnorm(rotation_dir), wdt) - rotation_shaft->GetPosDt2(),
+                Vdot(body->TransformDirectionLocalToParent(Vcross(w, translation_dir)), v) + Vdot(body->TransformDirectionLocalToParent(translation_dir), vdt) +
+                    Vdot(Vcross(translation_pos, translation_dir), wdt) - translation_shaft->GetPosDt2(),
+                3 * gear_in->GetPosDt2() - gear_out->GetPosDt2(),
+                carrier->GetPosDt2() - 0.5 * planet1->GetPosDt2() - 0.5 * planet2->GetPosDt2(),
+                motor_out->GetPosDt2() - motor_in->GetPosDt2()};
+    }
+};
+
+class ChShaftsSpeedConstraintTest : public ::testing::TestWithParam<SolverCase> {};
+
+TEST_P(ChShaftsSpeedConstraintTest, speed_errors) {
+    SpeedConstraintModel m(GetParam());
+    for (double res : m.SpeedResiduals())
+        ASSERT_GT(std::abs(res), 0.1);
+
+    // The integrators that solve one linear system per step take the Jacobians at the start of the step (or at a
+    // predicted state), so the relation of the point of the body (index 3), whose Jacobian turns with the body, holds to
+    // first order in the step size
+    auto type = GetParam().integrator;
+    bool linearized =
+        type == ChTimestepper::Type::EULER_IMPLICIT_LINEARIZED || type == ChTimestepper::Type::EULER_IMPLICIT_PROJECTED || type == ChTimestepper::Type::TRAPEZOIDAL_LINEARIZED;
+    auto tolerance = [&](size_t i) { return i == 3 && linearized ? 2e-3 : 1e-6; };
+
+    // One step removes the errors, and the speed relations hold while the body spins and moves
+    ASSERT_TRUE(m.sys.DoStepDynamics(1e-3));
+    auto res1 = m.SpeedResiduals();
+    for (size_t i = 0; i < res1.size(); i++)
+        EXPECT_NEAR(res1[i], 0, tolerance(i)) << "after one step, relation " << i;
+
+    while (m.sys.GetChTime() < 0.2 - 1e-9)
+        ASSERT_TRUE(m.sys.DoStepDynamics(1e-3));
+    auto res2 = m.SpeedResiduals();
+    for (size_t i = 0; i < res2.size(); i++)
+        EXPECT_NEAR(res2[i], 0, tolerance(i)) << "at 0.2 s, relation " << i;
+}
+
+TEST_P(ChShaftsSpeedConstraintTest, overwritten_speed) {
+    // An input shaft driven by the torque T = 500 through a gearbox with ratio t = 0.24 on a fixed truss, with the speed
+    // of the output shaft set to zero before every step, as by a shaft transmission on a driveline that keeps it still.
+    // Through the stopped output shaft, the gearbox holds the input shaft: in each step of size h, the input shaft
+    // reaches the speed h T / (J t^2) = 8.681, with J = 0.5 the inertia of each shaft, at which the gearbox passes the
+    // torque T / t = 2083.3 to the output shaft.
+    ChSystemNSC sys;
+    sys.SetGravitationalAcceleration(VNULL);
+    sys.SetSolverType(GetParam().solver);
+    sys.SetTimestepperType(GetParam().integrator);
+    if (auto hht = std::dynamic_pointer_cast<ChTimestepperHHT>(sys.GetTimestepper()))
+        hht->SetStepControl(false);
+    auto truss = chrono_types::make_shared<ChBody>();
+    truss->SetFixed(true);
+    sys.AddBody(truss);
+    auto input = chrono_types::make_shared<ChShaft>();
+    input->SetInertia(0.5);
+    input->SetAppliedLoad(500);
+    sys.AddShaft(input);
+    auto output = chrono_types::make_shared<ChShaft>();
+    output->SetInertia(0.5);
+    sys.AddShaft(output);
+    auto gearbox = chrono_types::make_shared<ChShaftsGearbox>();
+    ChVector3d dir = VECT_X;
+    gearbox->Initialize(input, output, truss, dir);
+    gearbox->SetTransmissionRatio(0.24);
+    sys.Add(gearbox);
+
+    const double step = 5e-4;
+    while (sys.GetChTime() < 0.3 - 1e-9) {
+        output->SetPosDt(0);
+        ASSERT_TRUE(sys.DoStepDynamics(step));
+    }
+    EXPECT_NEAR(0.24 * input->GetPosDt() - output->GetPosDt(), 0, 1e-6);
+    EXPECT_NEAR(input->GetPosDt(), step * 500 / (0.5 * 0.24 * 0.24), 1e-2 * 8.681);
+    EXPECT_NEAR(gearbox->GetReaction2(), 500 / 0.24, 1e-2 * 2083.3);
+}
+
+INSTANTIATE_TEST_SUITE_P(Physics, ChShaftsSpeedConstraintTest, ::testing::ValuesIn(speed_cases), SolverCaseName);
+
+TEST(ChShaftsSpeedConstraint, assembly) {
+    // The velocity level of the assembly removes the errors of the constrained speeds, and its acceleration level
+    // satisfies the speed relations differentiated in time, including the term of the point of the body that turns
+    // with it
+    SpeedConstraintModel m(speed_cases[0]);
+    ASSERT_EQ(m.sys.DoAssembly(AssemblyAnalysis::Level::VELOCITY | AssemblyAnalysis::Level::ACCELERATION), AssemblyAnalysis::ExitFlag::SUCCESS);
+    auto res = m.SpeedResiduals();
+    for (size_t i = 0; i < res.size(); i++)
+        EXPECT_NEAR(res[i], 0, 1e-10) << "speed relation " << i;
+    auto acc = m.AccelerationResiduals();
+    for (size_t i = 0; i < acc.size(); i++)
+        EXPECT_NEAR(acc[i], 0, 1e-6) << "acceleration relation " << i;
+}
+
+// -----------------------------------------------------------------------------
+// Torque converter with the maps of the HMMWV automatic transmission, whose capacity factor stays finite at the speed
+// ratio 1. The impeller (inertia 0.5) drives the turbine (inertia 0.3); the stator is fixed. A converter transmits no
+// torque without slip, so its torques change sign continuously at the speed ratio 1, where the power flow reverses.
+// -----------------------------------------------------------------------------
+
+struct ConverterModel {
+    ChSystemNSC sys;
+    std::shared_ptr<ChShaft> impeller;
+    std::shared_ptr<ChShaft> turbine;
+    std::shared_ptr<ChShaftsTorqueConverter> converter;
+
+    explicit ConverterModel(ChTimestepper::Type type) {
+        sys.SetSolverType(ChSolver::Type::SPARSE_LU);
+        sys.SetTimestepperType(type);
+        if (auto integrator = std::dynamic_pointer_cast<ChTimestepperImplicit>(sys.GetTimestepper())) {
+            integrator->SetStepControl(false);
+            integrator->SetMaxIters(50);
+            integrator->SetAbsTolerances(1e-4, 1e2);
+        }
+
+        impeller = chrono_types::make_shared<ChShaft>();
+        impeller->SetInertia(0.5);
+        sys.AddShaft(impeller);
+        turbine = chrono_types::make_shared<ChShaft>();
+        turbine->SetInertia(0.3);
+        sys.AddShaft(turbine);
+        auto stator = chrono_types::make_shared<ChShaft>();
+        stator->SetFixed(true);
+        sys.AddShaft(stator);
+
+        auto capacity = chrono_types::make_shared<ChFunctionInterp>();
+        capacity->AddPoint(0.00, 15);
+        capacity->AddPoint(0.25, 15);
+        capacity->AddPoint(0.50, 15);
+        capacity->AddPoint(0.75, 16);
+        capacity->AddPoint(0.90, 18);
+        capacity->AddPoint(1.00, 35);
+        auto ratio = chrono_types::make_shared<ChFunctionInterp>();
+        ratio->AddPoint(0.00, 2.00);
+        ratio->AddPoint(0.25, 1.80);
+        ratio->AddPoint(0.50, 1.50);
+        ratio->AddPoint(0.75, 1.15);
+        ratio->AddPoint(1.00, 1.00);
+
+        converter = chrono_types::make_shared<ChShaftsTorqueConverter>();
+        converter->Initialize(impeller, turbine, stator);
+        converter->SetCurveCapacityFactor(capacity);
+        converter->SetCurveTorqueRatio(ratio);
+        sys.Add(converter);
+    }
+
+    // Torques of the converter on the impeller and on the turbine at the given speeds
+    std::pair<double, double> Torques(double impeller_speed, double turbine_speed) {
+        impeller->SetPosDt(impeller_speed);
+        turbine->SetPosDt(turbine_speed);
+        converter->Update(0, UpdateFlags::UPDATE_ALL);
+        return {converter->GetTorqueReactionOnInput(), converter->GetTorqueReactionOnOutput()};
+    }
+};
+
+TEST(ChShaftsTorqueConverter, continuous_at_coupling) {
+    // Away from the speed ratio 1, the torques follow the maps: at the speed ratio 0.5, the torque on the impeller is
+    // -(100 / 15)^2, and the torque on the turbine 1.5 times its opposite
+    ConverterModel m(ChTimestepper::Type::EULER_IMPLICIT_LINEARIZED);
+    auto half = m.Torques(100, 50);
+    EXPECT_NEAR(half.first, -std::pow(100.0 / 15, 2), 1e-9);
+    EXPECT_NEAR(half.second, 1.5 * std::pow(100.0 / 15, 2), 1e-9);
+
+    // Just below and just above the speed ratio 1, the torques vanish
+    auto below = m.Torques(100, 100 * (1 - 1e-6));
+    auto above = m.Torques(100, 100 * (1 + 1e-6));
+    EXPECT_NEAR(below.first, 0, 1e-3);
+    EXPECT_NEAR(below.second, 0, 1e-3);
+    EXPECT_NEAR(above.first, 0, 1e-3);
+    EXPECT_NEAR(above.second, 0, 1e-3);
+}
+
+class ChShaftsTorqueConverterTest : public ::testing::TestWithParam<ChTimestepper::Type> {};
+
+TEST_P(ChShaftsTorqueConverterTest, unloaded_turbine) {
+    // The impeller, driven by the torque 100, starts at the speed 100 and the turbine at rest. Once the turbine has
+    // caught up, both accelerate at 100 / (0.5 + 0.3) = 125, the turbine slightly slower than the impeller, which
+    // transmits it the torque 0.3 * 125 = 37.5. The Newton iterations of the implicit integrators converge at every step.
+    ConverterModel m(GetParam());
+    m.impeller->SetAppliedLoad(100);
+    m.impeller->SetPosDt(100);
+    double speed = 0;
+    for (int i = 0; i < 3000; i++) {
+        if (i == 2900)
+            speed = m.turbine->GetPosDt();
+        ASSERT_TRUE(m.sys.DoStepDynamics(1e-3));
+    }
+    EXPECT_NEAR((m.turbine->GetPosDt() - speed) / 0.1, 125, 0.5);
+    EXPECT_NEAR(m.converter->GetTorqueReactionOnOutput(), 37.5, 0.5);
+    EXPECT_GT(m.converter->GetSpeedRatio(), 0.98);
+    EXPECT_LT(m.converter->GetSpeedRatio(), 1);
+    if (auto integrator = std::dynamic_pointer_cast<ChTimestepperImplicit>(m.sys.GetTimestepper()))
+        EXPECT_EQ(integrator->GetNumTerminated(), 0u);
+}
+
+static std::string ConverterCaseName(const ::testing::TestParamInfo<ChTimestepper::Type>& info) {
+    return ChTimestepper::GetTypeAsString(info.param);
+}
+
+INSTANTIATE_TEST_SUITE_P(Physics,
+                         ChShaftsTorqueConverterTest,
+                         ::testing::Values(ChTimestepper::Type::EULER_IMPLICIT_LINEARIZED, ChTimestepper::Type::EULER_IMPLICIT, ChTimestepper::Type::HHT),
+                         ConverterCaseName);

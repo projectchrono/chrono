@@ -30,6 +30,9 @@ namespace vehicle {
 ChRotationalDamperSuspension::ChRotationalDamperSuspension(const std::string& name, bool has_shock, bool lock_arm) : ChTrackSuspension(name, has_shock, lock_arm) {}
 
 ChRotationalDamperSuspension::~ChRotationalDamperSuspension() {
+    if (!IsInitialized())
+        return;
+
     auto sys = m_arm->GetSystem();
     if (sys) {
         sys->Remove(m_arm);

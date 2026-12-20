@@ -12,6 +12,7 @@
 // Authors: Alessandro Tasora, Radu Serban, Rainer Gericke
 // =============================================================================
 
+#include <algorithm>
 #include <cmath>
 
 #include "chrono/physics/ChShaft.h"
@@ -22,6 +23,9 @@ namespace chrono {
 
 // Register into the object factory, to enable run-time dynamic creation and persistence
 CH_FACTORY_REGISTER(ChShaftsTorqueConverter)
+
+// Within this distance of the speed ratio 1, the converter torque is scaled down linearly to zero at the speed ratio 1
+static const double coupling_band = 0.02;
 
 ChShaftsTorqueConverter::ChShaftsTorqueConverter()
     : shaft1(NULL),
@@ -89,6 +93,11 @@ void ChShaftsTorqueConverter::Update(double time, UpdateFlags update_flags) {
     // Compute actual speed ratio
     double mR = GetSpeedRatio();
 
+    // Without slip, the converter transmits no torque, whatever the capacity factor curve gives at the speed ratio 1.
+    // Within coupling_band of the speed ratio 1, the torque is scaled down linearly to zero, so that it changes sign
+    // continuously where the power flow reverses.
+    const double fade = std::min(1.0, std::abs(1 - mR) / coupling_band);
+
     // The speed ratio must always be in the [0...1] range,
     // anyway let's correct singular cases:
 
@@ -121,7 +130,7 @@ void ChShaftsTorqueConverter::Update(double time, UpdateFlags update_flags) {
     double mT = T->GetVal(mR);
 
     // compute input torque (with minus sign because applied TO input thaft)
-    torque_in = -std::pow((shaft1->GetPosDt() / mK), 2);
+    torque_in = -std::pow((shaft1->GetPosDt() / mK), 2) * fade;
 
     if (state_warning_reverseflow)
         torque_in = -torque_in;

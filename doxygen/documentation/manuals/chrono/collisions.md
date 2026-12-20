@@ -20,7 +20,7 @@ As described in the [ChSystem manual](@ref manual_ChSystem), Chrono can setup tw
 - \ref chrono::ChSystemSMC "ChSystemSMC" implements **SMooth Contacts** (SMC):
   + contacts reaction forces are computed based on the interpenetration of the bodies, multiplied by a compliance/stiffness term (penalty approach);
   + the contact stiffness is an artificial term, usually empirically related to the material stiffness;
-  + shorter timesteps are required, especially for harder contact stiffness;
+  + shorter timesteps are required, especially for harder contact stiffness (see [Time Step with SMC Contacts](@ref collision_smc_step));
   + no VI solvers are required
 
 Users should carefully consider which system fits better their needs, since timesteps might differ up to two or three orders of magnitude. On the contrary, the two system types are completely equivalent if no collisions are involved.
@@ -144,6 +144,47 @@ Chrono can handle two different contact formulations - Non Smooth Contacts (**NS
 <div class="ce-warning"> 
 When a body is copied (copy-constructed) or Cloned, what gets copied of the ChContactMaterial is the pointer, not the object itself. This means that two copied bodies will share the same instance of ChContactMaterial, meaning that any change on the material of an object is reflected also to all the copied ones.
 </div> 
+
+# Time Step with SMC Contacts {#collision_smc_step}
+
+A \ref chrono::ChSystemSMC "ChSystemSMC" computes the force of each contact once per call to `ChSystem::DoStepDynamics`, at the collision detection, from the state at the beginning of the step.
+It keeps the force fixed over the whole step, including the Newton iterations of the implicit integrators and any internal substeps, so contacts are integrated explicitly, whichever integrator is used.
+This limits the step size \f$h\f$ passed to `DoStepDynamics`.
+
+Consider a contact of stiffness \f$k\f$ and damping coefficient \f$c\f$ between two bodies of effective mass \f$m = m_1 m_2 / (m_1 + m_2)\f$ (the mass of the moving body when the other one is fixed).
+Its natural frequency is \f$\omega = \sqrt{k / m}\f$ and its damping ratio is \f$\zeta = c / (2 m \omega)\f$.
+Most integrators apply the fixed force as if it were evaluated a time \f$\lambda h\f$ late, which acts as a negative damping of about \f$\lambda k h\f$.
+This offsets the contact damping \f$c\f$, and oscillations of the contact grow once
+\f[
+h > \frac{2 \zeta}{\lambda \omega}
+\f]
+
+| Integrator (`ChTimestepper::Type`) | Lag factor \f$\lambda\f$ | Step limit |
+|---|---|---|
+| `EULER_IMPLICIT_LINEARIZED` (default), `EULER_IMPLICIT`, `EULER_IMPLICIT_PROJECTED` | \f$0\f$ | \f$h < 2 (\sqrt{1 + \zeta^2} - \zeta) / \omega\f$ |
+| `HHT` (parameter \f$\alpha\f$, default \f$-0.2\f$) | \f$1 + \alpha\f$ | \f$h < 2 \zeta / ((1 + \alpha) \omega)\f$ |
+| `NEWMARK` (parameter \f$\gamma\f$, default \f$0.6\f$) | \f$3/2 - \gamma\f$ | \f$h < 2 \zeta / ((3/2 - \gamma) \omega)\f$ |
+| `TRAPEZOIDAL`, `TRAPEZOIDAL_LINEARIZED`, `RUNGE_KUTTA`, `HEUN` | \f$1/2\f$ | \f$h < 4 \zeta / \omega\f$ |
+| `EULER_EXPLICIT_II`, `LEAPFROG` | \f$1\f$ | \f$h < 2 \zeta / \omega\f$ |
+
+The Euler implicit integrators introduce no lag: their limit is the explicit stability limit of the contact spring, close to \f$2/\omega\f$ for a lightly damped contact.
+The limits of the other integrators hold for damping ratios up to about 0.3.
+With more damping they overestimate the stable step, and every integrator needs a step of the order of \f$1/\omega\f$.
+
+With the default contact force model (`ChSystemSMC::Hertz`, with coefficients computed from the material properties), the damping ratio depends only on the coefficient of restitution \f$e\f$ of the contact:
+\f[
+\zeta = \sqrt{\frac{5}{6}} \frac{|\ln e|}{\sqrt{\pi^2 + \ln^2 e}}
+\f]
+The `Hooke` model has the same damping ratio without the factor \f$\sqrt{5/6}\f$.
+A Hertz contact stiffens as its overlap \f$\delta\f$ grows: for a body of mass \f$m\f$ resting under gravity on a fixed surface, \f$k = 1.5\, m g / \delta\f$ and \f$\omega = \sqrt{1.5\, g / \delta}\f$, with \f$g\f$ the gravitational acceleration (\f$\omega = \sqrt{g / \delta}\f$ with the `Hooke` model).
+
+For example, a restitution of 0.75 gives \f$\zeta = 0.083\f$: HHT (\f$\alpha = -0.2\f$) then needs \f$h < 0.21 / \omega\f$, about 9 times less than the Euler implicit integrators (\f$h < 1.84 / \omega\f$).
+The default restitution, 0.4, gives \f$\zeta = 0.26\f$, and HHT needs \f$h < 0.64 / \omega\f$, 2.4 times less than the Euler implicit integrators (\f$h < 1.55 / \omega\f$).
+HHT allows the step of the Euler implicit integrators only for damping ratios of about 0.5 or more, that is, a restitution of about 0.1 or less.
+
+These estimates assume a contact at rest with small oscillations.
+Impacts and larger loads increase the overlap of a Hertz contact, and with it \f$\omega\f$; friction, bodies with several contacts, and loss of contact can also move the limits.
+Treat them as a starting point and confirm the choice of step by halving it.
 
 # Collision Tolerances {#collision_tolerances}
 

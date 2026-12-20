@@ -66,8 +66,9 @@ double terrainHeight = 0;
 double terrainLength = 200.0;  // size in X direction
 double terrainWidth = 50.0;   // size in Y direction
 
-// Simulation step size
-double step_size = 5e-4;
+// Simulation step sizes
+double step_size_NSC = 5e-4;
+double step_size_SMC = 2.5e-4;
 
 // Use HHT + MKL
 bool use_mkl = false;
@@ -102,7 +103,7 @@ int main(int argc, char* argv[]) {
     CollisionType chassis_collision_type = CollisionType::NONE;
     ////TrackShoeType shoe_type = TrackShoeType::SINGLE_PIN;
     ////DrivelineTypeTV driveline_type = DrivelineTypeTV::SIMPLE;
-    BrakeType brake_type = BrakeType::SIMPLE;
+    BrakeType brake_type = BrakeType::SHAFTS;
     EngineModelType engine_type = EngineModelType::SIMPLE;
     TransmissionModelType transmission_type = TransmissionModelType::AUTOMATIC_SIMPLE_MAP;
 
@@ -291,6 +292,7 @@ int main(int argc, char* argv[]) {
     // Solver and integrator settings
     // ------------------------------
 
+    double step_size = contact_method == ChContactMethod::NSC ? step_size_NSC : step_size_SMC;
     switch (contact_method) {
         case ChContactMethod::NSC:
             std::cout << "Use NSC" << std::endl;

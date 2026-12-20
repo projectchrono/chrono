@@ -456,14 +456,15 @@ void ChTimestepperEulerImplicit::OnAdvance(double dt) {
         integrable->LoadConstraint_C(Qc, 1.0 / dt, 1.0, Qc_do_clamp,
                                      Qc_clamping);  // Qc= C/dt  (sign flipped later in StateSolveCorrection), for vel constraints Qc= C
 
-        // Convergence test on the dynamics residual and the position-level constraint violation C = dt*Qc
+        // Convergence test on the dynamics residual and the position-level constraint violation C = dt*Qc, skipped at
+        // the starting point of the iteration, where R = dt*f measures the forces rather than an error
         R_nrm = R.lpNorm<Eigen::Infinity>();
         C_nrm = dt * Qc.lpNorm<Eigen::Infinity>();
 
         if (verbose)
             cout << " Euler iteration=" << iteration << "  |R|=" << R_nrm << "  |C|=" << C_nrm << endl;
 
-        if (R_nrm < abstolS && C_nrm < abstolS) {
+        if (iteration > 0 && R_nrm < abstolS && C_nrm < abstolS) {
             converged = true;
             break;
         }
@@ -562,11 +563,13 @@ void ChTimestepperEulerImplicitLinearized::OnAdvance(double dt) {
     // [ M - dt*dF/dv - dt^2*dF/dx    Cq' ] [ v_new  ] = [ M*(v_old) + dt*f]
     // [ Cq                           0   ] [ -dt*l  ] = [ -C/dt - Ct ]
 
+    // The unknowns are the new velocities, so the constraints imposed at velocity level only enter with the term b of
+    // their speed relation Cq*v + b = 0, which they load as Ct, and not with their residual, which they load as C.
     integrable->LoadResidual_F(R, dt);       // R  = df*f
     integrable->LoadResidual_Mv(R, V, 1.0);  // R += M*(v_old)
-    integrable->LoadConstraint_C(Qc, 1.0 / dt, 1.0, Qc_do_clamp,
-                                 Qc_clamping);  // Qc = C/dt  (sign will be flipped later in StateSolveCorrection) (for vel constr. Qc = C)
-    integrable->LoadConstraint_Ct(Qc, 1.0, dt); // Qc += Ct  (sign will be flipped later in StateSolveCorrection) (for vel constr. Qc += Ct*h)
+    integrable->LoadConstraint_C(Qc, 1.0 / dt, 0.0, Qc_do_clamp,
+                                 Qc_clamping);    // Qc = C/dt  (sign will be flipped later in StateSolveCorrection)
+    integrable->LoadConstraint_Ct(Qc, 1.0, 1.0);  // Qc += Ct  (sign will be flipped later in StateSolveCorrection)
 
     integrable->StateSolveCorrection(       //
         V, L, R, Qc,                        //
@@ -644,10 +647,11 @@ void ChTimestepperEulerImplicitProjected::OnAdvance(double dt) {
     // [ M - dt*dF/dv - dt^2*dF/dx    Cq' ] [ v_new  ] = [ M*(v_old) + dt*f]
     // [ Cq                           0   ] [ -dt*l  ] = [ -Ct ]
 
+    // As in ChTimestepperEulerImplicitLinearized, the constraints imposed at velocity level only enter with their Ct
     integrable->LoadResidual_F(R, dt);                           // R  = dt*f
     integrable->LoadResidual_Mv(R, V, 1.0);                      // R += M*(v_old)
-    integrable->LoadConstraint_C(Qc, 1.0 / dt, 1.0, Qc_do_clamp, 0);  // Qc = C/dt  ...may be avoided...
-    integrable->LoadConstraint_Ct(Qc, 1.0, dt);  // Qc += Ct    (sign will be flipped later by StateSolveCorrection)
+    integrable->LoadConstraint_C(Qc, 1.0 / dt, 0.0, Qc_do_clamp, 0);  // Qc = C/dt  ...may be avoided...
+    integrable->LoadConstraint_Ct(Qc, 1.0, 1.0);                      // Qc += Ct    (sign will be flipped later by StateSolveCorrection)
 
     integrable->StateSolveCorrection(       //
         V, L, R, Qc,                        //
@@ -787,14 +791,15 @@ void ChTimestepperTrapezoidal::OnAdvance(double dt) {
         integrable->LoadConstraint_C(Qc, 1.0 / dt, 1.0, Qc_do_clamp,
                                      Qc_clamping);  // Qc= C/dt  (sign will be flipped later in StateSolveCorrection)
 
-        // Convergence test on the dynamics residual and the position-level constraint violation C = dt*Qc
+        // Convergence test on the dynamics residual and the position-level constraint violation C = dt*Qc, skipped at
+        // the starting point of the iteration, where R = dt/2*(f_old + f_new) measures the forces rather than an error
         R_nrm = R.lpNorm<Eigen::Infinity>();
         C_nrm = dt * Qc.lpNorm<Eigen::Infinity>();
 
         if (verbose)
             cout << " Trapezoidal iteration=" << iteration << "  |R|=" << R_nrm << "  |C|=" << C_nrm << endl;
 
-        if (R_nrm < abstolS && C_nrm < abstolS) {
+        if (iteration > 0 && R_nrm < abstolS && C_nrm < abstolS) {
             converged = true;
             break;
         }
@@ -1028,14 +1033,15 @@ void ChTimestepperNewmark::OnAdvance(double dt) {
             Qc_do_clamp,
             Qc_clamping);  //  Qc = 1/(beta*dt^2)*C  (sign will be flipped later in StateSolveCorrection)
 
-        // Convergence test on the dynamics residual and the position-level constraint violation C = beta*dt^2*Qc
+        // Convergence test on the dynamics residual and the position-level constraint violation C = beta*dt^2*Qc,
+        // skipped at the starting point of the iteration, where R = f measures the forces rather than an error
         R_nrm = R.lpNorm<Eigen::Infinity>();
         C_nrm = beta * dt * dt * Qc.lpNorm<Eigen::Infinity>();
 
         if (verbose)
             cout << " Newmark iteration=" << iteration << "  |R|=" << R_nrm << "  |C|=" << C_nrm << endl;
 
-        if (R_nrm < abstolS && C_nrm < abstolS) {
+        if (iteration > 0 && R_nrm < abstolS && C_nrm < abstolS) {
             if (verbose) {
                 cout << " Newmark NR converged (" << iteration << ")."
                      << "  T = " << T + dt << "  h = " << dt << endl;

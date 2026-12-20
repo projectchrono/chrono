@@ -262,8 +262,10 @@ void ChPitmanArmShafts::Construct(std::shared_ptr<ChChassis> chassis,
 
 // -----------------------------------------------------------------------------
 void ChPitmanArmShafts::Synchronize(double time, const DriverInputs& driver_inputs) {
+    // The derivative of the setpoint is the rate of the applied input, which checkpoints save
+    double input = UpdateInput(time, driver_inputs.m_steering);
     auto fun = std::static_pointer_cast<ChFunctionSetpoint>(m_shaft_motor->GetPositionFunction());
-    fun->SetSetpoint(getMaxAngle() * driver_inputs.m_steering, time);
+    fun->SetSetpointAndDerivatives(getMaxAngle() * input, getMaxAngle() * GetInputRate(), 0);
 }
 
 void ChPitmanArmShafts::InitializeInertiaProperties() {

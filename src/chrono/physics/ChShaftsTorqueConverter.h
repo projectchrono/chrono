@@ -26,6 +26,9 @@ namespace chrono {
 /// multiplicative effect becomes closer to unity when the slippage is almost null; so it is similar to a
 /// variable-transmission-ratio gearbox, and just like any gearbox it requires a truss (the 'stator') that gets some
 /// torque. When the vehicle is coasting, the stator is always inactive, then the output torque cannot be increased.
+/// Without slip, the converter transmits no torque: within 0.02 of the speed ratio 1, its torque is scaled down linearly
+/// to zero, whatever the capacity factor curve gives there, so that the torque changes sign continuously when the power
+/// flow reverses (speed ratio above 1).
 /// Note: it can work only in a given direction.
 class ChApi ChShaftsTorqueConverter : public ChPhysicsItem {
   public:

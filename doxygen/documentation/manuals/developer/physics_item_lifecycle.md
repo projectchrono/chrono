@@ -234,6 +234,8 @@ A generic per-item path complements the per-type functions: for each item, its c
 
 Chrono::Vehicle deformable tires (ChFEATire and derived) add their mesh to the `meshes` list of their components, and implement `WriteCheckpoint()`/`ReadCheckpoint()` with a COMPONENT checkpoint of those components.
 
+Data that is not part of any physics item is stored with `ChCheckpoint::SaveBlock()` and read back with `LoadBlock()`, at the same point of the save and load sequences: a ChCheckpointWriter block, which the ASCII format writes as one line. Chrono::Vehicle steering mechanisms (ChSteering) save this way, after the states of their components, the steering input they apply, its rate of change and the time of its last update, which a rate limit makes depend on previous steps. The mechanisms whose motor is driven through a ChFunctionSetpoint (Pitman arm, Pitman arm with shafts, rotary arm) pass that rate as the derivative of the setpoint, so that they do not depend on the history of the function, which is not saved.
+
 ## Integrators
 
 A restart reproduces a continuous run exactly when everything the integrator carries from one step to the next is part of the checkpoint: the state, the accelerations, the Lagrange multipliers (held by the items) and the timestepper state. For this reason, HHT evaluates the constraint Jacobians at the state at the beginning of the step when it forms the residual term with the previous multipliers, rather than using the Jacobians cached in the constraint objects by the last linear solve.
@@ -242,6 +244,7 @@ A restart reproduces a continuous run exactly when everything the integrator car
 
 - The state of the collision system is not saved. With contact, a restart in a freshly built system can process contacts in a different order than the continuous run (a reload into the running system does not), which gives roundoff-level differences that grow over time.
 - The matrices and factorizations kept by the solver are not saved. With a Jacobian update strategy that reuses a Jacobian across steps (`JacobianUpdate::NEVER` or `AUTOMATIC`), a restart evaluates a new Jacobian and is close to, but not exactly, a continuous run.
+- A step of the linearized Euler integrator uses the constraint violations and forces of the last update. A continuous run computes them at the end of the previous step, before the inputs of the next step are set (for example, the setpoint of a motor driven through a ChFunctionSetpoint, which a Chrono::Vehicle `Synchronize()` sets), while a newly built system updates at the start of its first step, after them. If such an input changes at the restart time, the first step of a restart then differs from the continuous run.
 - State outside the physics items is not covered by `SupportsCheckpoint()`: ChFunctionSetpoint and other stateful functions, Chrono::Vehicle drivers and powertrain internals outside the physics items, and the shared web mesh of ANCF band tracks (which is not in any component list).
 
 # Design decisions {#lifecycle_decisions}

@@ -57,7 +57,7 @@ bool fix_chassis = false;
 bool create_track = true;
 
 // Initial vehicle position
-ChVector3d initLoc(-40, 0, 0.8);
+ChVector3d initLoc(-40, 0, 0.7);
 
 // Initial vehicle orientation
 ChQuaternion<> initRot(1, 0, 0, 0);
@@ -86,7 +86,7 @@ ChContactMethod contact_method = ChContactMethod::SMC;
 
 // Simulation step size
 double step_size_NSC = 1e-3;
-double step_size_SMC = 5e-4;
+double step_size_SMC = 2.5e-4;
 
 // Verbose output level (solver and integrator)
 bool verbose_solver = false;

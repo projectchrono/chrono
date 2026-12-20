@@ -22,11 +22,11 @@ namespace chrono {
 // size dt with the recovery speed of position-level violations clamped to zero. Bilateral constraints clamp a violation
 // on both sides, so it does not enter b; unilateral constraints clamp it on one side only, so an open gap g enters as
 // g/dt (the constraint stays inactive unless it would close within dt), while a closed or violated one enters as zero.
-// The residuals of constraints imposed at velocity level and the terms Ct enter as in a dynamics step.
+// The terms Ct enter as in a dynamics step; for the constraints imposed at velocity level only, they are the terms b of
+// their speed relations.
 static void LoadVelocityLevelConstraintTerms(ChIntegrableIIorder* integrable, ChVectorDynamic<>& Qc, double dt) {
     integrable->LoadConstraint_C(Qc, 1.0 / dt, 0.0, true, 0.0);  // position-level violations, recovery speed 0
-    integrable->LoadConstraint_C(Qc, 0.0, 1.0, false);           // constraints imposed at velocity level
-    integrable->LoadConstraint_Ct(Qc, 1.0, dt);
+    integrable->LoadConstraint_Ct(Qc, 1.0, 1.0);
 }
 
 ChAssemblyAnalysis::ChAssemblyAnalysis(ChIntegrableIIorder& mintegrable) {

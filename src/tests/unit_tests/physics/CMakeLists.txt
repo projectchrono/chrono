@@ -14,6 +14,8 @@ set(TESTS
     utest_CH_item_lifecycle
     utest_CH_checkpoint
     utest_CH_spring_jacobians
+    utest_CH_link_lock_brake
+    utest_CH_link_motors
 )
 
 if(CH_ENABLE_MODULE_PARDISO_MKL)
