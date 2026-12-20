@@ -1736,6 +1736,14 @@ void ChElementBeamANCF_3333::ComputeInternalForcesContIntPreInt(ChVectorDynamic<
     CalcCoordMatrix(ebar);
     CalcCoordDtMatrix(ebardot);
 
+    // The generalized internal force and its Jacobian do not change under a rigid translation of the element.  Measure
+    // the nodal positions from the position of the first node, which limits the round-off error in the products of
+    // nodal coordinates below.  With absolute positions, this error grows with the square of the distance between the
+    // element and the origin of the global frame, and results in a spurious internal force in the reference state.
+    const ChVector3d pos0 = m_nodes[0]->GetPos();
+    for (unsigned int i = 0; i < 3; i++)
+        ebar.col(3 * i) -= pos0.eigen();
+
     // Calculate PI1 which is a combined form of the nodal coordinates.  It is calculated in matrix form and then later
     // reshaped into vector format (through a simple reinterpretation of the data)
     MatrixNxN PI1_matrix = 0.5 * ebar.transpose() * ebar;
@@ -2930,6 +2938,14 @@ void ChElementBeamANCF_3333::ComputeInternalJacobianPreInt(ChMatrixRef& H,
 
     CalcCoordMatrix(e_bar);
     CalcCoordDtMatrix(e_bar_dot);
+
+    // The generalized internal force and its Jacobian do not change under a rigid translation of the element.  Measure
+    // the nodal positions from the position of the first node, which limits the round-off error in the products of
+    // nodal coordinates below.  With absolute positions, this error grows with the square of the distance between the
+    // element and the origin of the global frame, and results in a spurious internal force in the reference state.
+    const ChVector3d pos0 = m_nodes[0]->GetPos();
+    for (unsigned int i = 0; i < 3; i++)
+        e_bar.col(3 * i) -= pos0.eigen();
 
     // Build the [9 x NSF^2] matrix containing the combined scaled nodal coordinates and their time derivatives.
     Matrix3xN temp = (Kfactor + m_Alpha * Rfactor) * e_bar + (m_Alpha * Kfactor) * e_bar_dot;

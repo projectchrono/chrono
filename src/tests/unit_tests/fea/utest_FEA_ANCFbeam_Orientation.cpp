@@ -12,7 +12,8 @@
 // Authors: Dan Negrut
 // =============================================================================
 //
-// Unit tests for the frame indifference of the ANCF beam elements 3243 and 3333.
+// Unit tests for the frame indifference of the ANCF beam elements 3243 and
+// 3333, and for the invariance of their internal forces under a translation.
 //
 // Rotating a beam, its supports, and its loads together is a rigid rotation of
 // the whole problem. The response of the beam, expressed in axes attached to
@@ -30,7 +31,9 @@
 // - the linear static response of a straight cantilever;
 // - the linear static response of a cantilever shaped as a quarter of a circle;
 // - the strain and stress reported by an element whose cross section is
-//   twisted along the element.
+//   twisted along the element;
+// - the generalized internal force and its Jacobians for one element
+//   translated far from the origin of the global frame.
 //
 // =============================================================================
 
@@ -998,4 +1001,100 @@ TEST(ANCFbeam_Orientation, StrainStress_3243) {
 
 TEST(ANCFbeam_Orientation, StrainStress_3333) {
     CheckStrainStress<ChElementBeamANCF_3333>();
+}
+
+// =============================================================================
+// Translation of an element far from the origin
+// =============================================================================
+
+// Check that translating the reference configuration and the current configuration of an element by the same vector
+// does not change its generalized internal force and its Jacobians. The element has the dimensions of one element of
+// the straight cantilever above, a small deformation (strains of the order of 1e-6), and is translated by 10 m. In
+// exact arithmetic the result is independent of the translation; the check bounds the round-off error. The "PreInt"
+// method forms products of nodal coordinates, which would be of the order of the square of the distance between the
+// element and the origin of the global frame if they were formed from absolute nodal positions. The Jacobians are also
+// checked on the element at rest 1 km from the origin.
+template <typename ElementType>
+void CheckElementTranslation(typename ElementType::IntFrcMethod method, double tolerance) {
+    using B = Beam<ElementType>;
+    SCOPED_TRACE(B::Name());
+
+    double length = 0.0125;            // m
+    double thickness = 0.0025;         // m
+    double alpha = 0.01;               // s
+    ChVector3d translation(6, -8, 0);  // m
+
+    Coords q_ref = ReferenceCoords<ElementType>(false, length);
+    Coords q = q_ref;
+    Coords q_dt = q_ref;
+    Sequence sequence;
+    for (int i = 0; i < B::NUM_NODES; i++) {
+        for (int j = 0; j < B::NUM_VECTORS; j++) {
+            double scale = (j == 0) ? length : 1.0;
+            q[i * B::NUM_VECTORS + j] += 1e-6 * scale * sequence.NextVector();
+            q_dt[i * B::NUM_VECTORS + j] = 1e-3 * scale * sequence.NextVector();
+        }
+    }
+
+    const ElementResponse base = EvaluateElement<ElementType>(q_ref, q, q_dt, IsotropicMaterial(), alpha, method,
+                                                              length, thickness, thickness);
+
+    Coords q_ref_translated = q_ref;
+    Coords q_translated = q;
+    for (int i = 0; i < B::NUM_NODES; i++) {
+        q_ref_translated[i * B::NUM_VECTORS] += translation;
+        q_translated[i * B::NUM_VECTORS] += translation;
+    }
+    const ElementResponse translated = EvaluateElement<ElementType>(q_ref_translated, q_translated, q_dt,
+                                                                    IsotropicMaterial(), alpha, method, length,
+                                                                    thickness, thickness);
+
+    // Errors relative to the largest entry of the generalized internal force and of each Jacobian
+    EXPECT_LT((translated.Fi - base.Fi).lpNorm<Eigen::Infinity>() / base.Fi.lpNorm<Eigen::Infinity>(), tolerance);
+    EXPECT_LT((translated.K - base.K).lpNorm<Eigen::Infinity>() / base.K.lpNorm<Eigen::Infinity>(), tolerance);
+    EXPECT_LT((translated.D - base.D).lpNorm<Eigen::Infinity>() / base.D.lpNorm<Eigen::Infinity>(), tolerance);
+
+    // The translated element, undeformed and at rest, must have no internal forces at its nodes. Bound the nodal forces
+    // (the entries of the generalized internal force for the nodal positions) by the axial force that a strain of 1e-11
+    // would produce in the cross section.
+    const ElementResponse undeformed =
+        EvaluateElement<ElementType>(q_ref_translated, q_ref_translated, Coords(q_dt.size(), VNULL),
+                                     IsotropicMaterial(), alpha, method, length, thickness, thickness);
+    double axial_stiffness = 200e9 * thickness * thickness;  // N, E A of the isotropic material
+    for (int i = 0; i < B::NUM_NODES; i++) {
+        int position_index = 3 * i * B::NUM_VECTORS;  // index of the first coordinate of the position of node i
+        EXPECT_LT(undeformed.Fi.segment(position_index, 3).lpNorm<Eigen::Infinity>(), 1e-11 * axial_stiffness);
+    }
+
+    // In the Jacobians, products of absolute nodal positions would cause a round-off error below the tolerance above at
+    // 10 m from the origin. Compare the Jacobians of the element at rest 1 km from the origin with those of the same
+    // element at rest at the origin. The tolerance lies between the round-off error with positions measured from the
+    // first node (of the order of 1e-11 of the largest entry) and with absolute positions (of the order of 1e-6).
+    Coords q_ref_far = q_ref;
+    for (int i = 0; i < B::NUM_NODES; i++)
+        q_ref_far[i * B::NUM_VECTORS] += 100.0 * translation;
+    const ElementResponse at_rest = EvaluateElement<ElementType>(q_ref, q_ref, Coords(q_dt.size(), VNULL),
+                                                                 IsotropicMaterial(), alpha, method, length, thickness,
+                                                                 thickness);
+    const ElementResponse at_rest_far = EvaluateElement<ElementType>(q_ref_far, q_ref_far, Coords(q_dt.size(), VNULL),
+                                                                     IsotropicMaterial(), alpha, method, length,
+                                                                     thickness, thickness);
+    EXPECT_LT((at_rest_far.K - at_rest.K).lpNorm<Eigen::Infinity>() / at_rest.K.lpNorm<Eigen::Infinity>(), 1e-9);
+    EXPECT_LT((at_rest_far.D - at_rest.D).lpNorm<Eigen::Infinity>() / at_rest.D.lpNorm<Eigen::Infinity>(), 1e-9);
+}
+
+TEST(ANCFbeam_Orientation, ElementTranslation_3243_ContInt) {
+    CheckElementTranslation<ChElementBeamANCF_3243>(ChElementBeamANCF_3243::IntFrcMethod::ContInt, 1e-6);
+}
+
+TEST(ANCFbeam_Orientation, ElementTranslation_3243_PreInt) {
+    CheckElementTranslation<ChElementBeamANCF_3243>(ChElementBeamANCF_3243::IntFrcMethod::PreInt, 1e-6);
+}
+
+TEST(ANCFbeam_Orientation, ElementTranslation_3333_ContInt) {
+    CheckElementTranslation<ChElementBeamANCF_3333>(ChElementBeamANCF_3333::IntFrcMethod::ContInt, 1e-6);
+}
+
+TEST(ANCFbeam_Orientation, ElementTranslation_3333_PreInt) {
+    CheckElementTranslation<ChElementBeamANCF_3333>(ChElementBeamANCF_3333::IntFrcMethod::PreInt, 1e-6);
 }
