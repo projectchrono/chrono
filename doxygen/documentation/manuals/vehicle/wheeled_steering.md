@@ -11,9 +11,11 @@ A steering mechanism assembly is attached to a vehicle's chassis by specifying t
 
 A wheeled vehicle may have multiple steering mechanisms, each associated with a different steerable vehicle axle. Similarly, a single steering mechanism may be connected to multiple steerable vehicle axles.
 
+A steering mechanism applies the driver steering input with a limited rate of change: the input it applies follows the driver input, but changes by at most a maximum rate, 10 per second by default (from center to full steering in 0.1 s), which can be changed with [SetMaxInputRate](@ref chrono::vehicle::ChSteering::SetMaxInputRate). A step of the driver input thus becomes a short ramp. The HHT and Newmark integrators need such a limit: the steering input drives the mechanism through a position-level constraint, which they cannot move by a finite amount within one step.
+
 ## Pitman arm {#wheeled_steering_pitman}
 
-This steering mechanism is a four-bar linkage with the steering link body connected to the chassis via the Pitman arm and an idler arm. The Pitman arm body is connected through a universal joint to the steering link and a revolute joint to the chassis. The driver steering input is used to control the angle of the revolute joint.  In the Chrono::Vehicle Pitman arm template, the idler arm is modeled using a composite revolute-spherical joint.
+This steering mechanism is a four-bar linkage with the steering link body connected to the chassis via the Pitman arm and an idler arm. The Pitman arm body is connected through a universal joint to the steering link and a revolute joint to the chassis. The steering input controls the angle of the revolute joint.  In the Chrono::Vehicle Pitman arm template, the idler arm is modeled using a composite revolute-spherical joint.
 
 See [ChPitmanArm](@ref chrono::vehicle::ChPitmanArm) and [PitmanArm](@ref chrono::vehicle::PitmanArm).
 
@@ -36,7 +38,7 @@ The Chrono::Vehicle rack-pinion steering template is a kinematic model of a rack
 \f[
 d = r (\alpha_{max} s)
 \f]
-where \f$ r \f$ is the pinion radius, \f$ \alpha_{max} \f$ is the maximum pinion angle, and \f$ s \in [-1,1] \f$ is the driver steering input. This displacement is used to control the translation of the steering link.
+where \f$ r \f$ is the pinion radius, \f$ \alpha_{max} \f$ is the maximum pinion angle, and \f$ s \in [-1,1] \f$ is the steering input applied to the mechanism. This displacement is used to control the translation of the steering link.
 
 See [ChRackPinion](@ref chrono::vehicle::ChRackPinion) and [RackPinion](@ref chrono::vehicle::RackPinion).
 

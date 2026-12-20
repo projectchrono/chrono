@@ -57,6 +57,17 @@ class CH_VEHICLE_API ChSteering : public ChPart {
                              const DriverInputs& driver_inputs  ///< [in] current driver inputs
                              ) = 0;
 
+    /// Set the maximum rate of change of the steering input applied to the mechanism (default: 10 per second).
+    /// The mechanism follows the driver steering input, but the input it applies changes by no more than this rate
+    /// times the time since the last synchronization, so that a step of the driver input becomes a ramp. The default,
+    /// full steering in 0.1 s, is several times faster than human or robot steering. The HHT and Newmark integrators
+    /// need such a limit: a step of the driver input moves the steering motor, a position-level constraint, by a finite
+    /// angle within one step, and their Newton iterations then diverge. Pass infinity to apply the driver input as is.
+    void SetMaxInputRate(double rate) { m_max_input_rate = rate; }
+
+    /// Get the maximum rate of change of the steering input applied to the mechanism.
+    double GetMaxInputRate() const { return m_max_input_rate; }
+
     /// Log current constraint violations.
     virtual void LogConstraintViolations() {}
 
@@ -73,8 +84,19 @@ class CH_VEHICLE_API ChSteering : public ChPart {
                            const ChQuaternion<>& rotation       ///< [in] orientation relative to the chassis frame
                            ) = 0;
 
+    /// Update the steering input applied to the mechanism from the driver steering input at the given time.
+    /// The applied input moves toward the driver input by no more than the maximum input rate times the time since the
+    /// last update. It starts at zero, the input of the assembled mechanism, at the time of initialization. Return the
+    /// applied steering input.
+    double UpdateInput(double time, double steering);
+
     ChFrame<> m_rel_xform;           ///< location and orientation relative to associated chassis
     std::shared_ptr<ChBody> m_link;  ///< handle to the main steering link
+
+  private:
+    double m_max_input_rate;  ///< maximum rate of change of the applied steering input
+    double m_input;           ///< steering input applied to the mechanism
+    double m_input_time;      ///< time of the last update of the applied steering input
 };
 
 /// Vector of handles to steering subsystems

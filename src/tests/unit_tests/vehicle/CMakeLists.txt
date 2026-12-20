@@ -6,6 +6,7 @@ set(TESTS
     utest_VEH_scm
     utest_VEH_scm_gpu_fallback
     utest_VEH_simple_driveline
+    utest_VEH_steering
 )
 
 set(UTILS

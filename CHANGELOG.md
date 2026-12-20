@@ -5,6 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Changed\] Rate limit of the steering input of wheeled vehicles](#changed-rate-limit-of-the-steering-input-of-wheeled-vehicles)
   - [\[Fixed\] Torque converter at the speed ratio 1](#fixed-torque-converter-at-the-speed-ratio-1)
   - [\[Fixed\] Brake type of the M113 and Marder models](#fixed-brake-type-of-the-m113-and-marder-models)
   - [\[Fixed\] ChLinkLockBrake with the HHT, Newmark, implicit Euler and trapezoidal integrators](#fixed-chlinklockbrake-with-the-hht-newmark-implicit-euler-and-trapezoidal-integrators)
@@ -170,6 +171,10 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Changed] Rate limit of the steering input of wheeled vehicles
+
+The steering mechanisms of wheeled vehicles (`ChPitmanArm`, `ChPitmanArmShafts`, `ChRackPinion` and `ChRotaryArm`, and the vehicle models and JSON templates built on them) now limit the rate of change of the steering input they apply. The applied input follows the driver steering input, but it changes by at most 10 per second (from center to full steering in 0.1 s), several times faster than human or robot steering, so a step of the driver input becomes a ramp. Before, a step of the driver input moved the steering motor, a position-level constraint, by a finite angle within one step: the Newton iterations of the HHT and Newmark integrators then diverged (an HMMWV at 9 m/s, with a step of the steering input from 0 to 0.4, reached NaN within 5 steps), and every integrator gave the steering linkage an impulse. Results change only where the driver input changes faster than the limit, for example at a step of the input, or at the start of a simulation with a nonzero steering input, since the applied input starts at zero, the input of the assembled mechanism. Use `ChSteering::SetMaxInputRate()` to change the limit; with an infinite rate, the mechanism applies the driver input as is.
 
 ## [Fixed] Torque converter at the speed ratio 1
 

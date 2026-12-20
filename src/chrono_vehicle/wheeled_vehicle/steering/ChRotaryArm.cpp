@@ -121,7 +121,7 @@ void ChRotaryArm::Construct(std::shared_ptr<ChChassis> chassis,
 // -----------------------------------------------------------------------------
 void ChRotaryArm::Synchronize(double time, const DriverInputs& driver_inputs) {
     auto fun = std::static_pointer_cast<ChFunctionSetpoint>(m_revolute->GetAngleFunction());
-    fun->SetSetpoint(getMaxAngle() * driver_inputs.m_steering, time);
+    fun->SetSetpoint(getMaxAngle() * UpdateInput(time, driver_inputs.m_steering), time);
 }
 
 void ChRotaryArm::InitializeInertiaProperties() {
