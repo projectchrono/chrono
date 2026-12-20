@@ -88,11 +88,13 @@ Summary of time-steppers:
 	- Second order accuracy, with adjustable numerical damping
 	- With alpha = 0 (`SetAlpha(0)`, the trapezoidal method) there is no numerical damping: the reactions of constraints are not damped and can drift over a long simulation, so keep alpha negative for multibody systems (default -0.2)
 	- Currently can't be used for systems that handle contacts in a DVI approach; i.e., for hard contacts
+	- With SMC contacts, needs a smaller step than the Euler implicit integrators unless the contacts are strongly damped (see [Time Step with SMC Contacts](@ref collision_smc_step))
 	- Delivers second order accuracy for FEA
 	- Constraints kept closed _exactly_ because of inner iterations.
 - ```NEWMARK```
     - Popular in the FEA community, similar properties as INT_HHT
 	- With the exception of one particular choice of parameters (in which it becomes the trapezoidal integration rule) it delivers first order accuracy
+	- Like HHT, needs a smaller step with SMC contacts than the Euler implicit integrators unless the contacts are strongly damped (see [Time Step with SMC Contacts](@ref collision_smc_step))
 
 	In the above, the meaning of 'first order' or 'second order' accuracy is that the global integration error goes to zero as the value of the time step (or square of the time step for a second order method).
 	
