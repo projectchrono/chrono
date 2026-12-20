@@ -182,6 +182,9 @@ class ChApi ChElementShellANCF_3833 : public ChElementANCF,
 
     /// Add a layer.  Layers should be added prior to the start of the simulation since can be a significant amount of
     /// pre-calculation overhead required.
+    /// The fiber angle is the angle from the first axis of the local shell frame (tangent to the xi direction of the
+    /// midsurface) to the first axis of the layer material, measured about the normal to the midsurface,
+    /// counterclockwise when seen from the side the normal points to.
     void AddLayer(double thickness,                              ///< layer thickness
                   double theta,                                  ///< fiber angle (radians)
                   std::shared_ptr<ChMaterialShellANCF> material  ///< layer material

@@ -2791,16 +2791,22 @@ void ChElementShellANCF_3443::RotateReorderStiffnessMatrix(ChMatrix66d& D, doubl
         D(5, 2), D(4, 0), D(4, 1), D(4, 3), D(4, 5), D(4, 4), D(4, 2), D(2, 0), D(2, 1), D(2, 3), D(2, 5), D(2, 4),
         D(2, 2);
 
-    // Stiffness Tensor Rotation Matrix From:
-    // http://solidmechanics.org/text/Chapter3_2/Chapter3_2.htm
+    // Rotate the stiffness matrix from the material axes of the layer to the local shell axes.  The first material axis
+    // (the fiber direction) is at the angle theta from the first local axis, measured about the third local axis (the
+    // normal to the midsurface), counterclockwise when seen from the side the normal points to, as in
+    // ChElementShellANCF_3423.  K transforms the stress components from the material axes to the local axes, and its
+    // transpose transforms the strain components (with engineering shear strains) from the local axes to the material
+    // axes.
+    double c = std::cos(theta);
+    double s = std::sin(theta);
 
     ChMatrixNM<double, 6, 6> K;
-    K << std::cos(theta) * std::cos(theta), std::sin(theta) * std::sin(theta), 0, 0, 0,
-        2 * std::cos(theta) * std::sin(theta), std::sin(theta) * std::sin(theta), std::cos(theta) * std::cos(theta), 0,
-        0, 0, -2 * std::cos(theta) * std::sin(theta), 0, 0, 1, 0, 0, 0, 0, 0, 0, std::cos(theta), std::sin(theta), 0, 0,
-        0, 0, -std::sin(theta), std::cos(theta), 0, -std::cos(theta) * std::sin(theta),
-        std::cos(theta) * std::sin(theta), 0, 0, 0,
-        std::cos(theta) * std::cos(theta) - std::sin(theta) * std::sin(theta);
+    K << c * c, s * s, 0, 0, 0, -2 * c * s,  //
+        s * s, c * c, 0, 0, 0, 2 * c * s,    //
+        0, 0, 1, 0, 0, 0,                    //
+        0, 0, 0, c, s, 0,                    //
+        0, 0, 0, -s, c, 0,                   //
+        c * s, -c * s, 0, 0, 0, c * c - s * s;
 
     D = K * D_Reordered * K.transpose();
 }

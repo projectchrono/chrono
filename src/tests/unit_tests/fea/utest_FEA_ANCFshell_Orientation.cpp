@@ -600,3 +600,11 @@ TEST(ANCFshell_Orientation, StrainStress_3443_LayersAt0And90) {
 TEST(ANCFshell_Orientation, StrainStress_3833_LayersAt0And90) {
     CheckStrainStress<ChElementShellANCF_3833>(0, 90 * CH_DEG_TO_RAD);
 }
+
+TEST(ANCFshell_Orientation, StrainStress_3443_LayersAt30AndMinus45) {
+    CheckStrainStress<ChElementShellANCF_3443>(30 * CH_DEG_TO_RAD, -45 * CH_DEG_TO_RAD);
+}
+
+TEST(ANCFshell_Orientation, StrainStress_3833_LayersAt30AndMinus45) {
+    CheckStrainStress<ChElementShellANCF_3833>(30 * CH_DEG_TO_RAD, -45 * CH_DEG_TO_RAD);
+}
