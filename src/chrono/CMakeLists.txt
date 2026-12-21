@@ -198,7 +198,6 @@ set(Chrono_physics_links_SOURCES
     physics/ChLinkLockPulley.cpp
     physics/ChLinkLockLinActuator.cpp
     physics/ChLinkLockScrew.cpp
-    physics/ChLinkLockClearance.cpp
     physics/ChLinkLockPointSpline.cpp
     physics/ChLinkLockTrajectory.cpp
     physics/ChLinkMate.cpp
@@ -240,7 +239,6 @@ set(Chrono_physics_links_HEADERS
     physics/ChLinkLockPulley.h
     physics/ChLinkLockScrew.h
     physics/ChLinkLockTrajectory.h
-    physics/ChLinkLockClearance.h
     physics/ChLinkMate.h
     physics/ChLinkRevolute.h
     physics/ChLinkRevoluteSpherical.h

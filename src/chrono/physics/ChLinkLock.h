@@ -191,7 +191,6 @@ class ChApi ChLinkLock : public ChLinkMarkers {
         PARALLEL,
         PERPEND,
         TRAJECTORY,
-        CLEARANCE,
         REVOLUTEPRISMATIC
     };
 

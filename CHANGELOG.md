@@ -5,6 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Removed\] ChLinkLockClearance](#removed-chlinklockclearance)
   - [\[Added\] Reactions of ChLinkRevoluteTranslational](#added-reactions-of-chlinkrevolutetranslational)
   - [\[Fixed\] Transmission ratio of an elastic gear set from its radii](#fixed-transmission-ratio-of-an-elastic-gear-set-from-its-radii)
   - [\[Fixed\] Reactions of the shaft-body constraints](#fixed-reactions-of-the-shaft-body-constraints)
@@ -187,6 +188,10 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Removed] ChLinkLockClearance
+
+The `ChLinkLockClearance` class (a revolute joint with radial clearance, built on `ChLinkLock`), which was marked as obsolete, is removed, together with the `CLEARANCE` value of `ChLinkLock::Type`. A revolute joint with clearance can be modeled with two bodies in contact, for example a pin in a hole.
 
 ## [Added] Reactions of ChLinkRevoluteTranslational
 

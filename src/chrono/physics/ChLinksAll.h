@@ -19,7 +19,6 @@
 
 #include "chrono/physics/ChLink.h"
 #include "chrono/physics/ChLinkLockBrake.h"
-#include "chrono/physics/ChLinkLockClearance.h"
 #include "chrono/physics/ChLinkDistance.h"
 #include "chrono/physics/ChLinkLockGear.h"
 #include "chrono/physics/ChLinkLockLinActuator.h"
