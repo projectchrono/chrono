@@ -5,6 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Fixed\] Restitution and compliance of NSC contacts](#fixed-restitution-and-compliance-of-nsc-contacts)
   - [\[Fixed\] Constraints between fixed or sleeping bodies](#fixed-constraints-between-fixed-or-sleeping-bodies)
   - [\[Fixed\] Jacobian of the revolute-spherical joint](#fixed-jacobian-of-the-revolute-spherical-joint)
   - [\[Fixed\] Truss term of the angled shaft gearbox](#fixed-truss-term-of-the-angled-shaft-gearbox)
@@ -176,6 +177,16 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Fixed] Restitution and compliance of NSC contacts
+
+Three defects of the NSC contacts (`ChContactNSC`) are fixed:
+
+- The minimum rebound speed (`ChSystemNSC::SetMinBounceSpeed`) was left uninitialized when this setting moved to `ChContactContainerNSC` in Chrono 9.0.0, and a copy of a system did not keep it. Its documented default, 0.15, is restored. A contact material has a default coefficient of restitution of 0.4, so this threshold applies to every NSC contact whose restitution was not set to 0: without it, contacts that should settle bounce instead. For example, a stack of five boxes with the default materials and a step of 1e-3 still moved at about 0.1 after one second, and moves at about 3e-4 with the threshold.
+- A contact with restitution now bounces if the gap between the two shapes closes within the step at the approach speed. The test used the rebound speed (the coefficient of restitution times the approach speed), so a contact detected at a gap between these two distances first settled, which slowed the shapes down, and then bounced at a lower speed. The effective coefficient of restitution depended on the step size and on the gap at detection: a sphere dropped with a coefficient of 0.5 rebounded with a ratio of 0.39 with a step of 1e-3.
+- The contact container reuses its contact objects from one step to the next, and a contact object set its compliance terms only for compliant contacts. A rigid contact could therefore keep the compliance of the compliant contact that last used the same object.
+
+The results of NSC models change, in particular those of models with restitution or compliant contacts, and of models that did not call `SetMinBounceSpeed`.
 
 ## [Fixed] Constraints between fixed or sleeping bodies
 

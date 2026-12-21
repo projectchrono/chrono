@@ -71,7 +71,7 @@ class ChApi ChContactContainerNSC : public ChContactContainer {
     /// Note: friction constraints are not exactly unilateral, but they are still counted.
     virtual unsigned int GetNumConstraintsUnilateral() override { return 3 * n_added + 6 * n_added_rolling; }
 
-    /// Objects will rebounce only if their relative colliding speed is above this threshold.
+    /// Get the minimum rebound speed for collisions with restitution (see ChSystemNSC::SetMinBounceSpeed).
     double GetMinBounceSpeed() const { return min_bounce_speed; }
 
     /// Update state of this contact container: compute jacobians, violations, etc.

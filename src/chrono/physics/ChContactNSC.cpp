@@ -115,6 +115,12 @@ void ChContactNSC::ContIntLoadConstraint_C(const unsigned int off_L,
                                            double recovery_clamp) {
     bool bounced = false;
 
+    // The container reuses contact objects for other pairs: reset the compliance terms (set below if the contact
+    // settles with compliance)
+    Nx.SetComplianceTerm(0);
+    Tu.SetComplianceTerm(0);
+    Tv.SetComplianceTerm(0);
+
     // Elastic Restitution model (use simple Newton model with coefficient e=v(+)/v(-))
     // Note that this works only if the two connected items are two ChBody.
 
@@ -128,9 +134,10 @@ void ChContactNSC::ContIntLoadConstraint_C(const unsigned int off_L,
 
             double h = container->GetSystem()->GetStep();  // = 1.0 / c;  // not all steppers have c = 1/h
 
+            // Bounce if the gap closes within this step at the approach speed
             double neg_rebounce_speed = Vrel_cplane.x() * restitution;
             if (neg_rebounce_speed < -min_rebounce_speed)
-                if (norm_dist + neg_rebounce_speed * h < 0) {
+                if (norm_dist + Vrel_cplane.x() * h < 0) {
                     // CASE: BOUNCE
                     bounced = true;
                     Qc(off_L) += neg_rebounce_speed;
@@ -212,6 +219,12 @@ void ChContactNSC::ConstraintsBiReset() {
 void ChContactNSC::ConstraintsBiLoad_C(double factor, double recovery_clamp, bool do_clamp) {
     bool bounced = false;
 
+    // The container reuses contact objects for other pairs: reset the compliance terms (set below if the contact
+    // settles with compliance)
+    Nx.SetComplianceTerm(0);
+    Tu.SetComplianceTerm(0);
+    Tv.SetComplianceTerm(0);
+
     // Elastic Restitution model (use simple Newton model with coefficient e=v(+)/v(-))
     // Note that this works only if the two connected items are two ChBody.
 
@@ -225,9 +238,10 @@ void ChContactNSC::ConstraintsBiLoad_C(double factor, double recovery_clamp, boo
 
             double h = 1.0 / factor;  // inverse time step is factor
 
+            // Bounce if the gap closes within this step at the approach speed
             double neg_rebounce_speed = Vrel_cplane.x() * restitution;
             if (neg_rebounce_speed < -min_rebounce_speed)
-                if (norm_dist + neg_rebounce_speed * h < 0) {
+                if (norm_dist + Vrel_cplane.x() * h < 0) {
                     // CASE: BOUNCE
                     bounced = true;
                     Nx.SetRightHandSide(Nx.GetRightHandSide() + neg_rebounce_speed);
