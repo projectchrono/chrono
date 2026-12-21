@@ -163,16 +163,19 @@ public:
         // B = dNdX // in the lucky case of thermal problem, no need to build B because B is simply dNdX
 
         // R  matrix (for the 1st order ODE, so d/dT jacobian of: dT/dt + div [k] grad T = f )
-        // R = sum (dNdX' * [k] * dNdX * w * |J|)
+        // R = sum (dNdX' * ([k] * dNdX + c_T * N) * w * |J|)
+        // where c_T is the tangent of the heat flux with respect to T (nonzero if the conductivity depends on T)
 
         if (Rpfactor) {
-            ChMatrix33d tangent_conductivity;
-            this->material->ComputeTangentModulus(tangent_conductivity,
-                VNULL, T,
-                data.matpoints_data.size() ? data.matpoints_data[i_point].get() : nullptr,
-                &data.element_data);
+            ChVector3d T_grad = dNdX * T_h;  //  = \nabla_x T(x)
 
-            H += Rpfactor * (dNdX.transpose() * tangent_conductivity * dNdX); // H += Kpfactor * (B' * [k] * B)
+            ChMatrix33d tangent_conductivity;
+            this->material->ComputeTangentModulus(tangent_conductivity, T_grad, T, data.matpoints_data.size() ? data.matpoints_data[i_point].get() : nullptr, &data.element_data);
+
+            ChVector3d tangent_T;
+            this->material->ComputeTemperatureTangent(tangent_T, T_grad, T, data.matpoints_data.size() ? data.matpoints_data[i_point].get() : nullptr, &data.element_data);
+
+            H += Rpfactor * (dNdX.transpose() * (tangent_conductivity * dNdX + tangent_T.eigen() * N));  // H += Rpfactor * (B' * ([k] * B + c_T * N))
         }
 
         // M  matrix : (for the 1st order ODE, so jacobian d/d\dot(T) of: dT/dt + div [k]*grad T = f)

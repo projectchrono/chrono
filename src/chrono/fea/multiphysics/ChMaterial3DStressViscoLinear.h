@@ -85,7 +85,8 @@ public:
                                 ChElementData* data_per_element ///< pointer to auxiliary data (ex states), if any, per element 
     ) override {
         C.setZero();
-        assert(D);
+        if (!D)
+            return;  // the damping tangent is not requested
         D->setZero();
 
         const double lambda_v = this->volumetric_damping;

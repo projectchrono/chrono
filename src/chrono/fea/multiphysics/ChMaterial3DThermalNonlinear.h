@@ -123,6 +123,18 @@ public:
         tangent_matrix.fillDiagonal(k_thermal_conductivity->GetVal(T));
     }
 
+    /// Computes the tangent c_T = dk/dT(T) * grad_T of the heat flux with respect to the temperature.
+    /// Since q_flux = -k(T) * grad_T, a change of T alone gives δq_flux = -c_T δT.
+
+    virtual void ComputeTemperatureTangent(ChVector3d& tangent_T,           ///< output c_T tangent as δq_flux = -c_T δT
+                                           const ChVector3d grad_T,         ///< current temperature gradient
+                                           const double T,                  ///< current temperature
+                                           ChFieldData* data_per_point,     ///< pointer to auxiliary data (ex states), if any, per quadrature point (not used here)
+                                           ChElementData* data_per_element  ///< pointer to auxiliary data (ex states), if any, per element (not used here)
+                                           ) override {
+        tangent_T = k_thermal_conductivity->GetDer(T) * grad_T;
+    }
+
     /// Computes the  Z  multiplier in  Z*dT/dt + div q_flux = q_source:
     /// Because of linear model, this is Z=(m_density * c_mass_specific_heat_capacity)
      

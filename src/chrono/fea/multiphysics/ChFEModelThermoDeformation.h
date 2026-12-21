@@ -312,12 +312,14 @@ public:
             ChMatrixDynamic<> B(6, n_ele_coords_deform);
             ChFEModelDeformation::ComputeB(B, dNdX, F_m);
 
-            H.block(n_ele_coords_thermal, n_ele_coords_thermal, n_ele_coords_deform, n_ele_coords_deform) += Kpfactor * (B.transpose() * C * B);
+            // Since F_m = F / alpha_t, the mechanical strain and its rate change by B*dx/alpha_t and B*dv/alpha_t,
+            // while the internal forces use B' (see PointComputeInternalLoads)
+            H.block(n_ele_coords_thermal, n_ele_coords_thermal, n_ele_coords_deform, n_ele_coords_deform) += (Kpfactor / alpha_t) * (B.transpose() * C * B);
 
             // ***TODO*** add the geometric tangent stiffness
-            
+
             if (Rpfactor)
-                H.block(n_ele_coords_thermal, n_ele_coords_thermal, n_ele_coords_deform, n_ele_coords_deform) += Rpfactor * (B.transpose() * D * B);
+                H.block(n_ele_coords_thermal, n_ele_coords_thermal, n_ele_coords_deform, n_ele_coords_deform) += (Rpfactor / alpha_t) * (B.transpose() * D * B);
         }
 
         // M_def-def  matrix : consistent mass matrix:   
@@ -349,18 +351,22 @@ public:
 
         // Temperature at point (might be needed by nonlinear ChMaterial3DThermal materials with dependence on T)
 
-
-        // R_thermo-thermo = sum (dNdX' * [k] * dNdX * w * |J|)
+        // R_thermo-thermo = sum (dNdX' * ([k] * dNdX + c_T * N) * w * |J|)
+        // where c_T is the tangent of the heat flux with respect to T (nonzero if the conductivity depends on T)
         if (Rpfactor) {
+            ChVector3d T_grad = dNdX * T_h;  //  = \nabla_x T(x)
 
             ChMatrix33d tangent_conductivity;
-            this->material_thermalstress->material_thermal->ComputeTangentModulus(tangent_conductivity,
-                VNULL, T,
-                data.matpoints_data.size() ? data.matpoints_data[i_point].get() : nullptr,
-                &data.element_data);
+            this->material_thermalstress->material_thermal->ComputeTangentModulus(tangent_conductivity, T_grad, T,
+                                                                                  data.matpoints_data.size() ? data.matpoints_data[i_point].get() : nullptr, &data.element_data);
 
-            // upper left block of K 
-            H.block(0, 0, n_ele_coords_thermal, n_ele_coords_thermal) += Rpfactor * (dNdX.transpose() * tangent_conductivity * dNdX); // H += Rpfactor * (B' * [k] * B)
+            ChVector3d tangent_T;
+            this->material_thermalstress->material_thermal->ComputeTemperatureTangent(
+                tangent_T, T_grad, T, data.matpoints_data.size() ? data.matpoints_data[i_point].get() : nullptr, &data.element_data);
+
+            // upper left block of K
+            H.block(0, 0, n_ele_coords_thermal, n_ele_coords_thermal) +=
+                Rpfactor * (dNdX.transpose() * (tangent_conductivity * dNdX + tangent_T.eigen() * N));  // H += Rpfactor * (B' * ([k] * B + c_T * N))
         }
 
         // M_thermo-thermo = sum ( N' * N * (c*rho) * w * |J|)

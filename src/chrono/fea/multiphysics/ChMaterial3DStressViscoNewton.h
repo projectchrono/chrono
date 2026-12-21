@@ -87,7 +87,8 @@ public:
     ) override {
         C.setZero();
 
-        assert(D);
+        if (!D)
+            return;  // the damping tangent is not requested
 
         D->setZero();
 
