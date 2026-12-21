@@ -408,6 +408,39 @@ void ChLinkTSDA::IntLoadResidual_Mv(const unsigned int off,      // offset in R 
     }
 }
 
+void ChLinkTSDA::IntLoadResidual_Rv(const unsigned int off,      // offset in R residual (internal ODE states)
+                                    ChVectorDynamic<>& R,        // result: the R residual, R += c*(-dF/dv)*w
+                                    const ChVectorDynamic<>& w,  // the w vector
+                                    const double c               // a scaling factor
+) {
+    // The damping matrix exists only for a stiff link (Jacobians evaluated in Update, at the current state)
+    if (!IsActive() || !m_jacobians)
+        return;
+
+    const auto& var1 = m_body1->Variables();
+    const auto& var2 = m_body2->Variables();
+
+    // Gather w for the variables of the KRM block: body 1, body 2, internal ODE states
+    ChVectorDynamic<> w_loc = ChVectorDynamic<>::Zero(12 + m_nstates);
+    if (var1.IsActive())
+        w_loc.segment(0, 6) = w.segment(var1.GetOffset(), 6);
+    if (var2.IsActive())
+        w_loc.segment(6, 6) = w.segment(var2.GetOffset(), 6);
+    if (m_variables)
+        w_loc.segment(12, m_nstates) = w.segment(off, m_nstates);
+
+    // m_R = dQ/dv, so the damping matrix is -m_R (as in LoadKRMMatrices)
+    ChVectorDynamic<> Rw = -c * (m_jacobians->m_R * w_loc);
+
+    // Scatter to the residual
+    if (var1.IsActive())
+        R.segment(var1.GetOffset(), 6) += Rw.segment(0, 6);
+    if (var2.IsActive())
+        R.segment(var2.GetOffset(), 6) += Rw.segment(6, 6);
+    if (m_variables)
+        R.segment(off, m_nstates) += Rw.segment(12, m_nstates);
+}
+
 void ChLinkTSDA::IntLoadLumpedMass_Md(const unsigned int off, ChVectorDynamic<>& Md, double& err, const double c) {
     if (!IsActive())
         return;

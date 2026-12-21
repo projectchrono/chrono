@@ -626,6 +626,15 @@ void ChElementShellReissner4::ComputeKRMmatricesGlobal(ChMatrixRef H, double Kfa
             H(i, j) = m_JacobianMatrix(i, j) + Mfactor * m_MassMatrix(i, j);
 }
 
+void ChElementShellReissner4::EleIntLoadResidual_Rv(ChVectorDynamic<>& R, const ChVectorDynamic<>& w, const double c) {
+    for (const auto& layer : m_layers) {
+        if (layer.GetMaterial()->GetDamping()) {
+            LoadResidualRvFromKRM(R, w, c);
+            return;
+        }
+    }
+}
+
 // Return the mass matrix.
 void ChElementShellReissner4::ComputeMmatrixGlobal(ChMatrixRef M) {
     // Calculate the mass matrix

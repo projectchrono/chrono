@@ -31,7 +31,23 @@ namespace fea {
 // Constructor
 // -----------------------------------------------------------------------------
 
-ChElementHexaANCF_3813_9::ChElementHexaANCF_3813_9() {
+ChElementHexaANCF_3813_9::ChElementHexaANCF_3813_9()
+    : m_DP_iterationNo(50),
+      m_DP_yield(1e-5),
+      m_DPCapBeta(0),
+      m_GaussScaling(0),
+      m_Alpha(0),
+      m_FrictionAngle(0),
+      m_DilatancyAngle(0),
+      m_DPHardening(3),
+      m_strain_form(StrainFormulation::GreenLagrange),
+      m_plast_form(PlasticityFormulation::J2),
+      m_Plasticity(false),
+      m_DP(false),
+      m_YieldStress(0),
+      m_HardeningSlope(0),
+      m_InteCounter(0),
+      m_DPVector_size(0) {
     m_nodes.resize(8);
 
     m_ddT.setZero();

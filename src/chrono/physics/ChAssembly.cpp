@@ -1166,6 +1166,36 @@ void ChAssembly::IntLoadResidual_Mv(const unsigned int off,      ///< offset in 
     }
 }
 
+void ChAssembly::IntLoadResidual_Rv(const unsigned int off,      ///< offset in R residual
+                                    ChVectorDynamic<>& R,        ///< result: the R residual, R += c*(-dF/dv)*w
+                                    const ChVectorDynamic<>& w,  ///< the w vector
+                                    const double c               ///< a scaling factor
+) {
+    int displ_v = off - this->offset_w;
+
+    for (auto& body : bodylist) {
+        if (body->IsActive())
+            body->IntLoadResidual_Rv(displ_v + body->GetOffset_w(), R, w, c);
+    }
+    for (auto& shaft : shaftlist) {
+        if (shaft->IsActive())
+            shaft->IntLoadResidual_Rv(displ_v + shaft->GetOffset_w(), R, w, c);
+    }
+    for (auto& link : linklist) {
+        if (link->IsActive())
+            link->IntLoadResidual_Rv(displ_v + link->GetOffset_w(), R, w, c);
+    }
+#ifdef CHRONO_FEA
+    for (auto& mesh : meshlist) {
+        mesh->IntLoadResidual_Rv(displ_v + mesh->GetOffset_w(), R, w, c);
+    }
+#endif
+    for (auto& item : otherphysicslist) {
+        if (item->IsActive())
+            item->IntLoadResidual_Rv(displ_v + item->GetOffset_w(), R, w, c);
+    }
+}
+
 void ChAssembly::IntLoadLumpedMass_Md(const unsigned int off, ChVectorDynamic<>& Md, double& err, const double c) {
     int displ_v = off - this->offset_w;
 

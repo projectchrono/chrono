@@ -279,6 +279,21 @@ class ChApi ChPhysicsItem : public ChObj {
                                     const double c               ///< a scaling factor
     ) {}
 
+    /// Add to R the damping matrix -dF/dv of the forces loaded by IntLoadResidual_F, times w, scaled by c.
+    ///    R += c*(-dF/dv)*w
+    /// The damping matrix -dF/dv is the R matrix of LoadKRMMatrices. The linearized implicit Euler integrators evaluate
+    /// F at the old velocities but include the damping matrix in the system matrix; this term completes the
+    /// linearization of F about the old state, so that the velocity-dependent part of F is not counted twice.
+    /// An item overrides this function only if it provides a velocity Jacobian (through a KRM block or otherwise, e.g.,
+    /// a constraint compliance) and that Jacobian is the derivative of a force the item adds in IntLoadResidual_F.
+    /// Damping-matrix terms with no matching force in IntLoadResidual_F must not be included. The product is evaluated
+    /// with the Jacobians at the state of the last update. By default, an item contributes nothing.
+    virtual void IntLoadResidual_Rv(const unsigned int off,      ///< offset in R residual
+                                    ChVectorDynamic<>& R,        ///< result: the R residual, R += c*(-dF/dv)*w
+                                    const ChVectorDynamic<>& w,  ///< the w vector
+                                    const double c               ///< a scaling factor
+    ) {}
+
     /// Adds the lumped mass to a Md vector, representing a mass diagonal matrix. Used by lumped explicit integrators.
     /// If mass lumping is impossible or approximate, adds scalar error to "error" parameter.
     ///    Md += c*diag(M)

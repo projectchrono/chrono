@@ -195,6 +195,8 @@ class ChApi ChFfrfBody : public ChPhysicsItem {
     void IntLoadResidual_F(unsigned int off, ChVectorDynamic<>& r, double c) override;
     void IntLoadResidual_F_applied(unsigned int off, ChVectorDynamic<>& r, double c) override;
     void IntLoadResidual_Mv(unsigned int off, ChVectorDynamic<>& r, const ChVectorDynamic<>& v, double c) override;
+    /// Add the modal damping matrix Bq' Rbar Bq times w, scaled by c (nothing if the model has no damping).
+    void IntLoadResidual_Rv(unsigned int off, ChVectorDynamic<>& r, const ChVectorDynamic<>& w, double c) override;
     /// Not supported (the coupled mass is not diagonal; explicit integrators cannot be used). Throws std::logic_error.
     void IntLoadLumpedMass_Md(unsigned int off, ChVectorDynamic<>& md, double& err, double c) override;
     void InjectVariables(ChSystemDescriptor& d) override;

@@ -207,6 +207,14 @@ class ChApi ChLinkLockGear : public ChLinkLock {
                                    const double c           ///< a scaling factor
                                    ) override;
 
+    /// Takes the term c*R*w, with R the damping matrix of the compliant teeth force, and adds it to R:
+    ///    R += c*(-dF/dv)*w
+    virtual void IntLoadResidual_Rv(const unsigned int off,      ///< offset in R residual
+                                    ChVectorDynamic<>& R,        ///< result: the R residual, R += c*(-dF/dv)*w
+                                    const ChVectorDynamic<>& w,  ///< the w vector
+                                    const double c               ///< a scaling factor
+                                    ) override;
+
     /// Takes the term C, scale and adds to Qc at given offset:
     ///    Qc += c*C
     virtual void IntLoadConstraint_C(const unsigned int off,  ///< offset in Qc residual

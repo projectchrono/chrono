@@ -812,6 +812,54 @@ public:
         }
     }
 
+    /// Takes the R*w term, multiplying the damping matrix R = -dF/dv by a vector, scale and adds to R at given offset:
+    ///    R += c*R*w
+    /// Used by the linearized implicit Euler integrators. Only the elements that load a KRM block contribute, with the
+    /// same R that they load in LoadKRMMatrices.
+    virtual void IntLoadResidual_Rv(const unsigned int off,      ///< offset in R residual
+                                    ChVectorDynamic<>& R,        ///< result: the R residual, R += c*R*w
+                                    const ChVectorDynamic<>& w,  ///< the w vector
+                                    const double c               ///< a scaling factor
+                                    ) override {
+        for (auto& mel : this->element_datamap) {
+            if (!mel.second.element_data.GetKRM())
+                continue;
+
+            int numelcoords = this->GetNumPerNodeCoordsVelLevel() * mel.first->GetNumNodes();
+
+            ChMatrixDynamic<> R_i(numelcoords, numelcoords);
+            ElementComputeKRMmatrices(mel.first, mel.second, R_i, 0, 1, 0);
+
+            // sparse w to contiguous W_i
+            ChVectorDynamic<> W_i(numelcoords);
+            W_i.setZero();
+            unsigned int stride = 0;
+            for (unsigned int i_field = 0; i_field < this->fields.size(); ++i_field) {
+                int nfield_coords = this->fields[i_field]->GetNumFieldCoordsVelLevel();
+                for (unsigned int i_node = 0; i_node < mel.first->GetNumNodes(); i_node++) {
+                    ChFieldDataState* mfielddata = mel.second.nodes_data[i_node][i_field];
+                    if (!mfielddata->IsFixed()) {
+                        W_i.segment(stride, nfield_coords) = w.segment(mfielddata->DataGetOffsetVelLevel(), nfield_coords);
+                    }
+                    stride += nfield_coords;
+                }
+            }
+
+            // c*R_i*W_i is contiguous, so must store sparsely in R, per each node and per each field of node
+            stride = 0;
+            for (unsigned int i_field = 0; i_field < this->fields.size(); ++i_field) {
+                int nfield_coords = this->fields[i_field]->GetNumFieldCoordsVelLevel();
+                for (unsigned int i_node = 0; i_node < mel.first->GetNumNodes(); i_node++) {
+                    ChFieldDataState* mfielddata = mel.second.nodes_data[i_node][i_field];
+                    if (!mfielddata->IsFixed()) {
+                        R.segment(mfielddata->DataGetOffsetVelLevel(), nfield_coords) += c * R_i.middleRows(stride, nfield_coords) * W_i;
+                    }
+                    stride += nfield_coords;
+                }
+            }
+        }
+    }
+
     /// Adds the lumped mass to a Md vector, representing a mass diagonal matrix. Used by lumped explicit integrators.
     /// If mass lumping is impossible or approximate, adds scalar error to "error" parameter.
     ///    Md += c*diag(M)

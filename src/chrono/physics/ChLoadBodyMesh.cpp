@@ -133,6 +133,12 @@ void ChLoadBodyMesh::LoadIntLoadResidual_F(ChVectorDynamic<>& R, const double c)
     }
 };
 
+void ChLoadBodyMesh::LoadIntLoadResidual_Rv(ChVectorDynamic<>& R, const ChVectorDynamic<>& w, double c) {
+    for (int i = 0; i < forces.size(); ++i) {
+        forces[i]->LoadIntLoadResidual_Rv(R, w, c);
+    }
+}
+
 void ChLoadBodyMesh::InjectKRMMatrices(ChSystemDescriptor& descriptor) {
     for (int i = 0; i < forces.size(); ++i) {
         forces[i]->InjectKRMMatrices(descriptor);

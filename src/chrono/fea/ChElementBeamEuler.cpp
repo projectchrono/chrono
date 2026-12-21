@@ -632,13 +632,13 @@ void ChElementBeamEuler::ComputeKRMmatricesGlobal(ChMatrixRef H, double Kfactor,
             if (section->compute_inertia_damping_matrix || section->compute_inertia_stiffness_matrix) {
                 ChMatrixNM<double, 6, 6> matr_loc;
                 ChMatrixNM<double, 6, 6> KRi_loc;
-                KRi_loc.setZero();
                 // A lumped version of the inertial damping/stiffness matrix computation is used here, on a per-node
                 // basis:
                 double node_multiplier_fact_R = 0.5 * length * Rfactor;
                 double node_multiplier_fact_K = 0.5 * length * Kfactor;
                 for (int i = 0; i < nodes.size(); ++i) {
                     int stride = i * 6;
+                    KRi_loc.setZero();
                     if (section->compute_inertia_damping_matrix) {
                         section->ComputeInertiaDampingMatrix(matr_loc, nodes[i]->GetAngVelLocal());
                         KRi_loc += matr_loc * node_multiplier_fact_R;
@@ -670,7 +670,10 @@ void ChElementBeamEuler::ComputeKRMmatricesGlobal(ChMatrixRef H, double Kfactor,
     // The M mass matrix of this element:
     //
 
-    if (Mfactor || (Rfactor && section->GetRayleighDampingAlpha())) {
+    // The numerical damping matrix above already includes the mass-proportional Rayleigh damping
+    double alpha = use_numerical_diff_for_KR ? 0.0 : section->GetRayleighDampingAlpha();
+
+    if (Mfactor || (Rfactor && alpha)) {
         ChMatrixDynamic<> Mloc(12, 12);
         Mloc.setZero();
         ChMatrix33<> Mxw;
@@ -684,7 +687,7 @@ void ChElementBeamEuler::ComputeKRMmatricesGlobal(ChMatrixRef H, double Kfactor,
         // Rayleigh damping (stiffness proportional part)  [Rm] = alpha*[M] , so H += km*[M]+rf*[Rm]  H +=
         // (km+rf*alpha)*[M]
 
-        double node_multiplier_fact = 0.5 * length * (Mfactor + Rfactor * section->GetRayleighDampingAlpha());
+        double node_multiplier_fact = 0.5 * length * (Mfactor + Rfactor * alpha);
         for (int i = 0; i < nodes.size(); ++i) {
             int stride = i * 6;
             // if there is no mass center offset, the upper right and lower left blocks need not be rotated,

@@ -66,6 +66,21 @@ public:
         ChElementData* data_per_element ///< pointer to auxiliary data (ex states), if any, per element 
     ) = 0;
 
+    /// Computes the tangent c_T of the heat flux with respect to the temperature itself.
+    /// c_T is the vector in the linearization
+    ///   δq_flux = -[C] δgrad_T - c_T δT
+    /// where [C] is the tangent of ComputeTangentModulus. It is nonzero if the conductivity depends on the temperature.
+    /// The default implementation returns zero.
+
+    virtual void ComputeTemperatureTangent(ChVector3d& tangent_T,           ///< output c_T tangent as δq_flux = -c_T δT
+                                           const ChVector3d grad_T,         ///< current temperature gradient
+                                           const double T,                  ///< current temperature
+                                           ChFieldData* data_per_point,     ///< pointer to auxiliary data (ex states), if any, per quadrature point
+                                           ChElementData* data_per_element  ///< pointer to auxiliary data (ex states), if any, per element
+    ) {
+        tangent_T = VNULL;
+    }
+
     /// Computes the  Z  multiplier in  Z*dT/dt + div(q_flux) = q_source:
     /// This MUST be implemented by children classes.
     

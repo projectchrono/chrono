@@ -66,6 +66,16 @@ void ChLoadContainer::IntLoadResidual_Mv(const unsigned int off,      ///< offse
     }
 }
 
+void ChLoadContainer::IntLoadResidual_Rv(const unsigned int off,      ///< offset in R residual
+                                         ChVectorDynamic<>& R,        ///< result: the R residual, R += c*(-dF/dv)*w
+                                         const ChVectorDynamic<>& w,  ///< the w vector
+                                         const double c               ///< a scaling factor
+) {
+    for (size_t i = 0; i < loadlist.size(); ++i) {
+        loadlist[i]->LoadIntLoadResidual_Rv(R, w, c);
+    }
+}
+
 void ChLoadContainer::IntLoadLumpedMass_Md(
     const unsigned int off,  ///< offset in Md vector
     ChVectorDynamic<>& Md,   ///< result: Md vector, diagonal of the lumped mass matrix

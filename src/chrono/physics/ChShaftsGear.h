@@ -156,6 +156,11 @@ class ChApi ChShaftsGear : public ChShaftsCouple {
                                    ChVectorDynamic<>& R,    ///< result: the R residual, R += c*F
                                    const double c           ///< a scaling factor
                                    ) override;
+    virtual void IntLoadResidual_Rv(const unsigned int off,      ///< offset in R residual
+                                    ChVectorDynamic<>& R,        ///< result: the R residual, R += c*(-dF/dv)*w
+                                    const ChVectorDynamic<>& w,  ///< the w vector
+                                    const double c               ///< a scaling factor
+                                    ) override;
     virtual void LoadKRMMatrices(double Kfactor, double Rfactor, double Mfactor) override;
 
     virtual void InjectConstraints(ChSystemDescriptor& descriptor) override;

@@ -171,6 +171,19 @@ void ChExternalDynamicsODE::IntLoadResidual_Mv(const unsigned int off,      // o
     R.segment(off, m_nstates) += c * v.segment(off, m_nstates);
 }
 
+void ChExternalDynamicsODE::IntLoadResidual_Rv(const unsigned int off,      // offset in R residual
+                                               ChVectorDynamic<>& R,        // result: the R residual, R += c*(-dF/dv)*w
+                                               const ChVectorDynamic<>& w,  // the w vector
+                                               const double c               // a scaling factor
+) {
+    // The Jacobian of the RHS (evaluated in Update, at the current state) is loaded only for a stiff model
+    if (!IsActive() || !IsStiff())
+        return;
+
+    // The states are velocity-level variables and the RHS is their forcing term: the damping matrix is -dRHS/dy
+    R.segment(off, m_nstates) -= c * (m_jac * w.segment(off, m_nstates));
+}
+
 void ChExternalDynamicsODE::IntLoadLumpedMass_Md(const unsigned int off,
                                               ChVectorDynamic<>& Md,
                                               double& err,

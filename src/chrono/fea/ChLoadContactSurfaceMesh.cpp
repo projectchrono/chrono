@@ -201,6 +201,13 @@ void ChLoadContactSurfaceMesh::LoadIntLoadResidual_F(ChVectorDynamic<>& R, const
         f->LoadIntLoadResidual_F(R, c);
 }
 
+void ChLoadContactSurfaceMesh::LoadIntLoadResidual_Rv(ChVectorDynamic<>& R, const ChVectorDynamic<>& w, double c) {
+    for (const auto& f : m_forces)
+        f->LoadIntLoadResidual_Rv(R, w, c);
+    for (const auto& f : m_forces_rot)
+        f->LoadIntLoadResidual_Rv(R, w, c);
+}
+
 void ChLoadContactSurfaceMesh::InjectKRMMatrices(ChSystemDescriptor& descriptor) {
     for (const auto& f : m_forces)
         f->InjectKRMMatrices(descriptor);

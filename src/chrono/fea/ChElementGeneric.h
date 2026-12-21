@@ -101,6 +101,11 @@ class ChApi ChElementGeneric : public ChElementBase {
     virtual void VariablesFbIncrementMq() override;
 
   protected:
+    /// Add c * Re * w to R, with the damping matrix Re computed by ComputeKRMmatricesGlobal at the current state.
+    /// This is the damping matrix that LoadKRMMatrices loads, so the product stays consistent with it. Elements whose
+    /// damping matrix matches their internal forces call this function from their override of EleIntLoadResidual_Rv.
+    void LoadResidualRvFromKRM(ChVectorDynamic<>& R, const ChVectorDynamic<>& w, const double c);
+
     ChKRMBlock Kmatr;
 
   private:

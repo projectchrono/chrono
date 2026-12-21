@@ -295,21 +295,25 @@ void ChElementBeamIGA::ComputeKRMmatricesGlobal(ChMatrixRef H, double Kfactor, d
     // A lumped version of the inertial damping/stiffness matrix computation is used here,
     // on a per-node basis. In future one could implement also a consistent version of it, optionally, depending on
     // ChElementBeamIGA::lumped_mass.
-    if ((Rfactor && this->section->GetInertia()->compute_inertia_damping_matrix) ||
-        (Kfactor && this->section->GetInertia()->compute_inertia_stiffness_matrix)) {
+    // The inertial damping matrix is the derivative of the gyroscopic terms of the internal forces, so it is not added
+    // if these terms are disabled, nor if the numerical damping matrix above already includes them.
+    bool add_inertia_damping = Rfactor && ChElementBeamIGA::add_gyroscopic_terms && !this->section->GetDamping() && this->section->GetInertia()->compute_inertia_damping_matrix;
+    bool add_inertia_stiffness = Kfactor && this->section->GetInertia()->compute_inertia_stiffness_matrix;
+    if (add_inertia_damping || add_inertia_stiffness) {
         ChMatrixNM<double, 6, 6> matr_loc;
         ChMatrixNM<double, 6, 6> KRi_loc;
-        KRi_loc.setZero();
 
-        double node_multiplier_fact_R = 0.5 * length * Rfactor;
-        double node_multiplier_fact_K = 0.5 * length * Kfactor;
+        // Same per-node lumping as the lumped mass matrix and the gyroscopic terms of the internal forces
+        double node_multiplier_fact_R = length / (double)nodes.size() * Rfactor;
+        double node_multiplier_fact_K = length / (double)nodes.size() * Kfactor;
         for (int i = 0; i < nodes.size(); ++i) {
             int stride = i * 6;
-            if (this->section->GetInertia()->compute_inertia_damping_matrix) {
+            KRi_loc.setZero();
+            if (add_inertia_damping) {
                 this->section->GetInertia()->ComputeInertiaDampingMatrix(matr_loc, nodes[i]->GetAngVelLocal());
                 KRi_loc += matr_loc * node_multiplier_fact_R;
             }
-            if (this->section->GetInertia()->compute_inertia_stiffness_matrix) {
+            if (add_inertia_stiffness) {
                 this->section->GetInertia()->ComputeInertiaStiffnessMatrix(
                     matr_loc, nodes[i]->GetAngVelLocal(), nodes[i]->GetAngAccLocal(),
                     (nodes[i]->GetRotMat().transpose()) * nodes[i]->GetPosDt2());  // assume x_dtdt in local frame!

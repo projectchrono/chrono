@@ -335,29 +335,9 @@ void ChElementShellBST::ComputeKRMmatricesGlobal(ChMatrixRef H, double Kfactor, 
         H.setZero();
 
     //
-    // The R damping matrix of this element:
+    // The R damping matrix of this element is zero: the internal forces do not depend on the node velocities
+    // (ComputeInternalForces_impl does not add the viscous damping of the layer materials).
     //
-
-    if (Rfactor) {
-        // Compute R=-dQ(x,v)/dv by backward differentiation
-        // if (this->section->GetDamping()) {
-        ChStateDelta state_w_inc(mrows_w, nullptr);
-        state_w_inc = state_w;
-        ChMatrixDynamic<> R(mrows_w, mrows_w);
-
-        for (int i = 0; i < mrows_w; ++i) {
-            Q1.setZero(mrows_w);
-
-            state_w_inc(i) += Delta;
-            this->ComputeInternalForces_impl(Q1, state_x, state_w_inc, true);  // Q1 = Q(x, v+Dv)
-            state_w_inc(i) -= Delta;
-
-            Jcolumn = (Q1 - Q0) * (-1.0 / Delta);  // - sign because R=-dQ/dv
-            R.col(i) = Jcolumn;
-        }
-
-        H.block(0, 0, mrows_w, mrows_w) += Rfactor * R;
-    }
 
     //
     // The M mass matrix of this element: (lumped version)

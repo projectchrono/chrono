@@ -1243,6 +1243,24 @@ void ChSystem::LoadResidual_Mv(ChVectorDynamic<>& R, const ChVectorDynamic<>& w,
     contact_container->IntLoadResidual_Mv(displ_v + contact_container->GetOffset_w(), R, w, c);
 }
 
+// Increment a vector R with the damping matrix (-dF/dv) multiplied by a given vector w:
+//    R += c*(-dF/dv)*w
+void ChSystem::LoadResidual_Rv(ChVectorDynamic<>& R, const ChVectorDynamic<>& w, const double c) {
+    // A lumped mass solver does not use the KRM blocks (see StateSolveCorrection), so the damping matrix is not in the
+    // system matrix and there is nothing to compensate on the right-hand side
+    if (std::dynamic_pointer_cast<ChSolverLumpedBase>(solver))
+        return;
+
+    unsigned int off = 0;
+
+    // Operate on assembly sub-objects (bodies, links, etc.)
+    assembly.IntLoadResidual_Rv(off, R, w, c);
+
+    // Use also on contact container:
+    unsigned int displ_v = off - assembly.offset_w;
+    contact_container->IntLoadResidual_Rv(displ_v + contact_container->GetOffset_w(), R, w, c);
+}
+
 // Adds the lumped mass to a Md vector, representing a mass diagonal matrix. Used by lumped explicit integrators.
 // If mass lumping is impossible or approximate, adds scalar error to "error" parameter.
 //    Md += c*diag(M)    or   Md += c*HRZ(M)
