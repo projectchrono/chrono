@@ -7,6 +7,8 @@ assignees: ''
 
 ---
 
+<!--Pull requests that fix a bug or make a small, isolated change to existing code are not accepted; report the problem as an issue instead. See CONTRIBUTING.md.-->
+
 **Summary**
 
 <!--Briefly describe what kind of updates or enhancements for a package or feature are included. If you are not the original author of the package or feature, please mention, whether your contribution was created independently or in collaboration/cooperation with the original author.-->

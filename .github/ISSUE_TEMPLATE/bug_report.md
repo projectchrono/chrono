@@ -7,6 +7,8 @@ assignees: ''
 
 ---
 
+<!--Report one bug per issue (or one group of clearly related defects), and search the existing issues first. Please do not open a pull request with a fix: describe it in the "Suggested Fix" section below. See CONTRIBUTING.md for details.-->
+
 **Summary**
 
 <!--Please provide a clear and concise description of what the bug is.-->
@@ -25,7 +27,11 @@ assignees: ''
 
 **Steps to Reproduce**
 
-<!--Describe the steps required to (quickly) reproduce the issue. You can attach (small) files to the section below or add URLs where to download an archive with all necessary files. Please try to create an input set that is as minimal and small as possible and reproduces the bug as quickly as possible. **NOTE:** the less effort and time it takes to reproduce your reported bug, the more likely it becomes, that somebody will look into it and fix the problem.-->
+<!--Describe the steps required to (quickly) reproduce the issue, ideally with a minimal, standalone program that you have run yourself against the Chrono version given above. You can attach (small) files to the section below or add URLs where to download an archive with all necessary files. Please try to create an input set that is as minimal and small as possible and reproduces the bug as quickly as possible. **NOTE:** the less effort and time it takes to reproduce your reported bug, the more likely it becomes, that somebody will look into it and fix the problem. If you used automated tools to find the problem, make sure the bug is real and that your program reproduces it before you report it.-->
+
+**Suggested Fix (optional)**
+
+<!--If you have an idea for a fix, describe it here, in text or as a short code snippet.-->
 
 **Further Information, Files, and Links**
 

@@ -44,6 +44,10 @@ If you are using a coding agent to work with this repository, see `AGENTS.md`. I
 ln -s AGENTS.md CLAUDE.md
 ```
 
+### Contributing
+
+Please report bugs as [GitHub issues](https://github.com/projectchrono/chrono/issues/new/choose); we do not accept pull requests that fix bugs. See [CONTRIBUTING.md](CONTRIBUTING.md) for the reasons, what a bug report should contain, and which pull requests we accept.
+
 ### Support
 
 - [Google Groups user forum](https://groups.google.com/g/projectchrono)
