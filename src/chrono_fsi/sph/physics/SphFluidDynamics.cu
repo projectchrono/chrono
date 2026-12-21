@@ -247,10 +247,12 @@ __global__ void UpdateActivityD(const Real4* posRadD,
     Real3 pos = mR3(posRadD[index]);
 
     // Set particle activity: a particle is active if it is within the active AABB of a body or mesh node
-    // All particles are considered active during a settling phase
+    // All particles are considered active during a settling phase.
+    // Solid BCE markers (on rigid bodies and FEA meshes) are always active: the BCE state updates and the force
+    // reductions access every solid marker through the sorted arrays, which contain only the active markers.
     activityIdentifierD[index] = 1;
     extendedActivityIdD[index] = 1;
-    if (has_ad && time >= paramsD.free_flow_duration) {
+    if (has_ad && time >= paramsD.free_flow_duration && !IsBceSolidMarker(rhoPreMuD[index].w)) {
         checkActivityD(pos, ad_body_D, ad_node1D_D, ad_node2D_D, activityIdentifierD[index], extendedActivityIdD[index]);
         if (activityIdentifierD[index] == 0)
             velMasD[index] = mR3(0.0);

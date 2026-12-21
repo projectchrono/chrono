@@ -5,6 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Fixed\] FSI-SPH solids that extend outside the active domains](#fixed-fsi-sph-solids-that-extend-outside-the-active-domains)
   - [\[Removed\] ChLinkLockClearance](#removed-chlinklockclearance)
   - [\[Added\] Reactions of ChLinkRevoluteTranslational](#added-reactions-of-chlinkrevolutetranslational)
   - [\[Fixed\] Transmission ratio of an elastic gear set from its radii](#fixed-transmission-ratio-of-an-elastic-gear-set-from-its-radii)
@@ -188,6 +189,10 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Fixed] FSI-SPH solids that extend outside the active domains
+
+With active domains (`SetActiveDomain()`), the markers outside every active domain become inactive after the free-flow phase and are left out of the sorted marker arrays. This also happened to the BCE markers of rigid bodies and FEA meshes when an active domain (with its envelope) did not cover the whole solid. The BCE state updates and the force reductions still accessed these markers through the sort map, with stale indices: they overwrote the data of other markers or wrote out of bounds, which gave wrong FSI forces or an illegal memory access. The BCE markers of rigid bodies and FEA meshes are now always active. When the active domains cover the solids, the results do not change.
 
 ## [Removed] ChLinkLockClearance
 
