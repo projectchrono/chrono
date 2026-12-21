@@ -5,6 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Fixed\] Jacobian of the revolute-spherical joint](#fixed-jacobian-of-the-revolute-spherical-joint)
   - [\[Fixed\] Truss term of the angled shaft gearbox](#fixed-truss-term-of-the-angled-shaft-gearbox)
   - [\[Fixed\] Loads on objects with fixed nodes](#fixed-loads-on-objects-with-fixed-nodes)
   - [\[Fixed\] Damping counted twice by the linearized Euler integrators](#fixed-damping-counted-twice-by-the-linearized-euler-integrators)
@@ -174,6 +175,12 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Fixed] Jacobian of the revolute-spherical joint
+
+`ChLinkRevoluteSpherical` keeps the spherical point on body 2 in the plane through the revolute point normal to the revolute axis of body 1, `dot(dir1, pos2 - pos1) = 0`. The Jacobian of this constraint with respect to the rotation of body 1 left out the rotation of the axis `dir1`, so the joint drifted whenever body 1 rotated. It now includes both the motion of the revolute point and the rotation of the axis, and matches the derivative of the constraint; the joint was already exact when body 1 is fixed.
+
+In Chrono::Vehicle, this joint connects the chassis (body 1) to the steering link of the Pitman arm steering mechanisms (`ChPitmanArm` and `ChPitmanArmShafts`). For an HMMWV turning at 10 m/s, the largest violation of the joint dropped from 8.4e-2 m to 1.9e-4 m with `ChPitmanArmShafts`; with `ChPitmanArm`, the violation was small, but the path of the vehicle after 8 s in the turn changes by about 0.6 m.
 
 ## [Fixed] Truss term of the angled shaft gearbox
 
