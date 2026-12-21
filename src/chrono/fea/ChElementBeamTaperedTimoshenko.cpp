@@ -1052,7 +1052,7 @@ void ChElementBeamTaperedTimoshenko::ComputeKRMmatricesGlobal(ChMatrixRef H,
             ChVector3d mXacc_B = this->GetNodeB()->TransformDirectionParentToLocal(this->GetNodeB()->GetPosDt2());
 
             if (this->tapered_section->compute_inertia_damping_matrix) {
-                this->tapered_section->ComputeInertiaDampingMatrix(matr_loc, mWvel_A, mWacc_A);
+                this->tapered_section->ComputeInertiaDampingMatrix(matr_loc, mWvel_A, mWvel_B);
                 KRi_loc += matr_loc * node_multiplier_fact_R;
                 // check the inertial damping matrix, it should be skew symmetric
                 // if ((matr_loc + matr_loc.transpose()).norm() < 1E-9) {
@@ -1074,14 +1074,15 @@ void ChElementBeamTaperedTimoshenko::ComputeKRMmatricesGlobal(ChMatrixRef H,
                 //}
             }
 
+            // KRi_loc holds the blocks of node A in rows and columns 0-5, those of node B in rows and columns 6-11
             for (int i = 0; i < nodes.size(); ++i) {
                 int stride = i * 6;
                 // corotate the local damping and stiffness matrices (at once, already scaled) into absolute one
                 // H.block<3, 3>(stride,   stride  ) += nodes[i]->GetRotMat() * KRi_loc.block<3, 3>(0,0) *
                 // (nodes[i]->GetRotMat().transpose()); // NOTE: not needed as KRi_loc.block<3, 3>(0,0) is null by
                 // construction
-                H.block<3, 3>(stride + 3, stride + 3) += KRi_loc.block<3, 3>(3, 3);
-                H.block<3, 3>(stride, stride + 3) += nodes[i]->GetRotMat() * KRi_loc.block<3, 3>(0, 3);
+                H.block<3, 3>(stride + 3, stride + 3) += KRi_loc.block<3, 3>(stride + 3, stride + 3);
+                H.block<3, 3>(stride, stride + 3) += nodes[i]->GetRotMat() * KRi_loc.block<3, 3>(stride, stride + 3);
                 // H.block<3, 3>(stride+3, stride)   +=                    KRi_loc.block<3, 3>(3,0) *
                 // (nodes[i]->GetRotMat().transpose()); // NOTE: not needed as KRi_loc.block<3, 3>(3,0) is null by
                 // construction
