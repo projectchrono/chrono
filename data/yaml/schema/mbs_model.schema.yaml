@@ -527,6 +527,32 @@ model:
           axis2:
             <<: *VECTOR3D
             description: Second axis for universal joint
+          limits:
+            type: object
+            description: |
+              Motion limits (kinematic REVOLUTE and PRISMATIC joints only).
+              The limited coordinate is the rotation or translation of body1 relative to body2, about or along the
+              joint axis, measured from the initial configuration (same convention as for a motor).
+            required: [min, max]
+            properties:
+              min:
+                type: number
+                description: Lower limit; an angle in [-180, 180] degrees for a revolute joint
+              max:
+                type: number
+                description: Upper limit; an angle in [-180, 180] degrees for a revolute joint
+              cushion:
+                type: number
+                description: Width of the compliant zone inside each limit (angle for a revolute joint)
+                default: 0
+                minimum: 0
+              stiffness:
+                type: number
+                description: Stiffness in the compliant zone (required if cushion present)
+              damping:
+                type: number
+                description: Damping in the compliant zone (only with cushion)
+                default: 0
           bushing_data:
             type: object
             description: Bushing properties

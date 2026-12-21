@@ -28,6 +28,7 @@
 
 #include "chrono/physics//ChSystemNSC.h"
 #include "chrono/physics//ChSystemSMC.h"
+#include "chrono/physics/ChLinkLock.h"
 #include "chrono/physics/ChLinkMotorLinearPosition.h"
 #include "chrono/physics/ChLinkMotorLinearSpeed.h"
 #include "chrono/physics/ChLinkMotorLinearForce.h"
@@ -441,6 +442,14 @@ void ChParserMbsYAML::LoadJoints(const YAML::Node& joints) {
         if (joints[i]["bushing_data"]) {
             joint.bdata = ReadBushingData(joints[i]["bushing_data"]);
             joint.is_kinematic = false;
+        }
+
+        if (joints[i]["limits"]) {
+            if (!joint.is_kinematic) {
+                cerr << "Joint '" << name << "': limits cannot be specified for a bushing" << endl;
+                throw std::runtime_error("Joint limits specified for a bushing");
+            }
+            joint.limits = ReadJointLimits(joints[i]["limits"], joint.type);
         }
 
         joint.frame = ReadJointFrame(joints[i]);
@@ -1282,6 +1291,20 @@ int ChParserMbsYAML::Populate(ChSystem& sys, const ChFramed& model_frame, const 
                                                         body2,                            //
                                                         model_frame * item.second.frame,  //
                                                         item.second.bdata);
+        if (item.second.limits) {
+            const auto& limits = *item.second.limits;
+            auto link = std::static_pointer_cast<ChLinkLock>(joint->GetAsLink());
+            auto& limit = (item.second.type == ChJoint::Type::REVOLUTE) ? link->LimitRz() : link->LimitZ();
+            limit.SetActive(true);
+            limit.SetMin(limits.min);
+            limit.SetMax(limits.max);
+            limit.SetMinCushion(limits.cushion);
+            limit.SetMaxCushion(limits.cushion);
+            limit.SetSpringCoefficientMin(limits.stiffness);
+            limit.SetSpringCoefficientMax(limits.stiffness);
+            limit.SetDampingCoefficientMin(limits.damping);
+            limit.SetDampingCoefficientMax(limits.damping);
+        }
         if (joint->IsKinematic()) {
             sys.AddLink(joint->GetAsLink());
             m_output_components.joints.push_back(joint->GetAsLink());
@@ -1964,7 +1987,9 @@ ChParserMbsYAML::BodyParams::BodyParams()
       inertia_moments(ChVector3d(1)),
       inertia_products(ChVector3d(0)) {}
 
-ChParserMbsYAML::JointParams::JointParams() : type(ChJoint::Type::LOCK), body1(""), body2(""), frame(ChFramed(VNULL, QUNIT)), bdata(nullptr), is_kinematic(true) {}
+ChParserMbsYAML::JointLimitParams::JointLimitParams() : min(0), max(0), cushion(0), stiffness(0), damping(0) {}
+
+ChParserMbsYAML::JointParams::JointParams() : type(ChJoint::Type::LOCK), body1(""), body2(""), frame(ChFramed(VNULL, QUNIT)), bdata(nullptr), limits(nullptr), is_kinematic(true) {}
 
 ChParserMbsYAML::DistanceConstraintParams::DistanceConstraintParams() : body1(""), body2(""), point1(VNULL), point2(VNULL) {}
 
@@ -2033,6 +2058,11 @@ void ChParserMbsYAML::JointParams::PrintInfo(const std::string& name) const {
     cout << "     body1:       " << body1 << endl;
     cout << "     body2:       " << body2 << endl;
     cout << "     joint frame: " << frame.GetPos() << " | " << frame.GetRot() << endl;
+    if (limits) {
+        cout << "     limits:      [" << limits->min << ", " << limits->max << "]" << endl;
+        if (limits->cushion > 0)
+            cout << "     cushion:     " << limits->cushion << " (stiffness: " << limits->stiffness << ", damping: " << limits->damping << ")" << endl;
+    }
 }
 
 void ChParserMbsYAML::DistanceConstraintParams::PrintInfo(const std::string& name) const {
@@ -2257,6 +2287,48 @@ ChFramed ChParserMbsYAML::ReadJointFrame(const YAML::Node& a) {
     //// TODO - POINTLINE, POINTPLANE
 
     return ChFramed(pos, rot);
+}
+
+std::shared_ptr<ChParserMbsYAML::JointLimitParams> ChParserMbsYAML::ReadJointLimits(const YAML::Node& a, ChJoint::Type type) {
+    if (type != ChJoint::Type::REVOLUTE && type != ChJoint::Type::PRISMATIC) {
+        cerr << "Limits are not supported for a joint of type " << ChJoint::GetTypeString(type) << endl;
+        throw std::runtime_error("Joint limits not supported for this joint type");
+    }
+
+    ChAssertAlways(a["min"]);
+    ChAssertAlways(a["max"]);
+
+    auto limits = chrono_types::make_shared<JointLimitParams>();
+    limits->min = a["min"].as<double>();
+    limits->max = a["max"].as<double>();
+
+    if (a["cushion"]) {
+        ChAssertAlways(a["stiffness"]);
+        limits->cushion = a["cushion"].as<double>();
+        limits->stiffness = a["stiffness"].as<double>();
+        if (a["damping"])
+            limits->damping = a["damping"].as<double>();
+    } else if (a["stiffness"] || a["damping"]) {
+        cerr << "Joint limit stiffness and damping require a cushion" << endl;
+        throw std::runtime_error("Joint limit stiffness and damping require a cushion");
+    }
+
+    if (type == ChJoint::Type::REVOLUTE && m_use_degrees) {
+        limits->min *= CH_DEG_TO_RAD;
+        limits->max *= CH_DEG_TO_RAD;
+        limits->cushion *= CH_DEG_TO_RAD;
+    }
+
+    // The two cushions cannot overlap and the angle of a revolute joint is measured in [-pi, pi]
+    bool valid = limits->min < limits->max && limits->cushion >= 0 && 2 * limits->cushion <= limits->max - limits->min;
+    if (type == ChJoint::Type::REVOLUTE)
+        valid = valid && limits->min >= -CH_PI && limits->max <= CH_PI;
+    if (!valid) {
+        cerr << "Invalid joint limits: min = " << a["min"] << ", max = " << a["max"] << endl;
+        throw std::runtime_error("Invalid joint limits");
+    }
+
+    return limits;
 }
 
 std::shared_ptr<ChJoint::BushingData> ChParserMbsYAML::ReadBushingData(const YAML::Node& bd) {

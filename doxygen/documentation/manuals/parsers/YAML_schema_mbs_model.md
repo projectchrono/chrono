@@ -162,6 +162,7 @@ Currently supported joint `type` are: `LOCK`, `REVOLUTE`, `SPHERICAL`, `PRISMATI
 | `axis` | Axis of motion for revolute/prismatic/cylindrical joints | array[3] | -- | Yes | -- |
 | `axis1` | First axis for universal joints | array[3] | -- | Yes | -- |
 | `axis2` | Second axis for universal joints | array[3] | -- | Yes | -- |
+| `limits` | Motion limits for kinematic revolute/prismatic joints | object, see below | -- | No | no limits |
 | `bushing_data` | Bushing compliance data; if not present, the joint is kinematic | object | -- | No | no bushing |
 
 The `bushing_data` models compliance behavior along the joint's constrained degrees of freedom (i.e., relaxations of the rigid constraints for an ideal kinematic joint). 
@@ -193,6 +194,29 @@ bushing_data:
 ```
 
 If the `DOF` object is not present, the linear and rotational stiffness and damping in the direction of the unconstrained DOF of the bushing are all set to 0.0.
+
+The `limits` object restricts the motion of a kinematic `REVOLUTE` or `PRISMATIC` joint.
+The limited coordinate is the rotation or translation of `body1` relative to `body2`, about or along the joint `axis`, measured from the initial configuration. This is the same convention as for a motor between the two bodies.
+
+| Property | Description | Type | Available Values | Required | Default | 
+|----------|-------------|------|------------------|----------|---------|
+| `min` | Lower limit (angle or displacement) | double | [-180, 180] degrees for a revolute joint | Yes | -- |
+| `max` | Upper limit (angle or displacement) | double | [-180, 180] degrees for a revolute joint | Yes | -- |
+| `cushion` | Width of the compliant zone inside each limit (angle or displacement) | double | at most half of the range | No | 0.0 |
+| `stiffness` | Stiffness in the compliant zone | double | -- | Yes, if `cushion` present | -- |
+| `damping` | Damping in the compliant zone | double | -- | No | 0.0 |
+
+The angles `min`, `max`, and `cushion` are in degrees or radians, depending on the model setting `angle_degrees`; rotational `stiffness` and `damping` are always per radian.
+The limits themselves are rigid. If a `cushion` is specified, a spring-damper opposes the motion in the last part of the range, before the rigid limit is reached. For example:
+
+```yaml
+limits:
+  min: -30
+  max: 60
+  cushion: 5
+  stiffness: 500
+  damping: 10
+```
 
 
 ### Constraints

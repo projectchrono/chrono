@@ -6,6 +6,7 @@ model:  "model_slider_crank.yaml"
 #model:  "model_motors.yaml"
 #model:  "model_bushing.yaml"
 #model:  "model_cylindrical_joint.yaml"
+#model:  "model_joint_limits.yaml"
 
 solver: "solver_nonstiff.yaml"
 #solver: "solver_stiff.yaml"

@@ -306,6 +306,19 @@ class ChApiParsers ChParserMbsYAML : public ChParserYAML {
         std::shared_ptr<utils::ChBodyGeometry> geometry;  ///< visualization and collision geometry
     };
 
+    /// Internal specification of the motion limits of a revolute or prismatic joint.
+    /// The joint coordinate is the rotation or translation of body1 relative to body2, about or along the joint axis,
+    /// measured from the configuration at which the joint is created.
+    struct JointLimitParams {
+        JointLimitParams();
+
+        double min;        ///< lower limit (angle or displacement)
+        double max;        ///< upper limit (angle or displacement)
+        double cushion;    ///< width of the compliant zone inside each limit (0: no compliance)
+        double stiffness;  ///< stiffness in the compliant zone
+        double damping;    ///< damping in the compliant zone
+    };
+
     /// Internal specification of a joint.
     struct JointParams {
         JointParams();
@@ -317,6 +330,7 @@ class ChApiParsers ChParserMbsYAML : public ChParserYAML {
         std::string body2;                            ///< identifier of 2nd body
         ChFramed frame;                               ///< joint frame (relative to instance frame)
         std::shared_ptr<ChJoint::BushingData> bdata;  ///< bushing data
+        std::shared_ptr<JointLimitParams> limits;     ///< motion limits (revolute and prismatic kinematic joints)
         bool is_kinematic;                            ///< indicate if kinematic joint or bushing
     };
 
@@ -495,6 +509,9 @@ class ChApiParsers ChParserMbsYAML : public ChParserYAML {
   private:
     /// Load and return bushing data from the specified node.
     std::shared_ptr<ChJoint::BushingData> ReadBushingData(const YAML::Node& bd);
+
+    /// Read the motion limits of a joint of the given type.
+    std::shared_ptr<JointLimitParams> ReadJointLimits(const YAML::Node& a, ChJoint::Type type);
 
     /// Load and return a joint type from the specified node.
     ChJoint::Type ReadJointType(const YAML::Node& a);
