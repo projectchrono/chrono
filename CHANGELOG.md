@@ -5,6 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Fixed\] Transmission ratio of an elastic gear set from its radii](#fixed-transmission-ratio-of-an-elastic-gear-set-from-its-radii)
   - [\[Fixed\] Reactions of the shaft-body constraints](#fixed-reactions-of-the-shaft-body-constraints)
   - [\[Fixed\] Transient Poisson problems with ChElementTetraCorot_4_P](#fixed-transient-poisson-problems-with-chelementtetracorot_4_p)
   - [\[Fixed\] Tangent matrices of the IGA beam element](#fixed-tangent-matrices-of-the-iga-beam-element)
@@ -185,6 +186,10 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Fixed] Transmission ratio of an elastic gear set from its radii
+
+`ChShaftsElasticGear::SetTransmissionRatioFromRadii()` set a positive transmission ratio for a pair of external gears and a negative one for a gear meshing with an internal gear, the opposite of the convention w2 = t*w1 of `ChShaftsElasticGear` and `ChShaftsGear`. External gears therefore co-rotated. The ratio is now t = -Ra/Rb for external gears, which counter-rotate, and t = Ra/Rb with an internal gear.
 
 ## [Fixed] Reactions of the shaft-body constraints
 
