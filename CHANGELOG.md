@@ -194,7 +194,7 @@ Change Log
 
 ## [Added] Option to build without -march=native
 
-With GCC and Clang and `CH_USE_SIMD` on, Chrono is compiled with `-march=native`: the binaries use every instruction set of the build machine and may fail with an illegal instruction on another machine. The new CMake option `CH_SIMD_NATIVE` (default on, which keeps this behavior) turns this off. Chrono then detects the supported instruction sets one by one (AVX2, AVX, SSE, FMA, NEON) and compiles with explicit flags, such as `-mavx2 -msse4.2 -mfma`, as it does with MSVC. These lower levels can be disabled further with `SIMD_USE_AVX2` and `SIMD_USE_AVX`.
+With GCC and Clang and `CH_USE_SIMD` on, Chrono is compiled with `-march=native`: the binaries use every instruction set of the build machine and may fail with an illegal instruction on another machine. The new CMake option `CH_SIMD_NATIVE` (default on, which keeps this behavior) turns this off. Chrono then detects the supported instruction sets one by one (AVX2, AVX, SSE, FMA, NEON) and compiles with explicit flags, such as `-mavx2 -msse4.2 -mfma`, as it does with MSVC. These lower levels can be disabled further with `SIMD_USE_AVX2` and `SIMD_USE_AVX`. The PyChrono conda packages for Linux and macOS are now built with `CH_SIMD_NATIVE` off, so that they run on machines other than the build machine.
 
 Only this detection defines the `CHRONO_HAS_SSE`, `CHRONO_HAS_AVX` and `CHRONO_HAS_FMA` macros in `ChConfig.h`, which enable the explicit SIMD code of the multicore math types (used by Chrono::Multicore and the multicore collision detection); a native build leaves them undefined. The FMA test of the detection, which always failed with GCC because of a malformed flag string, is fixed.
 
