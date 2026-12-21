@@ -5,6 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Fixed\] Objects conveyed by ChFeeder](#fixed-objects-conveyed-by-chfeeder)
   - [\[Fixed\] Restitution and compliance of NSC contacts](#fixed-restitution-and-compliance-of-nsc-contacts)
   - [\[Fixed\] Constraints between fixed or sleeping bodies](#fixed-constraints-between-fixed-or-sleeping-bodies)
   - [\[Fixed\] Jacobian of the revolute-spherical joint](#fixed-jacobian-of-the-revolute-spherical-joint)
@@ -177,6 +178,10 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Fixed] Objects conveyed by ChFeeder
+
+`ChFeeder` imposes the conveying speed through the tangential rows of the NSC contacts with the feeder object. It overwrote the entries of these contacts in the constraint vector, including the term that closes the gap in the normal row, so the conveyed objects stayed at the distance at which their contacts were first detected, up to the collision envelope above the feeder surface. They now rest on it.
 
 ## [Fixed] Restitution and compliance of NSC contacts
 
