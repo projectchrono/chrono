@@ -202,8 +202,8 @@ class ChApi ChNodeFEAxyzrot : public ChNodeFEAbase,
     /// Get the size of the specified sub-block of DOFs in global vector.
     virtual unsigned int GetSubBlockSize(unsigned int nblock) override { return 6; }
 
-    /// Check if the specified sub-block of DOFs is active.
-    virtual bool IsSubBlockActive(unsigned int nblock) const override { return true; }
+    /// Check if the specified sub-block of DOFs is active, i.e., if the node is not fixed.
+    virtual bool IsSubBlockActive(unsigned int nblock) const override { return variables.IsActive(); }
 
     /// Get the pointers to the contained ChVariables, appending to the mvars vector.
     virtual void LoadableGetVariables(std::vector<ChVariables*>& mvars) override;

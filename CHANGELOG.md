@@ -8,7 +8,7 @@ Change Log
   - [\[Fixed\] Constraints between fixed or sleeping bodies](#fixed-constraints-between-fixed-or-sleeping-bodies)
   - [\[Fixed\] Jacobian of the revolute-spherical joint](#fixed-jacobian-of-the-revolute-spherical-joint)
   - [\[Fixed\] Truss term of the angled shaft gearbox](#fixed-truss-term-of-the-angled-shaft-gearbox)
-  - [\[Fixed\] Loads on objects with fixed nodes](#fixed-loads-on-objects-with-fixed-nodes)
+  - [\[Fixed\] Loads on fixed nodes and loads with numerical Jacobians](#fixed-loads-on-fixed-nodes-and-loads-with-numerical-jacobians)
   - [\[Fixed\] Damping counted twice by the linearized Euler integrators](#fixed-damping-counted-twice-by-the-linearized-euler-integrators)
   - [\[Changed\] Rate limit of the steering input of wheeled vehicles](#changed-rate-limit-of-the-steering-input-of-wheeled-vehicles)
   - [\[Fixed\] Torque converter at the speed ratio 1](#fixed-torque-converter-at-the-speed-ratio-1)
@@ -197,9 +197,13 @@ In Chrono::Vehicle, this joint connects the chassis (body 1) to the steering lin
 
 In Chrono::Vehicle, the angled gearbox is the conical gear of all shaft-based drivelines (`ChShaftsDriveline2WD`, `ChShaftsDriveline4WD`, `ChShaftsDriveline6WD`, `ChShaftsDriveline8WD` and the tracked `ChTrackDrivelineBDS`), with the chassis as truss. Results of vehicles with these drivelines change whenever the chassis pitches or rolls. For an HMMWV with the 4WD shafts driveline accelerating from rest and braking, the error in the speed relation of the conical gears dropped from 0.4 rad/s to 0.02 rad/s, and the peak pitch rate of the chassis rose from 0.21 rad/s to 0.29 rad/s.
 
-## [Fixed] Loads on objects with fixed nodes
+## [Fixed] Loads on fixed nodes and loads with numerical Jacobians
 
-The generic loads `ChLoad`, `ChLoadCustom` and `ChLoadCustomMultiple` now apply their forces to the right nodes when the loaded object has fixed nodes. The load vector of an object holds one block per node, fixed nodes included, but `ChLoad` and `ChLoadCustom` skipped the rows of a fixed node when adding the vector to the system: every node after a fixed one received the force computed for the node before it, and the force computed for the last node was lost. This affected, for example, `ChLoaderGravity` and `ChLoaderPressure` on FEA elements or element faces with a fixed node, and any custom load on such an element. The products with a load mass matrix (`LoadIntLoadResidual_Mv`, `LoadIntLoadLumpedMass_Md`) had the same error in all three classes, including `ChLoadCustomMultiple` on a fixed body, for example a body-body load attached to a fixed ground; its force was already applied correctly. Loads on objects without fixed nodes, including the loads on single bodies and nodes, are not affected.
+The generic loads `ChLoad`, `ChLoadCustom` and `ChLoadCustomMultiple` now apply their forces to the right nodes when the loaded object has fixed nodes. The load vector of an object holds one block per node, fixed nodes included, but `ChLoad` and `ChLoadCustom` skipped the rows of a fixed node when adding the vector to the system: every node after a fixed one received the force computed for the node before it, and the force computed for the last node was lost. This affected, for example, `ChLoaderGravity` and `ChLoaderPressure` on FEA elements or element faces with a fixed node, and any custom load on such an element. The products with a load mass matrix (`LoadIntLoadResidual_Mv`, `LoadIntLoadLumpedMass_Md`) had the same error in all three classes, including `ChLoadCustomMultiple` on a fixed body, for example a body-body load attached to a fixed ground; its force was already applied correctly.
+
+Loads on a single fixed node had a similar error. A fixed `ChNodeFEAxyz` (and the nodes derived from it) or `ChNodeFEAxyzrot` reported its block of coordinates as active, and a fixed node shares its offset with the next node of its mesh, so a load on a fixed node acted on the next node instead. For example, a spring or bushing between a free node and a fixed node also pushed the node after the fixed one, and a bushing from a fixed `ChNodeFEAxyzrot` placed first in its mesh had no effect on the free node. Loads on objects without fixed nodes are not affected.
+
+A stiff load whose Jacobian is computed by finite differences (`ChLoad`, `ChLoadCustom` and `ChLoadCustomMultiple`, for example the bushings) now keeps its load vector, and the values it reports (such as the force of a bushing), at the current state. They were left at the last perturbed state of the Jacobian evaluation, which shifted the force by the perturbation times the velocity derivative of the force.
 
 ## [Fixed] Damping counted twice by the linearized Euler integrators
 

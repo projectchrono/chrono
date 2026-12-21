@@ -154,14 +154,19 @@ void ChLoad::ComputeJacobian(ChState* state_x, ChStateDelta* state_w) {
     }
     // Compute R=-dQ(x,v)/dv by backward differentiation
     for (int i = 0; i < mrows_w; ++i) {
+        double w_i = (*state_w)(i);
         (*state_w)(i) += Delta;
         loader->ComputeQ(state_x, state_w);  // Q1 = Q(x, v+Dv)
         Q1 = loader->Q;
-        (*state_w)(i) -= Delta;
+        (*state_w)(i) = w_i;
 
         Jcolumn = (Q1 - Q0) * (-1.0 / Delta);  // - sign because R=-dQ/dv
         m_jacobians->R.block(0, i, mrows_w, 1) = Jcolumn;
     }
+
+    // Evaluate the load again at the current state: the perturbed evaluations above overwrote the load vector and the
+    // values that the load caches for its users (for example, the force reported by a bushing)
+    loader->ComputeQ(state_x, state_w);
 }
 
 void ChLoad::LoadIntLoadResidual_F(ChVectorDynamic<>& R, double c) {
@@ -269,14 +274,19 @@ void ChLoadCustom::ComputeJacobian(ChState* state_x, ChStateDelta* state_w) {
     }
     // Compute R=-dQ(x,v)/dv by backward differentiation
     for (int i = 0; i < mrows_w; ++i) {
+        double w_i = (*state_w)(i);
         (*state_w)(i) += Delta;
         ComputeQ(state_x, state_w);  // Q1 = Q(x, v+Dv)
         Q1 = load_Q;
-        (*state_w)(i) -= Delta;
+        (*state_w)(i) = w_i;
 
         Jcolumn = (Q1 - Q0) * (-1.0 / Delta);  // - sign because R=-dQ/dv
         m_jacobians->R.block(0, i, mrows_w, 1) = Jcolumn;
     }
+
+    // Evaluate the load again at the current state: the perturbed evaluations above overwrote the load vector and the
+    // values that the load caches for its users (for example, the force reported by a bushing)
+    ComputeQ(state_x, state_w);
 }
 
 void ChLoadCustom::LoadIntLoadResidual_F(ChVectorDynamic<>& R, const double c) {
@@ -424,14 +434,19 @@ void ChLoadCustomMultiple::ComputeJacobian(ChState* state_x, ChStateDelta* state
     }
     // Compute R=-dQ(x,v)/dv by backward differentiation
     for (int i = 0; i < mrows_w; ++i) {
+        double w_i = (*state_w)(i);
         (*state_w)(i) += Delta;
         ComputeQ(state_x, state_w);  // Q1 = Q(x, v+Dv)
         Q1 = load_Q;
-        (*state_w)(i) -= Delta;
+        (*state_w)(i) = w_i;
 
         Jcolumn = (Q1 - Q0) * (-1.0 / Delta);  // - sign because R=-dQ/dv
         m_jacobians->R.block(0, i, mrows_w, 1) = Jcolumn;
     }
+
+    // Evaluate the load again at the current state: the perturbed evaluations above overwrote the load vector and the
+    // values that the load caches for its users (for example, the force reported by a bushing)
+    ComputeQ(state_x, state_w);
 }
 
 void ChLoadCustomMultiple::LoadIntLoadResidual_F(ChVectorDynamic<>& R, const double c) {
