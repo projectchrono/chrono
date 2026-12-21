@@ -5,6 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Fixed\] Truss term of the angled shaft gearbox](#fixed-truss-term-of-the-angled-shaft-gearbox)
   - [\[Fixed\] Loads on objects with fixed nodes](#fixed-loads-on-objects-with-fixed-nodes)
   - [\[Fixed\] Damping counted twice by the linearized Euler integrators](#fixed-damping-counted-twice-by-the-linearized-euler-integrators)
   - [\[Changed\] Rate limit of the steering input of wheeled vehicles](#changed-rate-limit-of-the-steering-input-of-wheeled-vehicles)
@@ -173,6 +174,12 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Fixed] Truss term of the angled shaft gearbox
+
+`ChShaftsGearboxAngled` imposes its transmission ratio on the speeds of the two shafts relative to the truss body, `t0 * (w1 - wt.dir1) = w2 - wt.dir2`, where `wt` is the angular velocity of the truss. The truss term of the constraint had the wrong sign, so a gearbox on a rotating truss drove its shafts: a gearbox turning rigidly with its truss did not stay at rest relative to it. The constraint Jacobian, the velocity residual and `GetTorqueReactionOnBody()` now use `dir2 - t0 * dir1`, as `ChShaftsGearbox` does for a single direction. `Initialize()` also normalizes the two shaft directions, as `SetShaftDirection1()` and `SetShaftDirection2()` already did.
+
+In Chrono::Vehicle, the angled gearbox is the conical gear of all shaft-based drivelines (`ChShaftsDriveline2WD`, `ChShaftsDriveline4WD`, `ChShaftsDriveline6WD`, `ChShaftsDriveline8WD` and the tracked `ChTrackDrivelineBDS`), with the chassis as truss. Results of vehicles with these drivelines change whenever the chassis pitches or rolls. For an HMMWV with the 4WD shafts driveline accelerating from rest and braking, the error in the speed relation of the conical gears dropped from 0.4 rad/s to 0.02 rad/s, and the peak pitch rate of the chassis rose from 0.21 rad/s to 0.29 rad/s.
 
 ## [Fixed] Loads on objects with fixed nodes
 

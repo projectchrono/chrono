@@ -923,7 +923,7 @@ struct SpeedConstraintModel {
         ChVector3d w = body->GetAngVelLocal();
         ChVector3d v = body->GetPosDt();
         return {0.24 * gearbox_in->GetPosDt() - gearbox_out->GetPosDt() + 0.76 * Vdot(gearbox_dir, w),
-                2 * angled_in->GetPosDt() - angled_out->GetPosDt() + Vdot(2 * angled_dir1 - angled_dir2, w),
+                2 * angled_in->GetPosDt() - angled_out->GetPosDt() + Vdot(angled_dir2 - 2 * angled_dir1, w),
                 Vdot(Vnorm(rotation_dir), w) - rotation_shaft->GetPosDt(),
                 Vdot(body->TransformDirectionLocalToParent(translation_dir), v) + Vdot(Vcross(translation_pos, translation_dir), w) - translation_shaft->GetPosDt(),
                 3 * gear_in->GetPosDt() - gear_out->GetPosDt(),
@@ -939,7 +939,7 @@ struct SpeedConstraintModel {
         ChVector3d v = body->GetPosDt();
         ChVector3d vdt = body->GetPosDt2();
         return {0.24 * gearbox_in->GetPosDt2() - gearbox_out->GetPosDt2() + 0.76 * Vdot(gearbox_dir, wdt),
-                2 * angled_in->GetPosDt2() - angled_out->GetPosDt2() + Vdot(2 * angled_dir1 - angled_dir2, wdt),
+                2 * angled_in->GetPosDt2() - angled_out->GetPosDt2() + Vdot(angled_dir2 - 2 * angled_dir1, wdt),
                 Vdot(Vnorm(rotation_dir), wdt) - rotation_shaft->GetPosDt2(),
                 Vdot(body->TransformDirectionLocalToParent(Vcross(w, translation_dir)), v) + Vdot(body->TransformDirectionLocalToParent(translation_dir), vdt) +
                     Vdot(Vcross(translation_pos, translation_dir), wdt) - translation_shaft->GetPosDt2(),

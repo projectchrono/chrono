@@ -51,6 +51,7 @@ class ChApi ChShaftsGearboxAngled : public ChPhysicsItem {
     ChBodyFrame* GetBodyTruss() const { return body; }
 
     /// Set the transmission ratio t, as in w2=t*w1, or t=w2/w1 , or  t*w1 - w2 = 0.
+    /// Here w1 and w2 are the speeds of the two shafts relative to the truss body.
     /// For example, t=1 for equal bevel gears, etc.
     void SetTransmissionRatio(double mt0) { t0 = mt0; }
 
@@ -83,10 +84,10 @@ class ChApi ChShaftsGearboxAngled : public ChPhysicsItem {
 
     /// Get the reaction torque considered as applied to the body.
     /// (the truss of the gearbox), expressed in local body coordinates.
-    ChVector3d GetTorqueReactionOnBody() const { return (shaft_dir1 * t0 - shaft_dir2) * torque_react; }
+    ChVector3d GetTorqueReactionOnBody() const { return (shaft_dir2 - shaft_dir1 * t0) * torque_react; }
 
     /// Initialize this gear coupling, given two shafts to join, and the 3D body that acts as a truss.
-    /// Shafts directions are considered in local body coordinates.
+    /// Shafts directions are considered in local body coordinates (and normalized).
     /// Both shafts and the body must belong to the same ChSystem.
     virtual bool Initialize(
         std::shared_ptr<ChShaft> shaft_1,    ///< first (input) shaft to join
