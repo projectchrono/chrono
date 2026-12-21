@@ -578,6 +578,11 @@ windows:vs2022:test:
   - cmake --install . --config Release
   - ctest --output-on-failure -C Release
   dependencies: ["windows:vs2022:build"]
+  artifacts:
+    when: always
+    expire_in: 1 week
+    paths:
+      - build/bin/Release/TEST_OUTPUT/
 
 .windows-deploy-base:
   tags:

@@ -253,13 +253,49 @@ void ChArchiveOutXML::out_ref(ChValue& bVal, bool already_inserted, size_t obj_I
 ChArchiveInXML::ChArchiveInXML(std::istream& stream_in) : m_istream(stream_in) {
     buffer.assign((std::istreambuf_iterator<char>(m_istream)), std::istreambuf_iterator<char>());
     buffer.push_back('\0');
+    const std::vector<char> original_buffer = buffer;
 
     try {
         document.parse<0>(&buffer[0]);
     } catch (const rapidxml::parse_error& merror) {
-        std::string line(merror.where<char>());
-        line.erase(std::find_if(line.begin(), line.end(), [](int c) { return (c == *"\n"); }), line.end());
-        throw std::invalid_argument(std::string("XML parsing error: ") + merror.what() + " at: \n" + line);
+        const size_t error_offset = static_cast<size_t>(merror.where<char>() - buffer.data());
+        size_t line = 1;
+        size_t column = 1;
+        for (size_t i = 0; i < error_offset && i + 1 < original_buffer.size(); ++i) {
+            if (original_buffer[i] == '\n') {
+                ++line;
+                column = 1;
+            } else {
+                ++column;
+            }
+        }
+
+        const size_t excerpt_begin = error_offset > 120 ? error_offset - 120 : 0;
+        const size_t excerpt_end = std::min(error_offset + 120, original_buffer.size() - 1);
+        std::string excerpt;
+        for (size_t i = excerpt_begin; i < excerpt_end; ++i) {
+            const char c = original_buffer[i];
+            switch (c) {
+                case '\n':
+                    excerpt += "\\n";
+                    break;
+                case '\r':
+                    excerpt += "\\r";
+                    break;
+                case '\t':
+                    excerpt += "\\t";
+                    break;
+                case '\0':
+                    excerpt += "\\0";
+                    break;
+                default:
+                    excerpt += c;
+            }
+        }
+
+        throw std::invalid_argument(std::string("XML parsing error: ") + merror.what() + " at byte " +
+                                    std::to_string(error_offset) + ", line " + std::to_string(line) + ", column " +
+                                    std::to_string(column) + ": " + excerpt);
     }
 
     if (!document.first_node())
