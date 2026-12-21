@@ -66,7 +66,7 @@ class ChApi ChGeometry {
 
   public:
     ChGeometry() {}
-    ChGeometry(const ChGeometry& other) {}
+    ChGeometry(const ChGeometry&) {}
     virtual ~ChGeometry() {}
 
     /// "Virtual" copy constructor.

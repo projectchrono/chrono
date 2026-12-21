@@ -703,9 +703,9 @@ class ChValueSpecific : public ChValue {
         return holder ? holder->callback : std::function<void(ElementType)>();
     }
 
-    virtual ChValue* new_clone() { return new ChValueSpecific<TClass>(*this); }
+    virtual ChValue* new_clone() override { return new ChValueSpecific<TClass>(*this); }
 
-    virtual std::string& GetClassRegisteredName() {
+    virtual std::string& GetClassRegisteredName() override {
         static std::string nostring("");
         if (!_ptr_to_val) {
             return nostring;
@@ -713,44 +713,44 @@ class ChValueSpecific : public ChValue {
         return ChClassFactory::IsClassRegistered(std::type_index(typeid(*_ptr_to_val))) ? ChClassFactory::GetClassTagName(std::type_index(typeid(*_ptr_to_val))) : nostring;
     }
 
-    virtual int GetClassRegisteredVersion() { return chrono::class_factory::ChClassVersion<TClass>::version; }
+    virtual int GetClassRegisteredVersion() override { return chrono::class_factory::ChClassVersion<TClass>::version; }
 
-    virtual const std::type_index GetTypeid() { return std::type_index(typeid(TClass)); }
+    virtual const std::type_index GetTypeid() override { return std::type_index(typeid(TClass)); }
 
-    virtual const char* GetTypeidName() { return GetTypeid().name(); }
+    virtual const char* GetTypeidName() override { return GetTypeid().name(); }
 
-    virtual bool IsNull() { return (_ptr_to_val == 0); };
+    virtual bool IsNull() override { return (_ptr_to_val == 0); };
 
-    virtual void* GetRawPtr() { return getVoidPointer<TClass>(_ptr_to_val); };
+    virtual void* GetRawPtr() override { return getVoidPointer<TClass>(_ptr_to_val); };
 
-    virtual bool IsPolymorphic() { return std::is_polymorphic<TClass>::value; };
+    virtual bool IsPolymorphic() override { return std::is_polymorphic<TClass>::value; };
 
-    virtual bool IsArray() { return std::is_array<TClass>::value; };
+    virtual bool IsArray() override { return std::is_array<TClass>::value; };
 
-    virtual bool IsClass() { return std::is_class<TClass>::value; };
+    virtual bool IsClass() override { return std::is_class<TClass>::value; };
 
-    virtual bool IsPointer() { return std::is_pointer<TClass>::value; };
+    virtual bool IsPointer() override { return std::is_pointer<TClass>::value; };
 
-    virtual bool HasArchiveContainerName() { return this->_has_get_name_string(); };
+    virtual bool HasArchiveContainerName() override { return this->_has_get_name_string(); };
 
-    virtual bool HasGetTag() { return this->_has_get_tag(); };
+    virtual bool HasGetTag() override { return this->_has_get_tag(); };
 
-    virtual bool HasSetTag() { return this->_has_set_tag(); };
+    virtual bool HasSetTag() override { return this->_has_set_tag(); };
 
-    virtual std::string& CallArchiveContainerName() { return this->_get_name_string(); }
+    virtual std::string& CallArchiveContainerName() override { return this->_get_name_string(); }
 
-    virtual void CallArchiveOut(ChArchiveOut& archive_out) { this->_archive_out(archive_out); }
+    virtual void CallArchiveOut(ChArchiveOut& archive_out) override { this->_archive_out(archive_out); }
 
-    virtual void CallArchiveOutConstructor(ChArchiveOut& archive_out) { this->_archive_out_constructor(archive_out); }
+    virtual void CallArchiveOutConstructor(ChArchiveOut& archive_out) override { this->_archive_out_constructor(archive_out); }
 
-    virtual int CallGetTag() { return this->_get_tag(); }
+    virtual int CallGetTag() override { return this->_get_tag(); }
 
-    virtual void CallSetTag(int ID) { this->_set_tag(ID); }
+    virtual void CallSetTag(int ID) override { this->_set_tag(ID); }
 
-    virtual void CallOut(ChArchiveOut& archive_out);
+    virtual void CallOut(ChArchiveOut& archive_out) override;
 
   private:
-    virtual void thrower() const { throw static_cast<TClass*>(_ptr_to_val); }
+    virtual void thrower() const override { throw static_cast<TClass*>(_ptr_to_val); }
 
     void* pointer_cast(const std::type_index& to_ptr_type, const std::type_index& to_object_type) override {
         if (!_ptr_to_val)
@@ -1101,7 +1101,7 @@ class ChApi ChArchiveOut : public ChArchive {
 
         internal_ptr_id.clear();
         internal_ptr_id[nullptr] = (0);  // ID=0 -> null pointer.
-        currentID = 1e9; // start with 1e9 offset to avoid overlapping with user defined if GetTag() is used
+        currentID = 1000000000;  // start with 1e9 offset to avoid overlapping with user defined if GetTag() is used
     };
 
     virtual ~ChArchiveOut(){};
@@ -1275,15 +1275,15 @@ class ChApi ChArchiveOut : public ChArchive {
     template <class T>
     using FunGetSet = std::pair<std::function<T(void)>, std::function<void(T)>>;
 
-    virtual void out(ChValueSpecific<FunGetSet<bool>> bVal) const {}
-    virtual void out(ChValueSpecific<FunGetSet<int>> bVal) const {}
-    virtual void out(ChValueSpecific<FunGetSet<double>> bVal) const {}
-    virtual void out(ChValueSpecific<FunGetSet<float>> bVal) const {}
-    virtual void out(ChValueSpecific<FunGetSet<char>> bVal) const {}
-    virtual void out(ChValueSpecific<FunGetSet<unsigned int>> bVal) const {}
-    virtual void out(ChValueSpecific<FunGetSet<const char*>> bVal) const {}
-    virtual void out(ChValueSpecific<FunGetSet<unsigned long>> bVal) const {}
-    virtual void out(ChValueSpecific<FunGetSet<unsigned long long>> bVal) const {}
+    virtual void out(ChValueSpecific<FunGetSet<bool>>) const {}
+    virtual void out(ChValueSpecific<FunGetSet<int>>) const {}
+    virtual void out(ChValueSpecific<FunGetSet<double>>) const {}
+    virtual void out(ChValueSpecific<FunGetSet<float>>) const {}
+    virtual void out(ChValueSpecific<FunGetSet<char>>) const {}
+    virtual void out(ChValueSpecific<FunGetSet<unsigned int>>) const {}
+    virtual void out(ChValueSpecific<FunGetSet<const char*>>) const {}
+    virtual void out(ChValueSpecific<FunGetSet<unsigned long>>) const {}
+    virtual void out(ChValueSpecific<FunGetSet<unsigned long long>>) const {}
 
     // for custom C++ objects - see 'wrapping' trick below
     virtual void out(ChValue& bVal, bool tracked, size_t obj_ID) = 0;
@@ -1293,7 +1293,7 @@ class ChApi ChArchiveOut : public ChArchive {
 
     // for objects pointed by a std::shared_ptr (defaults to out_ref, enough for most 
     // serializer heads - see template void out(ChValueSpecific<std::shared_ptr<T>> bVal) below)
-    virtual void out_ref_sharedptr(ChValue& bVal_wrapped, std::shared_ptr<void> bVal_shptr_wrapper, bool already_inserted, size_t obj_ID, size_t ext_ID) {
+    virtual void out_ref_sharedptr(ChValue& bVal_wrapped, std::shared_ptr<void>, bool already_inserted, size_t obj_ID, size_t ext_ID) {
         return out_ref(bVal_wrapped, already_inserted, obj_ID, ext_ID);
     }
 
@@ -1838,7 +1838,7 @@ class ChApi ChArchiveIn : public ChArchive {
     /// Suggest the archive to tolerate missing tokens/properties in the archive file;
     /// The function returns the new settings: for those classes for which CanTolerateMissingTokens returns false
     /// this function does not have any effect and will trivially return false.
-    virtual bool TryTolerateMissingTokens(bool try_tolerate) { return try_tolerate_missing_tokens; }
+    virtual bool TryTolerateMissingTokens(bool) { return try_tolerate_missing_tokens; }
 
     /// Returns true if the archive is currently tolerating missing tokens.
     bool GetTolerateMissingTokens() const { return try_tolerate_missing_tokens; }
