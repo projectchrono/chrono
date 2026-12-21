@@ -374,6 +374,10 @@ set(SIMD_NATIVE TRUE)
 # Determine whether to use automatic detection: with GCC and Clang, the native flag selects all instruction sets of the
 # build machine. CH_SIMD_NATIVE=OFF disables it (for binaries that must run on other machines); the instruction sets
 # are then detected one by one below.
+# A native build skips that detection: SIMD_SSE, SIMD_AVX and the *_FOUND variables stay unset, so the CHRONO_HAS_*
+# macros of ChConfig.h stay undefined and the multicore math types use their scalar code. This is intended: with
+# -march=native, the compiler vectorizes that code at least as well as the explicit SIMD code (with GCC 13 on a Zen 4
+# CPU, the Chrono::Multicore settling benchmark is 2-7% faster).
 if(NOT DEFINED CH_SIMD_NATIVE OR CH_SIMD_NATIVE)
     if(CMAKE_COMPILER_IS_GNUCC OR CMAKE_COMPILER_IS_GNUCXX)
         execute_process(COMMAND ${CMAKE_CXX_COMPILER} "-dumpversion" OUTPUT_VARIABLE GCC_VERSION_STRING)

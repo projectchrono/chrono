@@ -205,7 +205,7 @@ if(CH_USE_SIMD)
    endif()
 
    # NEON support
-   if(SIMD_NEON)
+   if(NEON_FOUND)
      set(CHRONO_HAS_NEON "#define CHRONO_HAS_NEON")
    endif()
 
