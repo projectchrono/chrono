@@ -524,6 +524,17 @@ void ChMesh::IntLoadResidual_Mv(const unsigned int off,      ///< offset in R re
     }
 }
 
+void ChMesh::IntLoadResidual_Rv(const unsigned int off, ChVectorDynamic<>& R, const ChVectorDynamic<>& w, const double c) {
+    int nthreads = GetSystem()->nthreads_chrono;
+
+    // internal damping of the elements
+    //// PARALLEL FOR, must use omp atomic to avoid race condition in writing to R
+#pragma omp parallel for schedule(dynamic, 4) num_threads(nthreads)
+    for (int ie = 0; ie < velements.size(); ie++) {
+        velements[ie]->EleIntLoadResidual_Rv(R, w, c);
+    }
+}
+
 void ChMesh::IntLoadLumpedMass_Md(const unsigned int off, ChVectorDynamic<>& Md, double& err, const double c) {
     // nodal masses
     unsigned int local_off_v = 0;

@@ -72,6 +72,45 @@ void ChElementGeneric::EleIntLoadResidual_Mv(ChVectorDynamic<>& R, const ChVecto
     }
 }
 
+void ChElementGeneric::LoadResidualRvFromKRM(ChVectorDynamic<>& R, const ChVectorDynamic<>& w, const double c) {
+    // As in LoadKRMMatrices, the damping matrix may use quantities from the calculation of the internal forces
+    if (!m_forces_up_to_date) {
+        ChVectorDynamic<> Fi(GetNumCoordsPosLevel());
+        ComputeInternalForces(Fi);
+        m_forces_up_to_date = true;
+    }
+
+    ChMatrixDynamic<> Re(GetNumCoordsPosLevel(), GetNumCoordsPosLevel());
+    Re.setZero();
+    ComputeKRMmatricesGlobal(Re, 0, 1, 0);
+
+    ChVectorDynamic<> wi(GetNumCoordsPosLevel());
+    wi.setZero();
+    unsigned int stride = 0;
+    for (unsigned int in = 0; in < GetNumNodes(); in++) {
+        unsigned int node_dofs = GetNodeNumCoordsPosLevelActive(in);
+        if (!GetNode(in)->IsFixed())
+            wi.segment(stride, node_dofs) = w.segment(GetNode(in)->NodeGetOffsetVelLevel(), node_dofs);
+        stride += GetNodeNumCoordsPosLevel(in);
+    }
+
+    ChVectorDynamic<> Rw = c * (Re * wi);
+
+    //// Attention: this is called from within a parallel OMP for loop.
+    //// Must use atomic increment when updating the global vector R.
+
+    stride = 0;
+    for (unsigned int in = 0; in < GetNumNodes(); in++) {
+        unsigned int node_dofs = GetNodeNumCoordsPosLevelActive(in);
+        if (!GetNode(in)->IsFixed()) {
+            for (unsigned int j = 0; j < node_dofs; j++)
+#pragma omp atomic
+                R(GetNode(in)->NodeGetOffsetVelLevel() + j) += Rw(stride + j);
+        }
+        stride += GetNodeNumCoordsPosLevel(in);
+    }
+}
+
 void ChElementGeneric::EleIntLoadLumpedMass_Md(ChVectorDynamic<>& Md, double& error, const double c) {
     ChMatrixDynamic<> Mi(GetNumCoordsPosLevel(), GetNumCoordsPosLevel());
     ComputeMmatrixGlobal(Mi);

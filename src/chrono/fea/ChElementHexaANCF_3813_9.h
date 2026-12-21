@@ -305,6 +305,13 @@ class ChApi ChElementHexaANCF_3813_9 : public ChElementANCF,
                                           double Rfactor = 0,
                                           double Mfactor = 0) override;
 
+    /// Add the element damping matrix times w into R, scaled by c: R += c * Re * w.
+    /// Nothing is added if the structural damping coefficient is zero.
+    virtual void EleIntLoadResidual_Rv(ChVectorDynamic<>& R, const ChVectorDynamic<>& w, const double c) override {
+        if (m_Alpha != 0)
+            LoadResidualRvFromKRM(R, w, c);
+    }
+
     /// Compute internal forces and load them in the Fi vector.
     virtual void ComputeInternalForces(ChVectorDynamic<>& Fi) override;
 

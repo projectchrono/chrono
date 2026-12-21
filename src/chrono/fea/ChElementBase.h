@@ -136,6 +136,14 @@ class ChApi ChElementBase {
     ///   R += M * w * c
     virtual void EleIntLoadResidual_Mv(ChVectorDynamic<>& R, const ChVectorDynamic<>& w, const double c) {}
 
+    /// Add the element damping matrix times a vector w (pasted at global nodes offsets) into R, scaled by c.
+    ///   R += c * Re * w
+    /// Re is the damping matrix -dF/dv that ComputeKRMmatricesGlobal loads with the factor Rfactor. Used by the
+    /// linearized implicit Euler integrators, which must not count the velocity-dependent part of the internal forces
+    /// twice. The default implementation does nothing. Elements whose internal forces depend on the node velocities
+    /// override it; elements whose damping matrix has no matching internal force must not.
+    virtual void EleIntLoadResidual_Rv(ChVectorDynamic<>& R, const ChVectorDynamic<>& w, const double c) {}
+
     /// Adds the lumped mass to a Md vector, representing a mass diagonal matrix. Used by lumped explicit integrators.
     /// If mass lumping is impossible or approximate, adds scalar error to "error" parameter.
     ///    Md += c*diag(M)    or   Md += c*HRZ(M)    or other lumping heuristics

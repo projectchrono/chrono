@@ -120,6 +120,13 @@ class ChApi ChElementCableANCF : public ChElementANCF, public ChElementBeam, pub
     /// Optionally, also superimposes global damping matrix R, scaled by Rfactor, and global mass matrix M multiplied by Mfactor.
     virtual void ComputeKRMmatricesGlobal(ChMatrixRef H, double Kfactor, double Rfactor = 0, double Mfactor = 0) override;
 
+    /// Add the element damping matrix times w into R, scaled by c: R += c * Re * w.
+    /// Nothing is added if the internal damping is disabled.
+    virtual void EleIntLoadResidual_Rv(ChVectorDynamic<>& R, const ChVectorDynamic<>& w, const double c) override {
+        if (m_use_damping)
+            LoadResidualRvFromKRM(R, w, c);
+    }
+
     /// Compute the internal forces and set values in the Fi vector.
     /// Note that the actual position of nodes is not in relaxed reference position.
     virtual void ComputeInternalForces(ChVectorDynamic<>& Fi) override;

@@ -270,6 +270,13 @@ class ChApi ChElementShellANCF_3833 : public ChElementANCF,
                                           double Rfactor = 0,
                                           double Mfactor = 0) override;
 
+    /// Add the element damping matrix times w into R, scaled by c: R += c * Re * w.
+    /// Nothing is added if the internal damping is disabled.
+    virtual void EleIntLoadResidual_Rv(ChVectorDynamic<>& R, const ChVectorDynamic<>& w, const double c) override {
+        if (m_damping_enabled)
+            LoadResidualRvFromKRM(R, w, c);
+    }
+
     /// Compute the generalized force vector due to gravity using the efficient ANCF specific method
     virtual void ComputeGravityForces(ChVectorDynamic<>& Fg, const ChVector3d& G_acc) override;
 

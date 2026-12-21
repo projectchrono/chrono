@@ -206,6 +206,10 @@ class ChApi ChElementBeamTaperedTimoshenko : public ChElementBeam,
                                           double Rfactor = 0,
                                           double Mfactor = 0) override;
 
+    /// Add the element damping matrix times w into R, scaled by c: R += c * Re * w.
+    /// The damping matrix includes the gyroscopic terms of the section inertia.
+    virtual void EleIntLoadResidual_Rv(ChVectorDynamic<>& R, const ChVectorDynamic<>& w, const double c) override { LoadResidualRvFromKRM(R, w, c); }
+
     /// Gets the material mass, material stiffness, material damping and geometric stiffness matrices in local basis.
     /// This functionality can be used to output these matrices for some other special needs.
     virtual void GetKRMmatricesLocal(ChMatrixRef H, double Kmfactor, double Kgfactor, double Rmfactor, double Mfactor);

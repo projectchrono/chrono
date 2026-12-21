@@ -678,6 +678,16 @@ void ChFfrfBody::IntLoadResidual_Mv(unsigned int off, ChVectorDynamic<>& r, cons
     m_boundary_mesh->IntLoadResidual_Mv(off, r, v, c);  // zero nodal mass: adds nothing
     AddLocal(off, r, Evaluate().mass * GatherLocal(off, v), c);
 }
+void ChFfrfBody::IntLoadResidual_Rv(unsigned int off, ChVectorDynamic<>& r, const ChVectorDynamic<>& w, double c) {
+    if (!m_model.Rbar.size())
+        return;
+    Evaluate();  // refreshes m_sparse_Bq
+    if (!m_damping_valid) {
+        m_damping_B = m_model.Rbar * m_sparse_Bq;
+        m_damping_valid = true;
+    }
+    AddLocal(off, r, m_sparse_Bq.transpose() * (m_damping_B * GatherLocal(off, w)), c);
+}
 void ChFfrfBody::IntLoadLumpedMass_Md(unsigned int, ChVectorDynamic<>&, double&, double) {
     throw std::logic_error("FFRF bodies have a coupled, nondiagonal mass; explicit integrators are not supported");
 }

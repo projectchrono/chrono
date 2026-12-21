@@ -124,6 +124,13 @@ class ChApi ChElementHexaCorot_8 : public ChElementHexahedron,
                                           double Rfactor = 0,
                                           double Mfactor = 0) override;
 
+    /// Add the element damping matrix times w into R, scaled by c: R += c * Re * w.
+    /// Nothing is added if both Rayleigh damping coefficients of the material are zero.
+    virtual void EleIntLoadResidual_Rv(ChVectorDynamic<>& R, const ChVectorDynamic<>& w, const double c) override {
+        if (Material->GetRayleighDampingBeta() != 0 || Material->GetRayleighDampingAlpha() != 0)
+            LoadResidualRvFromKRM(R, w, c);
+    }
+
     /// Computes the internal forces (ex. the actual position of nodes is not in relaxed reference position) and set
     /// values in the Fi vector.
     virtual void ComputeInternalForces(ChVectorDynamic<>& Fi) override;
