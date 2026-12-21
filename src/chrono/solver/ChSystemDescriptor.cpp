@@ -12,6 +12,7 @@
 // Authors: Alessandro Tasora, Radu Serban
 // =============================================================================
 
+#include <algorithm>
 #include <iomanip>
 
 #include "chrono/utils/ChConstants.h"
@@ -35,6 +36,15 @@ double ComplianceTerm(const ChConstraint& constr) {
 
 double RightHandSide(const ChConstraint& constr) {
     return constr.IsDecoupled() ? 0.0 : constr.GetRightHandSide();
+}
+
+// Common Schur complement of the three rows of a friction triplet, from their Schur complements g and compliance terms
+// cfm. The projection on the friction cone needs the same scaling on the three rows. The parts without compliance are
+// averaged, and the triplet takes the largest compliance term, so that a compliant row (such as the normal row of a
+// compliant contact) is not over-relaxed.
+double TripletSchurComplement(const double g[3], const double cfm[3]) {
+    double g_rigid = (g[0] - cfm[0]) + (g[1] - cfm[1]) + (g[2] - cfm[2]);
+    return g_rigid * CH_1_3 + std::max({cfm[0], cfm[1], cfm[2]});
 }
 
 }  // end anonymous namespace
@@ -474,10 +484,11 @@ void ChSystemDescriptor::SchurComplementUpdateConstraints(bool average) {
     }
 
     // Update auxiliary data in all constrainte
-    // 1) calculate g_i=[Cq_i]*[invM_i]*[Cq_i]' and  [Eq_i]=[invM_i]*[Cq_i]'
-    // 2) if requested, overwrite g_i with the average for friction constraints
+    // 1) calculate g_i=[Cq_i]*[invM_i]*[Cq_i]' + cfm_i and  [Eq_i]=[invM_i]*[Cq_i]'
+    // 2) if requested, overwrite g_i with a common value for each triplet of friction constraints
     //    NOTE: this assumes that friction constraints come in contiguouis groups of 3.
     double g_friction[3];
+    double cfm_friction[3];
     unsigned int ic_friction = 0;
 
     // Loop over the whole list: n_c counts only the active constraints, and inactive ones can be anywhere in the list
@@ -491,12 +502,13 @@ void ChSystemDescriptor::SchurComplementUpdateConstraints(bool average) {
 
         if (average && constr->GetMode() == ChConstraint::Mode::FRICTION) {
             g_friction[ic_friction] = constr->GetSchurComplement();
+            cfm_friction[ic_friction] = ComplianceTerm(*constr);
             ic_friction++;
             if (ic_friction == 3) {
-                double g_average = (g_friction[0] + g_friction[1] + g_friction[2]) * CH_1_3;
-                m_constraints[ic - 2]->SetSchurComplement(g_average);
-                m_constraints[ic - 1]->SetSchurComplement(g_average);
-                m_constraints[ic - 0]->SetSchurComplement(g_average);
+                double g_common = TripletSchurComplement(g_friction, cfm_friction);
+                m_constraints[ic - 2]->SetSchurComplement(g_common);
+                m_constraints[ic - 1]->SetSchurComplement(g_common);
+                m_constraints[ic - 0]->SetSchurComplement(g_common);
                 ic_friction = 0;
             }
         }

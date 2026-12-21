@@ -5,6 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Fixed\] Compliant NSC contacts with PSOR](#fixed-compliant-nsc-contacts-with-psor)
   - [\[Fixed\] Objects conveyed by ChFeeder](#fixed-objects-conveyed-by-chfeeder)
   - [\[Fixed\] Restitution and compliance of NSC contacts](#fixed-restitution-and-compliance-of-nsc-contacts)
   - [\[Fixed\] Constraints between fixed or sleeping bodies](#fixed-constraints-between-fixed-or-sleeping-bodies)
@@ -178,6 +179,12 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Fixed] Compliant NSC contacts with PSOR
+
+The iterative solvers that scale each constraint by its Schur complement (PSOR, PJacobi, Barzilai-Borwein, ChSolverLumpedPSOR, and the preconditioner of ADMM) give the three rows of an NSC contact a common Schur complement, since the projection on the friction cone needs the same scaling on the three rows. This common value was the average of the three Schur complements, compliance terms included. The compliance term of a compliant contact is on its normal row, so for a large enough compliance the average was much smaller than the Schur complement of that row, and PSOR over-relaxed it and did not converge: the normal multiplier stayed at zero and bodies fell through compliant contacts. For a sphere of mass 4.2 with a step of 1e-3, a compliance of 5e-6 was enough.
+
+The common value is now the average of the three Schur complements without their compliance terms, plus the largest compliance term. PSOR now gives compliant contacts the static penetration that their compliance prescribes, and the correct friction forces. The results of contacts without compliance do not change.
 
 ## [Fixed] Objects conveyed by ChFeeder
 
