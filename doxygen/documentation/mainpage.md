@@ -81,6 +81,7 @@ These manuals describe the internal design of Chrono. They are written for the C
 They complement the User Manuals, which describe how to use Chrono, and the API reference, which documents individual classes and functions.
 
 - [Physics Item Lifecycle](@ref physics_item_lifecycle)
+- [System Descriptor and Solvers](@ref system_descriptor_solvers)
 
 ---
 
