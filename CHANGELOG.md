@@ -5,6 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Added\] Reactions of ChLinkRevoluteTranslational](#added-reactions-of-chlinkrevolutetranslational)
   - [\[Fixed\] Transmission ratio of an elastic gear set from its radii](#fixed-transmission-ratio-of-an-elastic-gear-set-from-its-radii)
   - [\[Fixed\] Reactions of the shaft-body constraints](#fixed-reactions-of-the-shaft-body-constraints)
   - [\[Fixed\] Transient Poisson problems with ChElementTetraCorot_4_P](#fixed-transient-poisson-problems-with-chelementtetracorot_4_p)
@@ -186,6 +187,10 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Added] Reactions of ChLinkRevoluteTranslational
+
+`ChLinkRevoluteTranslational` now reports its reactions. `GetReaction1()` and `GetReaction2()` returned zero, since the reactions were not implemented. The reaction force and torque on body 1 are expressed in link frame 1, at the revolute point; those on body 2 in link frame 2, at the translational point.
 
 ## [Fixed] Transmission ratio of an elastic gear set from its radii
 

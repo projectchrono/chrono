@@ -351,27 +351,8 @@ void ChLinkRevoluteTranslational::IntStateScatterReactions(const unsigned int of
     m_multipliers[2] = L(off_L + 2);
     m_multipliers[3] = L(off_L + 3);
 
-    // Also compute 'intuitive' reactions:
-    ////double lam_par1 = m_multipliers[0];
-    ////double lam_par2 = m_multipliers[1];
-    ////double lam_dot = m_multipliers[2];
-    ////double lam_dist = m_multipliers[3];
-
-    ////
-    //// TODO
-    ////
-
-    // For this joint, we define react_force and react_torque as the reaction force and torque on body 1 (revolute side)
-    // in the link frame 1. This frame is centered at the revolute joint location, has its x axis along the joint
-    // connector and z axis aligned with the revolute axis of rotation.
-
-    react_force.x() = 0;
-    react_force.y() = 0;
-    react_force.z() = 0;
-
-    react_torque.x() = 0;
-    react_torque.y() = 0;
-    react_torque.z() = 0;
+    // Also compute 'intuitive' reactions
+    CalculateReactions(m_multipliers);
 }
 
 void ChLinkRevoluteTranslational::IntLoadResidual_CqL(const unsigned int off_L,
@@ -500,21 +481,25 @@ void ChLinkRevoluteTranslational::ConstraintsFetch_react(double factor) {
     lam_dot *= factor;
     lam_dist *= factor;
 
-    ////
-    ////  TODO
-    ////
+    double lambda[4] = {lam_par1, lam_par2, lam_dot, lam_dist};
+    CalculateReactions(lambda);
+}
 
-    // For this joint, we define react_force and react_torque as the reaction force and torque on body 1 (revolute side)
-    // in the link frame 1. This frame is centered at the revolute joint location, has its x axis along the joint
-    // connector and z axis aligned with the revolute axis of rotation.
+// For this joint, react_force and react_torque are the reaction force and torque on body 1 (revolute side) in the link
+// frame 1. This frame is centered at the revolute joint location, has its x axis along the joint connector and its z
+// axis aligned with the revolute axis of rotation. The reactions are the generalized force Cq_a' * lambda that the four
+// constraints apply to body 1 (translational part in the absolute frame, rotational part in the body frame), moved from
+// the center of mass of body 1 to the revolute point.
+void ChLinkRevoluteTranslational::CalculateReactions(const double lambda[4]) {
+    ChVectorN<double, 6> Q = lambda[0] * m_cnstr_par1.Get_Cq_a().transpose() + lambda[1] * m_cnstr_par2.Get_Cq_a().transpose() + lambda[2] * m_cnstr_dot.Get_Cq_a().transpose() +
+                             lambda[3] * m_cnstr_dist.Get_Cq_a().transpose();
 
-    react_force.x() = 0;
-    react_force.y() = 0;
-    react_force.z() = 0;
+    ChVector3d force = m_body1->TransformDirectionParentToLocal(ChVector3d(Q.segment(0, 3)));
+    ChVector3d torque = ChVector3d(Q.segment(3, 3)) - Vcross(m_p1, force);
 
-    react_torque.x() = 0;
-    react_torque.y() = 0;
-    react_torque.z() = 0;
+    ChFrame<> frame1 = GetFrame1Rel();
+    react_force = frame1.TransformDirectionParentToLocal(force);
+    react_torque = frame1.TransformDirectionParentToLocal(torque);
 }
 
 // -----------------------------------------------------------------------------

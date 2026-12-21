@@ -70,11 +70,9 @@ class ChApi ChLinkRevoluteTranslational : public ChLink {
     virtual ChFrame<> GetFrame2Rel() const override;
 
     /// Get the reaction force and torque on the 1st body, expressed in the link frame 1.
-    /// NOT YET IMPLEMENTED!
     virtual ChWrenchd GetReaction1() const override;
 
     /// Get the reaction force and torque on the 2nd body, expressed in the link frame 2.
-    /// NOT YET IMPLEMENTED!
     virtual ChWrenchd GetReaction2() const override;
 
     /// Get the joint violation (residuals of the constraint equations)
@@ -145,6 +143,9 @@ class ChApi ChLinkRevoluteTranslational : public ChLink {
     // Note that the order of the Lagrange multipliers corresponds to the following
     // order of the constraints: par1, par2, dot, dist.
     double m_multipliers[4];  ///< Lagrange multipliers
+
+    /// Calculate the reaction force and torque on body 1, in link frame 1, from the Lagrange multipliers.
+    void CalculateReactions(const double lambda[4]);
 
     // Solver and integrator interface functions
 
