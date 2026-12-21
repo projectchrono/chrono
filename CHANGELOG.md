@@ -5,6 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Added\] Option to build without -march=native](#added-option-to-build-without--marchnative)
   - [\[Changed\] Vector arguments passed by const reference](#changed-vector-arguments-passed-by-const-reference)
   - [\[Fixed\] FSI-SPH solids that extend outside the active domains](#fixed-fsi-sph-solids-that-extend-outside-the-active-domains)
   - [\[Removed\] ChLinkLockClearance](#removed-chlinklockclearance)
@@ -190,6 +191,12 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Added] Option to build without -march=native
+
+With GCC and Clang and `CH_USE_SIMD` on, Chrono is compiled with `-march=native`: the binaries use every instruction set of the build machine and may fail with an illegal instruction on another machine. The new CMake option `CH_SIMD_NATIVE` (default on, which keeps this behavior) turns this off. Chrono then detects the supported instruction sets one by one (AVX2, AVX, SSE, FMA, NEON) and compiles with explicit flags, such as `-mavx2 -msse4.2 -mfma`, as it does with MSVC. These lower levels can be disabled further with `SIMD_USE_AVX2` and `SIMD_USE_AVX`.
+
+Only this detection defines the `CHRONO_HAS_SSE`, `CHRONO_HAS_AVX` and `CHRONO_HAS_FMA` macros in `ChConfig.h`, which enable the explicit SIMD code of the multicore math types (used by Chrono::Multicore and the multicore collision detection); a native build leaves them undefined. The FMA test of the detection, which always failed with GCC because of a malformed flag string, is fixed.
 
 ## [Changed] Vector arguments passed by const reference
 
