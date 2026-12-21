@@ -5,6 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Fixed\] Transient Poisson problems with ChElementTetraCorot_4_P](#fixed-transient-poisson-problems-with-chelementtetracorot_4_p)
   - [\[Fixed\] Tangent matrices of the IGA beam element](#fixed-tangent-matrices-of-the-iga-beam-element)
   - [\[Fixed\] Damping matrix of the ANCF 3423 shell element](#fixed-damping-matrix-of-the-ancf-3423-shell-element)
   - [\[Fixed\] Transverse normal strain of the ANCF 3423 shell element](#fixed-transverse-normal-strain-of-the-ancf-3423-shell-element)
@@ -183,6 +184,10 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Fixed] Transient Poisson problems with ChElementTetraCorot_4_P
+
+`ChElementTetraCorot_4_P`, the tetrahedron for scalar Poisson problems (thermal and electrostatic fields, `ChContinuumPoisson3D` materials), had the capacitance term c dP/dt in its damping matrix but not in its internal forces. Only the linearized Euler integrators, which take the damping force from the damping matrix, gave the transient solution: the Newton-based integrators (implicit Euler, HHT, and the others) jumped to the steady state in the first step, or nearly froze the field. The internal forces now include the capacitance term, with the same lumped capacitance as the damping matrix, so all implicit integrators solve the transient problem. For example, a node cooling with a time constant of 1 reaches 0.368 after one time constant with both Euler integrators and with HHT (exact: exp(-1) = 0.3679). The results of the linearized Euler integrators do not change.
 
 ## [Fixed] Tangent matrices of the IGA beam element
 

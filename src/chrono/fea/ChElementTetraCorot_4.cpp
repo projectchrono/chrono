@@ -506,7 +506,13 @@ void ChElementTetraCorot_4_P::ComputeInternalForces(ChVectorDynamic<>& Fi) {
     // [local Internal Forces] = [Klocal] * P
     ChVectorDynamic<> FiK_local = StiffnessMatrix * displ;
 
-    //// TODO  derivative terms? + [Rlocal] * P_dt ???? ***NO because Poisson  rho dP/dt + div [C] grad P = 0
+    // Capacitance term c dP/dt of the Poisson equation c dP/dt + div [C] grad P = f, with the same lumped
+    // approximation as the damping matrix (see ComputeKRMmatricesGlobal)
+    if (this->GetMaterial()->Get_DtMultiplier()) {
+        double lumped_node_c = (this->GetVolume() * this->GetMaterial()->Get_DtMultiplier()) / 4.0;
+        for (int id = 0; id < 4; id++)
+            FiK_local(id) += lumped_node_c * nodes[id]->GetFieldValDt();
+    }
 
     FiK_local *= -1.0;
 
