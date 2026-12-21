@@ -56,7 +56,7 @@ class SYN_API SynCopterStateMessage : public SynMessage {
     ///@param t simulation time
     ///@param chassis_pose copter's chassis pose
     ///@param prop_poses vector of the copter's propellers poses
-    void SetState(double t, SynPose chassis_pose, std::vector<SynPose> prop_poses);
+    void SetState(double t, SynPose chassis_pose, const std::vector<SynPose>& prop_poses);
 
     // -------------------------------------------------------------------------------
 

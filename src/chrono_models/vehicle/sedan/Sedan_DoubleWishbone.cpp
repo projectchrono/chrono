@@ -67,7 +67,7 @@ const double Sedan_DoubleWishbone::m_springPreload = 7492.646764;
 // -----------------------------------------------------------------------------
 class Sedan_ShockForce : public ChLinkTSDA::ForceFunctor {
   public:
-    Sedan_ShockForce(std::vector<double> vel, std::vector<double> frc);
+    Sedan_ShockForce(const std::vector<double>& vel, const std::vector<double>& frc);
 
     virtual double evaluate(double time,
                             double rest_length,
@@ -81,7 +81,7 @@ class Sedan_ShockForce : public ChLinkTSDA::ForceFunctor {
     double m_MinVel;
 };
 
-Sedan_ShockForce::Sedan_ShockForce(std::vector<double> vel, std::vector<double> frc) : m_ShockTable(vel, frc) {
+Sedan_ShockForce::Sedan_ShockForce(const std::vector<double>& vel, const std::vector<double>& frc) : m_ShockTable(vel, frc) {
     m_MaxVel = *std::max_element(std::begin(vel), std::end(vel));
     m_MinVel = *std::min_element(std::begin(vel), std::end(vel));
 }

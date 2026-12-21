@@ -15,7 +15,7 @@ namespace chrono {
 namespace synchrono {
 
 ChMultiPathFollowerACCDriver::ChMultiPathFollowerACCDriver(ChVehicle& vehicle,
-                                                           std::vector<std::shared_ptr<ChBezierCurve>> paths,
+                                                           const std::vector<std::shared_ptr<ChBezierCurve>>& paths,
                                                            const std::string& path_name,
                                                            double target_speed,
                                                            double target_following_time,
@@ -93,8 +93,7 @@ void ChMultiPathFollowerACCDriver::ExportPathPovray(const std::string& out_dir) 
 // -----------------------------------------------------------------------------
 // Implementation of the derived class ChMultiplePathSteeringController.
 // -----------------------------------------------------------------------------
-ChMultiplePathSteeringController::ChMultiplePathSteeringController(std::vector<std::shared_ptr<ChBezierCurve>> paths,
-                                                                   int lane)
+ChMultiplePathSteeringController::ChMultiplePathSteeringController(const std::vector<std::shared_ptr<ChBezierCurve>>& paths, int lane)
     : ChSteeringController(nullptr), m_lane(lane), m_Kp(0), m_Ki(0), m_Kd(0), m_path(paths) {
     for (const auto& path : m_path) {
         auto tracker_element = chrono_types::make_shared<ChBezierCurveTracker>(path);

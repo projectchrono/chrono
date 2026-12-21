@@ -39,7 +39,7 @@ ChConstraintNgeneric& ChConstraintNgeneric::operator=(const ChConstraintNgeneric
     return *this;
 }
 
-void ChConstraintNgeneric::SetVariables(std::vector<ChVariables*> mvars) {
+void ChConstraintNgeneric::SetVariables(const std::vector<ChVariables*>& mvars) {
     SetValid(true);
 
     this->variables = mvars;

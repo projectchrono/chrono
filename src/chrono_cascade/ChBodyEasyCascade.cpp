@@ -115,8 +115,8 @@ void ChBodyEasyCascade::Init(TopoDS_Shape& shape,
     }
 }
 
-ChBodyEasyCascadeProfile::ChBodyEasyCascadeProfile(std::vector<std::shared_ptr<::chrono::ChLinePath>> wires,
-                                                   std::vector<std::shared_ptr<::chrono::ChLinePath>> holes,
+ChBodyEasyCascadeProfile::ChBodyEasyCascadeProfile(const std::vector<std::shared_ptr<::chrono::ChLinePath>>& wires,
+                                                   const std::vector<std::shared_ptr<::chrono::ChLinePath>>& holes,
                                                    double thickness,
                                                    double density,
                                                    std::shared_ptr<ChCascadeTriangulate> vis_params,
@@ -125,8 +125,8 @@ ChBodyEasyCascadeProfile::ChBodyEasyCascadeProfile(std::vector<std::shared_ptr<:
     AddProfile(wires, holes, thickness, density, vis_params, create_collision, mat);
 }
 
-void ChBodyEasyCascadeProfile::AddProfile(std::vector<std::shared_ptr<::chrono::ChLinePath>> wires,
-                                          std::vector<std::shared_ptr<::chrono::ChLinePath>> holes,
+void ChBodyEasyCascadeProfile::AddProfile(const std::vector<std::shared_ptr<::chrono::ChLinePath>>& wires,
+                                          const std::vector<std::shared_ptr<::chrono::ChLinePath>>& holes,
                                           double thickness,
                                           double density,
                                           std::shared_ptr<ChCascadeTriangulate> vis_params,

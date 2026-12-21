@@ -104,7 +104,7 @@ class ChApiPrecice ChPreciceAdapterMbs : public ChPreciceAdapter {
     /// - with dynamic added mass, the self (diagonal) blocks applied at each time window are the sum of these baseline
     ///   blocks and the increments received from all participants that send added mass; the body-to-body coupling
     ///   blocks keep their baseline values. If no baseline is provided, a zero baseline is used.
-    void SetAddedMassBlocks(const std::vector<ChMatrixDynamic<>> blocks);
+    void SetAddedMassBlocks(const std::vector<ChMatrixDynamic<>>& blocks);
 
     /// Set the axes in which the added mass coefficients are expressed (default: inertial axes).
     /// Only coefficients set explicitly (see SetAddedMassBlocks) can be expressed in body axes; coefficients read from

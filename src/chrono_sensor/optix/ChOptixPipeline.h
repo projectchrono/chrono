@@ -83,17 +83,17 @@ class CH_SENSOR_API ChOptixPipeline {
     /// Creates a new box material
     /// @param mat_list the chrono material from which to create an optix material
     /// @returns an id pointing to the material that was created
-    unsigned int GetBoxMaterial(std::vector<std::shared_ptr<ChVisualMaterial>> mat_list = {});
+    unsigned int GetBoxMaterial(const std::vector<std::shared_ptr<ChVisualMaterial>>& mat_list = {});
 
     /// Creates a new sphere material
     /// @param mat_list the chrono material from which to create an optix material
     /// @returns an id pointing to the material that was created
-    unsigned int GetSphereMaterial(std::vector<std::shared_ptr<ChVisualMaterial>> mat_list = {});
+    unsigned int GetSphereMaterial(const std::vector<std::shared_ptr<ChVisualMaterial>>& mat_list = {});
 
     /// Creates a new cylinder material
     /// @param mat_list the chrono material from which to create an optix material
     /// @returns an id pointing to the material that was created
-    unsigned int GetCylinderMaterial(std::vector<std::shared_ptr<ChVisualMaterial>> mat_list = {});
+    unsigned int GetCylinderMaterial(const std::vector<std::shared_ptr<ChVisualMaterial>>& mat_list = {});
 
     /// Creates a new rigid material/mesh in optix
     /// @param[out] d_vertices a device pointer where the mesh's vertices will be stored
@@ -104,7 +104,7 @@ class CH_SENSOR_API ChOptixPipeline {
     unsigned int GetRigidMeshMaterial(CUdeviceptr& d_vertices,
                                       CUdeviceptr& d_indices,
                                       std::shared_ptr<ChVisualShapeTriangleMesh> sphere_shape,
-                                      std::vector<std::shared_ptr<ChVisualMaterial>> mat_list);
+                                      const std::vector<std::shared_ptr<ChVisualMaterial>>& mat_list);
 
     /// Creates a new deformable material/mesh in optix
     /// @param[out] d_vertices a device pointer where the mesh's vertices will be stored
@@ -115,10 +115,9 @@ class CH_SENSOR_API ChOptixPipeline {
     unsigned int GetDeformableMeshMaterial(CUdeviceptr& d_vertices,
                                            CUdeviceptr& d_indices,
                                            std::shared_ptr<ChVisualShapeTriangleMesh> sphere_shape,
-                                           std::vector<std::shared_ptr<ChVisualMaterial>> mat_list);
+                                           const std::vector<std::shared_ptr<ChVisualMaterial>>& mat_list);
 
-    unsigned int GetNVDBMaterial(std::vector<std::shared_ptr<ChVisualMaterial>> mat_list = {});
-
+    unsigned int GetNVDBMaterial(const std::vector<std::shared_ptr<ChVisualMaterial>>& mat_list = {});
 
     /// Function to update all the deformable meshes in the optix scene based on their chrono meshes
     void UpdateDeformableMeshes();

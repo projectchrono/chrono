@@ -53,8 +53,8 @@ class ChApi ChLoadBodyMesh : public ChLoadBase {
     /// Set the forces to the body, where forces are given as a vector of xyz vectors (expressed in absolute
     /// coordinates) and indexes to the referenced vertex, as obtained by OutputSimpleMesh.
     /// NOTE: do not insert/remove nodes from the collision mesh between the OutputSimpleMesh-InputSimpleForces pair!
-    void InputSimpleForces(const std::vector<ChVector3d> vert_forces,  ///< array of forces (in absolute frame)
-                           const std::vector<int> vert_indices         ///< indices of vertices with applied forces
+    void InputSimpleForces(const std::vector<ChVector3d>& vert_forces,  ///< array of forces (in absolute frame)
+                           const std::vector<int>& vert_indices         ///< indices of vertices with applied forces
     );
 
     /// Set the contact mesh (also resets the applied nodes).

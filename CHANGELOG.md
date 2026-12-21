@@ -5,6 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Changed\] Vector arguments passed by const reference](#changed-vector-arguments-passed-by-const-reference)
   - [\[Fixed\] FSI-SPH solids that extend outside the active domains](#fixed-fsi-sph-solids-that-extend-outside-the-active-domains)
   - [\[Removed\] ChLinkLockClearance](#removed-chlinklockclearance)
   - [\[Added\] Reactions of ChLinkRevoluteTranslational](#added-reactions-of-chlinkrevolutetranslational)
@@ -189,6 +190,10 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Changed] Vector arguments passed by const reference
+
+The functions of the Chrono libraries that took a `std::vector` argument by value and only read it now take it by const reference, in the core and in all modules (for example `ChElementBeamIGA::SetNodesGenericOrder()`, `ChKRMBlock::SetVariables()`, `ChConstraintNgeneric::SetVariables()`, the constructors of the modal analyses, and the Chrono::Vehicle suspension test rigs). Calls to these functions do not change. A class that overrides one of the two virtual functions among them, `ChElementBeamIGA::SetNodesGenericOrder()` or `UpdateActuators()` of the suspension test rigs, must update its signature: without the `override` specifier, a function with the old signature is no longer called.
 
 ## [Fixed] FSI-SPH solids that extend outside the active domains
 

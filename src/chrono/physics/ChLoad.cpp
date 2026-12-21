@@ -41,7 +41,7 @@ void ScatterLoadableVector(ChLoadable& loadable, const ChVectorDynamic<>& v_loc,
 
 }  // end anonymous namespace
 
-void ChLoadJacobians::SetVariables(std::vector<ChVariables*> mvariables) {
+void ChLoadJacobians::SetVariables(const std::vector<ChVariables*>& mvariables) {
     KRM.SetVariables(mvariables);
     auto nscalar_coords = KRM.GetMatrix().cols();
     K.setZero(nscalar_coords, nscalar_coords);

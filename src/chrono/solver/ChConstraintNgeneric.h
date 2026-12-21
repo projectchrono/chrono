@@ -54,7 +54,7 @@ class ChApi ChConstraintNgeneric : public ChConstraint {
     }
 
     /// Set references to the constrained ChVariables objects,automatically creating/resizing Jacobians as needed.
-    void SetVariables(std::vector<ChVariables*> mvars);
+    void SetVariables(const std::vector<ChVariables*>& mvars);
 
     /// This function updates the following auxiliary data:
     ///  - the Eq_a and Eq_b matrices

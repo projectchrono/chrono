@@ -60,11 +60,7 @@ void SynEnvironmentAgent::Update() {
 
 // ------------------------------------------------------------------------
 
-int SynEnvironmentAgent::AddLane(int intersection,
-                                 int approach,
-                                 ApproachLane lane,
-                                 LaneColor color,
-                                 std::vector<double> behaviour) {
+int SynEnvironmentAgent::AddLane(int intersection, int approach, ApproachLane lane, LaneColor color, const std::vector<double>& behaviour) {
     // Add this lane in EnvironmentAgent, MapMessage, SPATMessage
     int lane_number = m_message->map_message->AddLane(intersection, approach, lane);
     LaneData this_lane = {intersection, approach, lane_number, color, behaviour, 0, behaviour[0]};

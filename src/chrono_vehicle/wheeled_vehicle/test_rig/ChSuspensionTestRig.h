@@ -167,7 +167,7 @@ class CH_VEHICLE_API ChSuspensionTestRig {
   protected:
     /// Construct a test rig for specified sets of axles and steering mechanisms of a given vehicle.
     ChSuspensionTestRig(std::shared_ptr<ChWheeledVehicle> vehicle,  ///< test vehicle
-                        std::vector<int> axle_index,                ///< list of tested vehicle axles
+                        const std::vector<int>& axle_index,         ///< list of tested vehicle axles
                         double displ_limit                          ///< displacement limits
     );
 
@@ -188,10 +188,10 @@ class CH_VEHICLE_API ChSuspensionTestRig {
     virtual double CalcTerrainHeight(int axle, VehicleSide side) = 0;
 
     /// Update actuators at current time.
-    virtual void UpdateActuators(std::vector<double> displ_left,
-                                 std::vector<double> displ_speed_left,
-                                 std::vector<double> displ_right,
-                                 std::vector<double> displ_speed_right) = 0;
+    virtual void UpdateActuators(const std::vector<double>& displ_left,
+                                 const std::vector<double>& displ_speed_left,
+                                 const std::vector<double>& displ_right,
+                                 const std::vector<double>& displ_speed_right) = 0;
 
     /// Collect data for plot output.
     void CollectPlotData(double time);
@@ -243,7 +243,7 @@ class CH_VEHICLE_API ChSuspensionTestRigPlatform : public ChSuspensionTestRig {
   public:
     /// Construct a test rig for specified sets of axles and steering mechanisms of a given vehicle.
     ChSuspensionTestRigPlatform(std::shared_ptr<ChWheeledVehicle> vehicle,  ///< test vehicle
-                                std::vector<int> axle_index,                ///< list of tested vehicle axles
+                                const std::vector<int>& axle_index,         ///< list of tested vehicle axles
                                 double displ_limit                          ///< displacement limits
     );
 
@@ -269,10 +269,10 @@ class CH_VEHICLE_API ChSuspensionTestRigPlatform : public ChSuspensionTestRig {
     virtual void InitializeRig() override;
     virtual double CalcDisplacementOffset(int axle) override;
     virtual double CalcTerrainHeight(int axle, VehicleSide side) override;
-    virtual void UpdateActuators(std::vector<double> displ_left,
-                                 std::vector<double> displ_speed_left,
-                                 std::vector<double> displ_right,
-                                 std::vector<double> displ_speed_right) override;
+    virtual void UpdateActuators(const std::vector<double>& displ_left,
+                                 const std::vector<double>& displ_speed_left,
+                                 const std::vector<double>& displ_right,
+                                 const std::vector<double>& displ_speed_right) override;
 
     void AddPostVisualization(std::shared_ptr<ChBody> post, const ChColor& color);
 
@@ -292,7 +292,7 @@ class CH_VEHICLE_API ChSuspensionTestRigPushrod : public ChSuspensionTestRig {
   public:
     /// Construct a test rig for specified sets of axles and steering mechanisms of a given vehicle.
     ChSuspensionTestRigPushrod(std::shared_ptr<ChWheeledVehicle> vehicle,  ///< test vehicle
-                               std::vector<int> axle_index,                ///< list of tested vehicle axles
+                               const std::vector<int>& axle_index,         ///< list of tested vehicle axles
                                double displ_limit                          ///< displacement limits
     );
 
@@ -319,10 +319,10 @@ class CH_VEHICLE_API ChSuspensionTestRigPushrod : public ChSuspensionTestRig {
     virtual void InitializeRig() override;
     virtual double CalcDisplacementOffset(int axle) override;
     virtual double CalcTerrainHeight(int axle, VehicleSide side) override;
-    virtual void UpdateActuators(std::vector<double> displ_left,
-                                 std::vector<double> displ_speed_left,
-                                 std::vector<double> displ_right,
-                                 std::vector<double> displ_speed_right) override;
+    virtual void UpdateActuators(const std::vector<double>& displ_left,
+                                 const std::vector<double>& displ_speed_left,
+                                 const std::vector<double>& displ_right,
+                                 const std::vector<double>& displ_speed_right) override;
 
     void AddRodVisualization(std::shared_ptr<ChBody> rod, const ChColor& color);
 

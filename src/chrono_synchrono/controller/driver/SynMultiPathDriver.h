@@ -19,7 +19,7 @@ class SYN_API ChMultiplePathSteeringController : public vehicle::ChSteeringContr
     /// Construct a steering controller to track the specified path.
     /// This version uses default controller parameters (zero gains).
     /// The user is responsible for calling SetGains and SetLookAheadDistance.
-    ChMultiplePathSteeringController(std::vector<std::shared_ptr<ChBezierCurve>> paths, int lane = 0);
+    ChMultiplePathSteeringController(const std::vector<std::shared_ptr<ChBezierCurve>>& paths, int lane = 0);
 
     /// Destructor for ChPathSteeringController.
     ~ChMultiplePathSteeringController() {}
@@ -69,14 +69,13 @@ class SYN_API ChMultiplePathSteeringController : public vehicle::ChSteeringContr
 class SYN_API ChMultiPathFollowerACCDriver : public vehicle::ChDriver {
   public:
     /// Construct using the specified Bezier curves.
-    ChMultiPathFollowerACCDriver(
-        vehicle::ChVehicle& vehicle,                        ///< associated vehicle
-        std::vector<std::shared_ptr<ChBezierCurve>> paths,  ///< an array of Bezier curve with target path
-        const std::string& path_name,                       ///< name of the path curve
-        double target_speed,                                ///< constant target speed
-        double target_following_time,                       ///< seconds of following time
-        double target_min_distance,                         ///< min following distance
-        double current_distance                             ///< current distance to the vehicle in front
+    ChMultiPathFollowerACCDriver(vehicle::ChVehicle& vehicle,                               ///< associated vehicle
+                                 const std::vector<std::shared_ptr<ChBezierCurve>>& paths,  ///< an array of Bezier curve with target path
+                                 const std::string& path_name,                              ///< name of the path curve
+                                 double target_speed,                                       ///< constant target speed
+                                 double target_following_time,                              ///< seconds of following time
+                                 double target_min_distance,                                ///< min following distance
+                                 double current_distance                                    ///< current distance to the vehicle in front
     );
 
     ~ChMultiPathFollowerACCDriver() {}

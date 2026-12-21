@@ -55,7 +55,7 @@ class ChApi ChModalAnalysisDamped : public ChModalAnalysis {
     /// \a scaleCq if true, the Cq matrix is scaled to improve conditioning.
     /// \a verbose if true, additional information is printed during the solution process.
     /// \a solver the inner eigensolver to be used.
-    ChModalAnalysisDamped(std::vector<ChFreqSpan> freq_spans,
+    ChModalAnalysisDamped(const std::vector<ChFreqSpan>& freq_spans,
                           bool scaleCq = true,
                           bool verbose = false,
                           std::shared_ptr<ChGeneralizedEigenSolver> solver = chrono_types::make_shared<ChGeneralizedEigenSolverKrylovSchur>())

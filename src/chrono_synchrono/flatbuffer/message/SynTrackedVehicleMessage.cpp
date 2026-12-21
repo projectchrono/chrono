@@ -33,10 +33,10 @@ SynTrackedVehicleStateMessage::SynTrackedVehicleStateMessage(AgentKey source_key
 
 void SynTrackedVehicleStateMessage::SetState(double t,
                                              SynPose chassis_pose,
-                                             std::vector<SynPose> track_shoe_poses,
-                                             std::vector<SynPose> sprocket_poses,
-                                             std::vector<SynPose> idler_poses,
-                                             std::vector<SynPose> road_wheel_poses) {
+                                             const std::vector<SynPose>& track_shoe_poses,
+                                             const std::vector<SynPose>& sprocket_poses,
+                                             const std::vector<SynPose>& idler_poses,
+                                             const std::vector<SynPose>& road_wheel_poses) {
     time = time;
     chassis = chassis_pose;
     track_shoes = track_shoe_poses;

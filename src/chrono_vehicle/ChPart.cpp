@@ -232,7 +232,7 @@ static rapidjson::Value VisualModel2Val(std::shared_ptr<ChVisualModel> model, ra
     return jsonArray;
 }
 
-void ChPart::ExportBodyList(rapidjson::Document& jsonDocument, std::vector<std::shared_ptr<ChBody>> bodies) const {
+void ChPart::ExportBodyList(rapidjson::Document& jsonDocument, const std::vector<std::shared_ptr<ChBody>>& bodies) const {
     rapidjson::Document::AllocatorType& allocator = jsonDocument.GetAllocator();
 
     auto P_X_A = GetTransform().GetInverse();  // transform from absolute to parent
@@ -256,7 +256,7 @@ void ChPart::ExportBodyList(rapidjson::Document& jsonDocument, std::vector<std::
     jsonDocument.AddMember("bodies", jsonArray, allocator);
 }
 
-void ChPart::ExportShaftList(rapidjson::Document& jsonDocument, std::vector<std::shared_ptr<ChShaft>> shafts) const {
+void ChPart::ExportShaftList(rapidjson::Document& jsonDocument, const std::vector<std::shared_ptr<ChShaft>>& shafts) const {
     rapidjson::Document::AllocatorType& allocator = jsonDocument.GetAllocator();
 
     rapidjson::Value jsonArray(rapidjson::kArrayType);
@@ -271,7 +271,7 @@ void ChPart::ExportShaftList(rapidjson::Document& jsonDocument, std::vector<std:
     jsonDocument.AddMember("shafts", jsonArray, allocator);
 }
 
-void ChPart::ExportJointList(rapidjson::Document& jsonDocument, std::vector<std::shared_ptr<ChLink>> joints) const {
+void ChPart::ExportJointList(rapidjson::Document& jsonDocument, const std::vector<std::shared_ptr<ChLink>>& joints) const {
     rapidjson::Document::AllocatorType& allocator = jsonDocument.GetAllocator();
 
     auto P_X_A = GetTransform().GetInverse();  // transform from absolute to parent
@@ -298,7 +298,7 @@ void ChPart::ExportJointList(rapidjson::Document& jsonDocument, std::vector<std:
     jsonDocument.AddMember("joints", jsonArray, allocator);
 }
 
-void ChPart::ExportCouplesList(rapidjson::Document& jsonDocument, std::vector<std::shared_ptr<ChShaftsCouple>> couples) const {
+void ChPart::ExportCouplesList(rapidjson::Document& jsonDocument, const std::vector<std::shared_ptr<ChShaftsCouple>>& couples) const {
     rapidjson::Document::AllocatorType& allocator = jsonDocument.GetAllocator();
 
     rapidjson::Value jsonArray(rapidjson::kArrayType);
@@ -317,8 +317,8 @@ void ChPart::ExportCouplesList(rapidjson::Document& jsonDocument, std::vector<st
 }
 
 void ChPart::ExportShaftBodyConstraintList(rapidjson::Document& jsonDocument,
-                                           std::vector<std::shared_ptr<ChShaftBodyRotation>> rot_constraints,
-                                           std::vector<std::shared_ptr<ChShaftBodyTranslation>> trans_constraints) const {
+                                           const std::vector<std::shared_ptr<ChShaftBodyRotation>>& rot_constraints,
+                                           const std::vector<std::shared_ptr<ChShaftBodyTranslation>>& trans_constraints) const {
     rapidjson::Document::AllocatorType& allocator = jsonDocument.GetAllocator();
 
     rapidjson::Value jsonArray(rapidjson::kArrayType);
@@ -347,7 +347,7 @@ void ChPart::ExportShaftBodyConstraintList(rapidjson::Document& jsonDocument,
     jsonDocument.AddMember("shaft-body constraints", jsonArray, allocator);
 }
 
-void ChPart::ExportMarkerList(rapidjson::Document& jsonDocument, std::vector<std::shared_ptr<ChMarker>> markers) const {
+void ChPart::ExportMarkerList(rapidjson::Document& jsonDocument, const std::vector<std::shared_ptr<ChMarker>>& markers) const {
     rapidjson::Document::AllocatorType& allocator = jsonDocument.GetAllocator();
 
     rapidjson::Value jsonArray(rapidjson::kArrayType);
@@ -364,7 +364,7 @@ void ChPart::ExportMarkerList(rapidjson::Document& jsonDocument, std::vector<std
     jsonDocument.AddMember("markers", jsonArray, allocator);
 }
 
-void ChPart::ExportLinSpringList(rapidjson::Document& jsonDocument, std::vector<std::shared_ptr<ChLinkTSDA>> springs) const {
+void ChPart::ExportLinSpringList(rapidjson::Document& jsonDocument, const std::vector<std::shared_ptr<ChLinkTSDA>>& springs) const {
     rapidjson::Document::AllocatorType& allocator = jsonDocument.GetAllocator();
 
     const auto& A_X_P = GetTransform();  // transform from parent to absolute
@@ -398,7 +398,7 @@ void ChPart::ExportLinSpringList(rapidjson::Document& jsonDocument, std::vector<
     jsonDocument.AddMember("linear spring-dampers", jsonArray, allocator);
 }
 
-void ChPart::ExportRotSpringList(rapidjson::Document& jsonDocument, std::vector<std::shared_ptr<ChLinkRSDA>> springs) const {
+void ChPart::ExportRotSpringList(rapidjson::Document& jsonDocument, const std::vector<std::shared_ptr<ChLinkRSDA>>& springs) const {
     rapidjson::Document::AllocatorType& allocator = jsonDocument.GetAllocator();
 
     const auto& A_X_P = GetTransform();  // transform from parent to absolute
@@ -434,7 +434,7 @@ void ChPart::ExportRotSpringList(rapidjson::Document& jsonDocument, std::vector<
     jsonDocument.AddMember("rotational spring-dampers", jsonArray, allocator);
 }
 
-void ChPart::ExportBodyLoadList(rapidjson::Document& jsonDocument, std::vector<std::shared_ptr<ChLoadBodyBody>> loads) const {
+void ChPart::ExportBodyLoadList(rapidjson::Document& jsonDocument, const std::vector<std::shared_ptr<ChLoadBodyBody>>& loads) const {
     rapidjson::Document::AllocatorType& allocator = jsonDocument.GetAllocator();
 
     rapidjson::Value jsonArray(rapidjson::kArrayType);
@@ -456,11 +456,11 @@ void ChPart::ExportBodyLoadList(rapidjson::Document& jsonDocument, std::vector<s
     jsonDocument.AddMember("bushings", jsonArray, allocator);
 }
 
-void ChPart::ExportLinMotorList(rapidjson::Document& jsonDocument, std::vector<std::shared_ptr<ChLinkMotorLinear>> loads) const {
+void ChPart::ExportLinMotorList(rapidjson::Document& jsonDocument, const std::vector<std::shared_ptr<ChLinkMotorLinear>>& loads) const {
     //// TODO
 }
 
-void ChPart::ExportRotMotorList(rapidjson::Document& jsonDocument, std::vector<std::shared_ptr<ChLinkMotorRotation>> loads) const {
+void ChPart::ExportRotMotorList(rapidjson::Document& jsonDocument, const std::vector<std::shared_ptr<ChLinkMotorRotation>>& loads) const {
     //// TODO
 }
 

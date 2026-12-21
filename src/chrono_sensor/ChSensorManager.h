@@ -118,7 +118,7 @@ class CH_SENSOR_API ChSensorManager {
 
     /// Set the list of devices (GPUs) that should be used for rendering.
     /// @param device_ids List of IDs corresponding to the devices (GPUs) that should be used.
-    void SetDeviceList(std::vector<unsigned int> device_ids);
+    void SetDeviceList(const std::vector<unsigned int>& device_ids);
 
     /// Get the list of devices that are intended for use
     /// @return List of device IDs that the manager will try to use when rendering.

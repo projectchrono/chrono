@@ -70,9 +70,7 @@ class ChApi ChElementBeamIGA : public ChElementBeam, public ChLoadableU, public 
                                double knotB5,
                                double knotB6);
 
-    virtual void SetNodesGenericOrder(std::vector<std::shared_ptr<ChNodeFEAxyzrot>> mynodes,
-                                      std::vector<double> myknots,
-                                      int myorder);
+    virtual void SetNodesGenericOrder(const std::vector<std::shared_ptr<ChNodeFEAxyzrot>>& mynodes, const std::vector<double>& myknots, int myorder);
 
     /// Set the integration points, for shear components and for bending components:
     void SetIntegrationPoints(int npoints_s, int npoints_b);

@@ -56,7 +56,7 @@ class ChApi ChModalAnalysis {
     /// \a freq_spans requests, each a number of modes and the frequency around which they will be found.
     /// \a scaleCq if true, the Cq matrix is scaled to improve conditioning.
     /// \a verbose if true, additional information is printed during the solution process.
-    ChModalAnalysis(std::vector<ChFreqSpan> freq_spans, bool scaleCq, bool verbose)
+    ChModalAnalysis(const std::vector<ChFreqSpan>& freq_spans, bool scaleCq, bool verbose)
         : m_freq_spans(freq_spans), m_clip_position_coords(true), m_scale_Cq(scaleCq), m_verbose(verbose) {};
 
     virtual ~ChModalAnalysis() {};

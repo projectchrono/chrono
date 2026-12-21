@@ -894,7 +894,7 @@ unsigned int ChOptixPipeline::GetMaterial(std::shared_ptr<ChVisualMaterial> mat)
     return static_cast<unsigned int>(m_material_pool.size() - 1);
 }
 
-unsigned int ChOptixPipeline::GetBoxMaterial(std::vector<std::shared_ptr<ChVisualMaterial>> mat_list) {
+unsigned int ChOptixPipeline::GetBoxMaterial(const std::vector<std::shared_ptr<ChVisualMaterial>>& mat_list) {
     unsigned int material_id;
     // if (mat) {
     //     material_id = GetMaterial(mat);
@@ -920,7 +920,7 @@ unsigned int ChOptixPipeline::GetBoxMaterial(std::vector<std::shared_ptr<ChVisua
     return static_cast<unsigned int>(m_material_records.size() - 1);
 }
 
-unsigned int ChOptixPipeline::GetSphereMaterial(std::vector<std::shared_ptr<ChVisualMaterial>> mat_list) {
+unsigned int ChOptixPipeline::GetSphereMaterial(const std::vector<std::shared_ptr<ChVisualMaterial>>& mat_list) {
     unsigned int material_id;
     // if (mat) {
     //     material_id = GetMaterial(mat);
@@ -946,7 +946,7 @@ unsigned int ChOptixPipeline::GetSphereMaterial(std::vector<std::shared_ptr<ChVi
     return static_cast<unsigned int>(m_material_records.size() - 1);
 }
 
-unsigned int ChOptixPipeline::GetCylinderMaterial(std::vector<std::shared_ptr<ChVisualMaterial>> mat_list) {
+unsigned int ChOptixPipeline::GetCylinderMaterial(const std::vector<std::shared_ptr<ChVisualMaterial>>& mat_list) {
     unsigned int material_id;
     // if (mat) {
     //     material_id = GetMaterial(mat);
@@ -975,7 +975,7 @@ unsigned int ChOptixPipeline::GetCylinderMaterial(std::vector<std::shared_ptr<Ch
 unsigned int ChOptixPipeline::GetRigidMeshMaterial(CUdeviceptr& d_vertices,
                                                    CUdeviceptr& d_indices,
                                                    std::shared_ptr<ChVisualShapeTriangleMesh> mesh_shape,
-                                                   std::vector<std::shared_ptr<ChVisualMaterial>> mat_list) {
+                                                   const std::vector<std::shared_ptr<ChVisualMaterial>>& mat_list) {
     auto mesh = mesh_shape->GetMesh();
 
     // check if this mesh is known, if so, we can just get the mesh pool id directly
@@ -1152,7 +1152,7 @@ unsigned int ChOptixPipeline::GetRigidMeshMaterial(CUdeviceptr& d_vertices,
     return static_cast<unsigned int>(m_material_records.size() - 1);
 }
 
-unsigned int ChOptixPipeline::GetNVDBMaterial(std::vector<std::shared_ptr<ChVisualMaterial>> mat_list) {
+unsigned int ChOptixPipeline::GetNVDBMaterial(const std::vector<std::shared_ptr<ChVisualMaterial>>& mat_list) {
     unsigned int material_id;
     // if (mat) {
     //     material_id = GetMaterial(mat);
@@ -1181,7 +1181,7 @@ unsigned int ChOptixPipeline::GetNVDBMaterial(std::vector<std::shared_ptr<ChVisu
 unsigned int ChOptixPipeline::GetDeformableMeshMaterial(CUdeviceptr& d_vertices,
                                                         CUdeviceptr& d_indices,
                                                         std::shared_ptr<ChVisualShapeTriangleMesh> mesh_shape,
-                                                        std::vector<std::shared_ptr<ChVisualMaterial>> mat_list) {
+                                                        const std::vector<std::shared_ptr<ChVisualMaterial>>& mat_list) {
     unsigned int mat_id = GetRigidMeshMaterial(d_vertices, d_indices, mesh_shape, mat_list);
 
     unsigned int mesh_id = m_material_records[mat_id].data.mesh_pool_id;

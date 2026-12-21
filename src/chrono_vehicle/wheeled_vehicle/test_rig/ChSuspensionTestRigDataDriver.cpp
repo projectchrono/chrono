@@ -39,7 +39,7 @@ namespace vehicle {
 /// Definition of driver inputs at a given time.
 struct DataEntrySTR {
     DataEntrySTR() : m_time(0), m_steering(0) {}
-    DataEntrySTR(double time, double steering, std::vector<double> displLeft, std::vector<double> displRight)
+    DataEntrySTR(double time, double steering, const std::vector<double>& displLeft, const std::vector<double>& displRight)
         : m_time(time), m_displLeft(displLeft), m_displRight(displRight), m_steering(steering) {}
     DataEntrySTR& operator=(const DataEntrySTR& other) {
         if (this != &other) {
