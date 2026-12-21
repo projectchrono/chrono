@@ -5,6 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Fixed\] Transverse normal strain of the ANCF 3423 shell element](#fixed-transverse-normal-strain-of-the-ancf-3423-shell-element)
   - [\[Fixed\] Convergence of the APGD solver](#fixed-convergence-of-the-apgd-solver)
   - [\[Fixed\] Compliant NSC contacts with PSOR](#fixed-compliant-nsc-contacts-with-psor)
   - [\[Fixed\] Objects conveyed by ChFeeder](#fixed-objects-conveyed-by-chfeeder)
@@ -180,6 +181,10 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Fixed] Transverse normal strain of the ANCF 3423 shell element
+
+In the derivative of the transverse normal strain with respect to the nodal coordinates, `ChElementShellANCF_3423` took the transverse shear contribution from a single entry of its derivative instead of the entry of each coordinate, both in the internal forces and in their Jacobian. The strain itself was correct. The term is nonzero only where the director of the shell is not normal to the element midsurface, for example in curved meshes whose nodal directors follow the curved surface, such as those of the ANCF tires. In a homogeneous shear of an element whose reference director is tilted by 14 degrees, the internal force was 2.5% off and the stiffness 22% off. The results of such meshes change.
 
 ## [Fixed] Convergence of the APGD solver
 
