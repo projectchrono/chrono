@@ -22,7 +22,7 @@ namespace fea {
 
 // for testing and debugging
 ChElementBeamIGA::QuadratureType ChElementBeamIGA::quadrature_type = ChElementBeamIGA::QuadratureType::FULL_EXACT;
-double ChElementBeamIGA::Delta = 1e-10;
+double ChElementBeamIGA::Delta = 1e-7;
 bool ChElementBeamIGA::lumped_mass = true;
 bool ChElementBeamIGA::add_gyroscopic_terms = true;
 
@@ -469,6 +469,9 @@ void ChElementBeamIGA::ComputeInternalForces_impl(ChVectorDynamic<>& Fi,
     // zero the Fi accumulator
     Fi.setZero();
 
+    // Rotation of the first node in the evaluated state, the reference for the interpolation of the section rotations
+    ChQuaternion<> q0(state_x.segment(3, 4));
+
     // Do quadrature over the "s" shear Gauss points
     // (only if int_order_b != int_order_s, otherwise do a single loop later over "b" bend points also for shear)
 
@@ -506,14 +509,14 @@ void ChElementBeamIGA::ComputeInternalForces_impl(ChVectorDynamic<>& Fi,
         double delta_rot_angle;
         for (int i = 0; i < nodes.size(); ++i) {
             ChQuaternion<> q_i(state_x.segment(i * 7 + 3, 4));
-            q_delta = nodes[0]->GetRot().GetConjugate() * q_i;
+            q_delta = q0.GetConjugate() * q_i;
             q_delta.GetAngleAxis(delta_rot_angle,
                                  delta_rot_dir);  // a_i = dir_i*angle_i (in spline local reference, -PI..+PI)
             da += delta_rot_dir * delta_rot_angle * N(0, i);  // a = N_i*a_i
         }
         ChQuaternion<> qda;
         qda.SetFromRotVec(da);
-        ChQuaternion<> qR = nodes[0]->GetRot() * qda;
+        ChQuaternion<> qR = q0 * qda;
 
         // compute the 3x3 rotation matrix R equivalent to quaternion above
         ChMatrix33<> R(qR);
@@ -671,14 +674,14 @@ void ChElementBeamIGA::ComputeInternalForces_impl(ChVectorDynamic<>& Fi,
                 double delta_rot_angle;
                 for (int i = 0; i < nodes.size(); ++i) {
                     ChQuaternion<> q_i(state_x.segment(i * 7 + 3, 4));
-                    q_delta = nodes[0]->GetRot().GetConjugate() * q_i;
+                    q_delta = q0.GetConjugate() * q_i;
                     q_delta.GetAngleAxis(delta_rot_angle,
                                          delta_rot_dir);  // a_i = dir_i*angle_i (in spline local reference, -PI..+PI)
                     da += delta_rot_dir * delta_rot_angle * N(0, i);  // a = N_i*a_i
                 }
                 ChQuaternion<> qda;
                 qda.SetFromRotVec(da);
-                ChQuaternion<> qR = nodes[0]->GetRot() * qda;
+                ChQuaternion<> qR = q0 * qda;
 
                 ChVector3d w_sect;
                 for (int i = 0; i < nodes.size(); ++i) {

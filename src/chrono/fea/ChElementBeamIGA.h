@@ -346,7 +346,7 @@ class ChApi ChElementBeamIGA : public ChElementBeam, public ChLoadableU, public 
     ///  For testing purposes:
     static QuadratureType quadrature_type;
 
-    ///  For testing purposes:
+    /// Increment of the finite differences that compute the stiffness and damping matrices (default 1e-7).
     static double Delta;
 
     /// Set if the element mass matrix is computed in lumped or consistent way

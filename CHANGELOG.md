@@ -5,6 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Fixed\] Tangent matrices of the IGA beam element](#fixed-tangent-matrices-of-the-iga-beam-element)
   - [\[Fixed\] Damping matrix of the ANCF 3423 shell element](#fixed-damping-matrix-of-the-ancf-3423-shell-element)
   - [\[Fixed\] Transverse normal strain of the ANCF 3423 shell element](#fixed-transverse-normal-strain-of-the-ancf-3423-shell-element)
   - [\[Fixed\] Convergence of the APGD solver](#fixed-convergence-of-the-apgd-solver)
@@ -182,6 +183,10 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Fixed] Tangent matrices of the IGA beam element
+
+`ChElementBeamIGA` computes its stiffness and damping matrices by finite differences of its internal forces. The rotation of the first node, which is the reference for the interpolation of the section rotations, was read from the node instead of the perturbed state, so the stiffness columns of that rotation were about 3% off. In addition, the default increment of the finite differences, `ChElementBeamIGA::Delta`, was 1e-10, which left round-off errors of up to 1e-3 in the other columns. The reference rotation now comes from the evaluated state and the default increment is 1e-7, so all columns match the derivative of the internal forces to about 1e-6. The tangent matrices enter the Newton iterations of the implicit integrators and the single solve of the linearized Euler integrators, so results with IGA beams change slightly.
 
 ## [Fixed] Damping matrix of the ANCF 3423 shell element
 
