@@ -110,6 +110,12 @@ double ChSolverLumpedPSOR::Solve(ChSystemDescriptor& sysd) {
             gi += cq * cq * inv_diagonal_M[it.col()];
         }
 
+        // A decoupled constraint (no active variables) takes no part in the solution: zero multiplier
+        if (constraints[ic]->IsDecoupled()) {
+            gi = 1.0;
+            constraints[ic]->SetLagrangeMultiplier(0);
+        }
+
         constraints[ic]->SetSchurComplement(gi);
         if (constraints[ic]->GetMode() == ChConstraint::Mode::FRICTION) {
             g_friction[ic_friction] = gi;
@@ -163,8 +169,8 @@ double ChSolverLumpedPSOR::Solve(ChSystemDescriptor& sysd) {
         i_friction_comp = 0;
 
         for (unsigned int ic = 0; ic < constraints.size(); ic++) {
-            // skip computations if constraint not active.
-            if (constraints[ic]->IsActive()) {
+            // skip computations if constraint not active or decoupled (no active variables, zero multiplier)
+            if (constraints[ic]->IsActive() && !constraints[ic]->IsDecoupled()) {
                 // compute residual  c_i = [Cq_i]*q + b_i + cfm_i*l_i
                 double mresidual = J_rows.row(ic).dot(q) +  // ***NOTE*** equivalent to:  constraints[ic]->ComputeJacobianTimesState() +
                                    constraints[ic]->GetRightHandSide() +

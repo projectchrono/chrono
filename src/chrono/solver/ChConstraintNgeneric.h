@@ -45,6 +45,14 @@ class ChApi ChConstraintNgeneric : public ChConstraint {
     /// Access the Nth variable object.
     ChVariables* GetVariables_N(size_t n) { return variables[n]; }
 
+    /// Return true if at least one of the constrained variables is active.
+    virtual bool HasActiveVariables() const override {
+        for (const auto* var : variables)
+            if (var && var->IsActive())
+                return true;
+        return false;
+    }
+
     /// Set references to the constrained ChVariables objects,automatically creating/resizing Jacobians as needed.
     void SetVariables(std::vector<ChVariables*> mvars);
 

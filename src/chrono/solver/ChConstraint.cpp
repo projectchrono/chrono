@@ -20,17 +20,7 @@ namespace chrono {
 // CH_FACTORY_REGISTER(ChConstraint)   // NO! Abstract class
 
 ChConstraint::ChConstraint()
-    : c_i(0),
-      l_i(0),
-      b_i(0),
-      cfm_i(0),
-      valid(false),
-      disabled(false),
-      redundant(false),
-      broken(false),
-      active(true),
-      mode(Mode::LOCK),
-      g_i(0) {}
+    : c_i(0), l_i(0), b_i(0), cfm_i(0), valid(false), disabled(false), redundant(false), broken(false), active(true), mode(Mode::LOCK), g_i(0), m_decoupled(false) {}
 
 ChConstraint::ChConstraint(const ChConstraint& other) {
     c_i = other.c_i;
@@ -43,6 +33,7 @@ ChConstraint::ChConstraint(const ChConstraint& other) {
     redundant = other.redundant;
     broken = other.broken;
     mode = other.mode;
+    m_decoupled = other.m_decoupled;
 }
 
 ChConstraint& ChConstraint::operator=(const ChConstraint& other) {
@@ -60,6 +51,7 @@ ChConstraint& ChConstraint::operator=(const ChConstraint& other) {
     redundant = other.redundant;
     broken = other.broken;
     mode = other.mode;
+    m_decoupled = other.m_decoupled;
 
     return *this;
 }

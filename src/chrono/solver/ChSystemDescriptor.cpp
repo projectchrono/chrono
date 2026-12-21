@@ -25,6 +25,20 @@ CH_FACTORY_REGISTER(ChSystemDescriptor)
 
 #define CH_SPINLOCK_HASHSIZE 203
 
+namespace {
+
+// A decoupled constraint (one that acts on no active variable) has a zero Jacobian row. It enters the system with a
+// unit compliance and a zero right-hand side, so that its row reads l_i = 0 and the system stays nonsingular.
+double ComplianceTerm(const ChConstraint& constr) {
+    return constr.IsDecoupled() ? 1.0 : constr.GetComplianceTerm();
+}
+
+double RightHandSide(const ChConstraint& constr) {
+    return constr.IsDecoupled() ? 0.0 : constr.GetRightHandSide();
+}
+
+}  // end anonymous namespace
+
 ChSystemDescriptor::ChSystemDescriptor() : n_q(0), n_c(0), c_a(1.0), freeze_count(false), m_use_Minv(false) {
     m_constraints.clear();
     m_variables.clear();
@@ -44,6 +58,10 @@ void ChSystemDescriptor::BeginInsertion() {
 }
 
 void ChSystemDescriptor::EndInsertion() {
+    // Flag the constraints that act on no active variable (for example, after bodies were fixed or put to sleep)
+    for (auto& constr : m_constraints)
+        constr->UpdateDecoupled();
+
     UpdateCountsAndOffsets();
 }
 bool ChSystemDescriptor::HasKRMBlocks() {
@@ -70,6 +88,9 @@ void ChSystemDescriptor::ComputeFeasibilityViolation(double& resulting_maxviolat
     resulting_feasability = 0;
 
     for (const auto& constr : m_constraints) {
+        if (!constr->IsActive() || constr->IsDecoupled())
+            continue;
+
         // the the residual of the constraint..
         double mres_i = constr->ComputeResidual();
 
@@ -177,7 +198,7 @@ void ChSystemDescriptor::PasteComplianceMatrixInto(ChSparseMatrix& Z,
     int s_c = 0;
     for (const auto& constr : m_constraints) {
         if (constr->IsActive() && !(only_bilateral && constr->GetMode() != ChConstraint::Mode::LOCK)) {
-            Z.SetElement(start_row + s_c, start_col + s_c, factor * constr->GetComplianceTerm());
+            Z.SetElement(start_row + s_c, start_col + s_c, factor * ComplianceTerm(*constr));
             s_c++;
         }
     }
@@ -228,7 +249,7 @@ unsigned int ChSystemDescriptor::BuildBiVector(ChVectorDynamic<>& b, unsigned in
     // Fill the 'b' vector
     for (const auto& constr : m_constraints) {
         if (constr->IsActive()) {
-            b(start_row + constr->GetOffset()) = constr->GetRightHandSide();
+            b(start_row + constr->GetOffset()) = RightHandSide(*constr);
         }
     }
 
@@ -250,7 +271,7 @@ unsigned int ChSystemDescriptor::BuildDiVector(ChVectorDynamic<>& d, double scal
     // Fill the '-b' vector (with flipped sign!)
     for (const auto& constr : m_constraints) {
         if (constr->IsActive()) {
-            d(constr->GetOffset() + n_q) = -constr->GetRightHandSide();
+            d(constr->GetOffset() + n_q) = -RightHandSide(*constr);
         }
     }
 
@@ -278,7 +299,7 @@ unsigned int ChSystemDescriptor::BuildDiagonalVector(ChVectorDynamic<>& diagonal
     // Get the 'E' diagonal terms (E_i = - cfm_i)
     for (const auto& constr : m_constraints) {
         if (constr->IsActive()) {
-            diagonal_vect(constr->GetOffset() + n_q) = -constr->GetComplianceTerm();
+            diagonal_vect(constr->GetOffset() + n_q) = -ComplianceTerm(*constr);
         }
     }
 
@@ -312,7 +333,7 @@ unsigned int ChSystemDescriptor::BuildDiagonalVectorLower(ChVectorDynamic<>& dia
     // Get the 'E' diagonal terms (E_i = cfm_i)
     for (const auto& constr : m_constraints) {
         if (constr->IsActive()) {
-            diagonal_lower(constr->GetOffset()) = constr->GetComplianceTerm();
+            diagonal_lower(constr->GetOffset()) = ComplianceTerm(*constr);
         }
     }
 
@@ -436,6 +457,12 @@ void ChSystemDescriptor::SetMassInverse(ChMatrixConstRef M_inverse) {
 }
 
 void ChSystemDescriptor::SchurComplementUpdateConstraints(bool average) {
+    // Decoupled constraints take no part in the solution: zero multiplier
+    for (auto& constr : m_constraints) {
+        if (constr->IsDecoupled())
+            constr->SetLagrangeMultiplier(0);
+    }
+
     if (m_use_Minv) {
         // No need to call ChConstraint::UpdateAuxiliary as the Schur complement is treated at system-level
 
@@ -459,6 +486,8 @@ void ChSystemDescriptor::SchurComplementUpdateConstraints(bool average) {
         if (!constr->IsActive())
             continue;
         constr->UpdateAuxiliary();
+        if (constr->IsDecoupled())
+            constr->SetSchurComplement(1.0);  // unit compliance, consistent with the system matrix
 
         if (average && constr->GetMode() == ChConstraint::Mode::FRICTION) {
             g_friction[ic_friction] = constr->GetSchurComplement();
@@ -574,7 +603,7 @@ void ChSystemDescriptor::SchurComplementProduct(ChVectorDynamic<>& result,
 
             // Add -E*l_i in result vector
             // NOTE: compliance term  cfm = -E, so   -E * l_i = cfm * l_i
-            result(s_c) = constr->GetComplianceTerm() * li;
+            result(s_c) = ComplianceTerm(*constr) * li;
 
             // Cache diagonal of Schur complement, if requested
             if (idiag) {
@@ -680,7 +709,7 @@ void ChSystemDescriptor::SystemProduct(ChVectorDynamic<>& result, const ChVector
         if (constr->IsActive()) {
             int s_c = constr->GetOffset() + n_q;
             constr->AddJacobianTimesVectorInto(result(s_c), x);    // result.l_i += [C_q_i]*x.q
-            result(s_c) += -constr->GetComplianceTerm() * x(s_c);  // result.l_i += [E]*x.l_i = -cfm * x.l_i
+            result(s_c) += -ComplianceTerm(*constr) * x(s_c);      // result.l_i += [E]*x.l_i = -cfm * x.l_i
         }
     }
 }
@@ -730,8 +759,7 @@ void ChSystemDescriptor::SystemProductLower(ChVectorDynamic<>& result,
         if (constr->IsActive()) {
             int s_c = constr->GetOffset();
             constr->AddJacobianTimesVectorInto(result(s_c), v);  // result.l_i += [C_q_i]*x.q
-            result(s_c) +=
-                -constr->GetComplianceTerm() * lambda_sign * l(s_c);  // result.l_i += [E]*x.l_i = -cfm * x.l_i
+            result(s_c) += -ComplianceTerm(*constr) * lambda_sign * l(s_c);  // result.l_i += [E]*x.l_i = -cfm * x.l_i
         }
     }
 }

@@ -76,8 +76,8 @@ double ChSolverPJacobi::Solve(ChSystemDescriptor& sysd) {
         maxdeltalambda = 0;
 
         for (unsigned int ic = 0; ic < constraints.size(); ic++) {
-            // skip computations if constraint not active.
-            if (constraints[ic]->IsActive()) {
+            // skip computations if constraint not active or decoupled (no active variables, zero multiplier)
+            if (constraints[ic]->IsActive() && !constraints[ic]->IsDecoupled()) {
                 // compute residual  c_i = [Cq_i]*q + b_i + cfm_i*l_i
                 double mresidual = constraints[ic]->ComputeJacobianTimesState() +
                                    constraints[ic]->GetRightHandSide() +

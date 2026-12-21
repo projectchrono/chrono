@@ -5,6 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Fixed\] Constraints between fixed or sleeping bodies](#fixed-constraints-between-fixed-or-sleeping-bodies)
   - [\[Fixed\] Jacobian of the revolute-spherical joint](#fixed-jacobian-of-the-revolute-spherical-joint)
   - [\[Fixed\] Truss term of the angled shaft gearbox](#fixed-truss-term-of-the-angled-shaft-gearbox)
   - [\[Fixed\] Loads on objects with fixed nodes](#fixed-loads-on-objects-with-fixed-nodes)
@@ -175,6 +176,14 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Fixed] Constraints between fixed or sleeping bodies
+
+A constraint whose variables are all inactive, such as a joint between two fixed bodies or a contact between a body that was put to sleep and a fixed body, has an empty Jacobian row. The solvers handled such a row badly: ADMM with its diagonal preconditioner returned NaN for the whole system, PSOR and PJacobi divided by its zero Schur complement, Barzilai-Borwein returned a wrong solution, and SparseLU failed to factorize the system matrix. With sleeping bodies and PSOR, the NaN multiplier of such a contact spread to the bodies when they woke up.
+
+Such a constraint now stays in the system, so that the numbering of the constraints does not change, but it takes no part in the solution: its multiplier is zero. Each time the constraints are inserted, the system descriptor marks these constraints as decoupled (`ChConstraint::IsDecoupled()`), based on the new virtual function `ChConstraint::HasActiveVariables()`, and enters them in the system with a unit compliance and a zero right-hand side. The iterative solvers that update one constraint at a time (PSOR, PJacobi and the lumped PSOR) skip them.
+
+`ChSystemDescriptor::SchurComplementUpdateConstraints` also updates every active constraint now. When inactive constraints were in the list, for example after `ChSystem::RemoveRedundantConstraints`, the last active constraints (typically contacts) kept a stale or zero Schur complement, and the iterative solvers turned them into NaN.
 
 ## [Fixed] Jacobian of the revolute-spherical joint
 
