@@ -554,6 +554,14 @@ windows:vs2022:build:
     paths:
       - build/
       - contrib/build-scripts/gl_build
+    exclude:
+      # MSVC / Ninja intermediate object files live under <target>.dir/<config>/
+      # (e.g. build/src/chrono/Chrono_core.dir/Release/foo.obj).
+      # This pattern excludes ONLY those .obj, and does NOT match OBJ meshes in build/bin/data/*.obj.
+      - build/**/*.dir/**/*.obj
+      # Debug symbols and MSBuild logs — huge on Windows, never needed downstream
+      - build/**/*.pdb
+      - build/**/*.tlog
 
 windows:vs2022:test:
   stage: test
