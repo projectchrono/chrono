@@ -5,6 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Fixed\] Reactions of the shaft-body constraints](#fixed-reactions-of-the-shaft-body-constraints)
   - [\[Fixed\] Transient Poisson problems with ChElementTetraCorot_4_P](#fixed-transient-poisson-problems-with-chelementtetracorot_4_p)
   - [\[Fixed\] Tangent matrices of the IGA beam element](#fixed-tangent-matrices-of-the-iga-beam-element)
   - [\[Fixed\] Damping matrix of the ANCF 3423 shell element](#fixed-damping-matrix-of-the-ancf-3423-shell-element)
@@ -184,6 +185,13 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Fixed] Reactions of the shaft-body constraints
+
+`ChShaftBodyRotation` and `ChShaftBodyTranslation` reported their reactions with the wrong sign: `GetTorqueReactionOnShaft()`, `GetTorqueReactionOnBody()`, `GetForceReactionOnShaft()` and `GetForceReactionOnBody()` returned the negative of the torque or force that the constraint applies to the shaft or to the body. They now return the applied reactions. The dynamics do not change, only the reported reactions and the values computed from them:
+
+- `GetChassisReactionTorque()` of the shaft-based engine and transmissions of Chrono::Vehicle (`ChEngineShafts`, `ChAutomaticTransmissionShafts`, `ChManualTransmissionShafts`) now returns the reaction torque on the chassis, as documented. It returned the reaction on the motor block (or transmission block) shaft, which has the opposite sign: when the engine applies a positive torque to the crankshaft, the reaction torque on the chassis is negative.
+- `GetInnerTorque1()` and `GetInnerTorque2()` of `ChLinkMotorRotationDriveline`, and `GetInnerForce1()`, `GetInnerForce2()` and `GetInnerTorque2()` of `ChLinkMotorLinearDriveline`, now return the reactions on the inner shafts, with the opposite sign. `GetMotorTorque()` and `GetMotorForce()` of these motors do not change: they return the torque or force on body 1, as the other motors do.
 
 ## [Fixed] Transient Poisson problems with ChElementTetraCorot_4_P
 
