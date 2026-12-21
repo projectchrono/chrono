@@ -5,6 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Fixed\] Convergence of the APGD solver](#fixed-convergence-of-the-apgd-solver)
   - [\[Fixed\] Compliant NSC contacts with PSOR](#fixed-compliant-nsc-contacts-with-psor)
   - [\[Fixed\] Objects conveyed by ChFeeder](#fixed-objects-conveyed-by-chfeeder)
   - [\[Fixed\] Restitution and compliance of NSC contacts](#fixed-restitution-and-compliance-of-nsc-contacts)
@@ -179,6 +180,10 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Fixed] Convergence of the APGD solver
+
+Since Chrono 5.0.0, `ChSolverAPGD` used the gradient of its objective only in the projected gradient step: its line search, its backtracking step and its restart test left out the right-hand side of the problem. The solver still returned the best iterate it found, but it converged poorly. In a stack of five boxes, the boxes still moved at 1e-2 to 2e-2 after one second (about 5e-4 now), a box that should stick on an incline crept and rotated, and compliant contacts settled at 57% of the penetration that their compliance prescribes. With the correct gradient, the line search also needs fewer steps: the stack of boxes runs about three times faster.
 
 ## [Fixed] Compliant NSC contacts with PSOR
 
