@@ -644,9 +644,11 @@ void ChElementShellANCF_3423::ComputeInternalForces(ChVectorDynamic<>& Fi) {
             HE = result.segment(24, 5);
             KALPHA = Eigen::Map<ChMatrixNM<double, 5, 5>>(result.segment(29, 5 * 5).data(), 5, 5);
 
-            // Check convergence (residual check)
+            // Check convergence (residual check), after at least one update: the EAS residual is linear in the EAS
+            // parameters, so one update solves it for the current state, however small its change since the last
+            // evaluation (the damping matrix includes the dependence of the EAS parameters on the velocities)
             double norm_HE = HE.norm();
-            if (norm_HE < m_toleranceEAS)
+            if (norm_HE < m_toleranceEAS && count > 0)
                 break;
 
             // Calculate increment and update EAS parameters
@@ -1039,10 +1041,10 @@ void ChElementShellANCF_3423::ComputeInternalJacobians(double Kfactor, double Rf
         KTE = Eigen::Map<ChMatrixNM<double, 24, 24>>(result.segment(0, 24 * 24).data(), 24, 24);
         GDEPSP = Eigen::Map<ChMatrixNM<double, 5, 24>>(result.segment(576, 5 * 24).data(), 5, 24);
 
-        // Include EAS contribution to the stiffness component (hence scaled by Kfactor)
-        // EAS = GDEPSP' * KalphaEAS_inv * GDEPSP
+        // Include the EAS contribution, EAS = GDEPSP' * KalphaEAS_inv * GDEPSP, in the stiffness and damping components:
+        // the EAS parameters depend on the strain rate through the structural damping, scaled by m_Alpha
         ChMatrixNM<double, 5, 5> KalphaEAS_inv = m_KalphaEAS[kl].inverse();
-        m_JacobianMatrix += KTE - Kfactor * GDEPSP.transpose() * KalphaEAS_inv * GDEPSP;
+        m_JacobianMatrix += KTE - (Kfactor + Rfactor * m_Alpha) * GDEPSP.transpose() * KalphaEAS_inv * GDEPSP;
     }
 }
 

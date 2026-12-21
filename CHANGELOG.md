@@ -5,6 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Fixed\] Damping matrix of the ANCF 3423 shell element](#fixed-damping-matrix-of-the-ancf-3423-shell-element)
   - [\[Fixed\] Transverse normal strain of the ANCF 3423 shell element](#fixed-transverse-normal-strain-of-the-ancf-3423-shell-element)
   - [\[Fixed\] Convergence of the APGD solver](#fixed-convergence-of-the-apgd-solver)
   - [\[Fixed\] Compliant NSC contacts with PSOR](#fixed-compliant-nsc-contacts-with-psor)
@@ -181,6 +182,10 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Fixed] Damping matrix of the ANCF 3423 shell element
+
+`ChElementShellANCF_3423` condenses its enhanced assumed strain (EAS) parameters out of the element. With structural damping (`SetAlphaDamp`), these parameters depend on the strain rate, but the damping matrix left out their contribution: it differed from the velocity derivative of the internal force by about 13%. The damping matrix now includes it. The EAS parameters are also updated in every evaluation of the internal force; they were left unchanged when the EAS residual was below a fixed tolerance, so the force did not follow small changes of the state. The damping matrix now matches the derivative of the force, and the implicit integrators converge faster: the HHT Newton iterations of the orthotropic shell unit test drop from 773 to 270. The results of damped ANCF 3423 shells, such as the ANCF tires, change slightly.
 
 ## [Fixed] Transverse normal strain of the ANCF 3423 shell element
 
