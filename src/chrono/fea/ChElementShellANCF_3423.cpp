@@ -1039,10 +1039,10 @@ void ChElementShellANCF_3423::ComputeInternalJacobians(double Kfactor, double Rf
         KTE = Eigen::Map<ChMatrixNM<double, 24, 24>>(result.segment(0, 24 * 24).data(), 24, 24);
         GDEPSP = Eigen::Map<ChMatrixNM<double, 5, 24>>(result.segment(576, 5 * 24).data(), 5, 24);
 
-        // Include EAS contribution to the stiffness component (hence scaled by Kfactor)
+        // Include EAS condensation in both stiffness and structural damping.
         // EAS = GDEPSP' * KalphaEAS_inv * GDEPSP
         ChMatrixNM<double, 5, 5> KalphaEAS_inv = m_KalphaEAS[kl].inverse();
-        m_JacobianMatrix += KTE - Kfactor * GDEPSP.transpose() * KalphaEAS_inv * GDEPSP;
+        m_JacobianMatrix += KTE - (Kfactor + Rfactor * m_Alpha) * GDEPSP.transpose() * KalphaEAS_inv * GDEPSP;
     }
 }
 

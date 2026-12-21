@@ -24,6 +24,8 @@
 // of a large scale rigid-flexible multibody system composed of composite laminated plates." Multibody System Dynamics
 // 26, no. 3 (2011): 283-305.
 //
+// The damping Jacobian is checked against centered velocity differences of the internal force at fixed positions.
+//
 // =============================================================================
 // Checks To be added later:
 // =============================================================================
@@ -33,11 +35,11 @@
 // - Generalized internal force vector under several conditions (aids in debugging)
 // - Contribution to the Jacobian from the partial derivatives with respect to the nodal coordinates under several
 //   conditions (aids in debugging)
-// - Contribution to the Jacobian from the partial derivatives with respect to the time derivative of the nodal
-//   coordinates under several conditions (aids in debugging)
 // =============================================================================
 
 #include "chrono/ChConfig.h"
+
+#include <array>
 
 #include "chrono/physics/ChSystemSMC.h"
 #include "chrono/solver/ChDirectSolverLS.h"
@@ -86,6 +88,61 @@ bool load_validation_data(const std::string& filename, ChMatrixDynamic<>& data) 
     }
     file.close();
     return true;
+}
+
+bool DampingJacobianCheck(int msglvl) {
+    struct TestSystem : ChSystemSMC {
+        using ChSystemSMC::Initialize;
+    };
+
+    const double side = 0.1;
+    const double velocity_increment = 1.0;
+    TestSystem system;
+    auto mesh = chrono_types::make_shared<ChMesh>();
+    const std::array<ChVector3d, 4> corners = {ChVector3d(0, 0, 0), ChVector3d(side, 0, 0), ChVector3d(side, side, 0), ChVector3d(0, side, 0)};
+    std::array<std::shared_ptr<ChNodeFEAxyzD>, 4> nodes;
+    for (size_t n = 0; n < nodes.size(); ++n) {
+        nodes[n] = chrono_types::make_shared<ChNodeFEAxyzD>(corners[n], ChVector3d(0, 0, 1));
+        mesh->AddNode(nodes[n]);
+    }
+
+    auto element = chrono_types::make_shared<ChElementShellANCF_3423>();
+    element->SetNodes(nodes[0], nodes[1], nodes[2], nodes[3]);
+    element->SetDimensions(side, side);
+    element->AddLayer(0.01, 0, chrono_types::make_shared<ChMaterialShellANCF>(1000, 2e8, 0.3));
+    element->SetAlphaDamp(0.005);
+    mesh->AddElement(element);
+    system.Add(mesh);
+    system.Initialize();
+
+    using NodalVelocity = ChVectorN<double, 24>;
+    auto internal_force = [&](const NodalVelocity& velocity) {
+        for (size_t n = 0; n < nodes.size(); ++n) {
+            nodes[n]->SetPosDt(ChVector3d(velocity(6 * n), velocity(6 * n + 1), velocity(6 * n + 2)));
+            nodes[n]->SetSlope1Dt(ChVector3d(velocity(6 * n + 3), velocity(6 * n + 4), velocity(6 * n + 5)));
+        }
+        ChVectorDynamic<> force(24);
+        element->ComputeInternalForces(force);
+        return force;
+    };
+
+    internal_force(NodalVelocity::Zero());
+    ChMatrixNM<double, 24, 24> damping;
+    element->ComputeKRMmatricesGlobal(damping, 0, 1, 0);
+
+    // Hold positions fixed and use a perturbation large enough to exceed the EAS residual tolerance.
+    ChMatrixNM<double, 24, 24> reference;
+    for (int j = 0; j < 24; ++j) {
+        const NodalVelocity velocity = velocity_increment * NodalVelocity::Unit(j);
+        const auto forward_force = internal_force(velocity);
+        const auto backward_force = internal_force(-velocity);
+        reference.col(j) = -(forward_force - backward_force) / (2 * velocity_increment);
+    }
+
+    const double relative_error = (damping - reference).norm() / reference.norm();
+    if (msglvl >= 1)
+        std::cout << "Damping Jacobian relative error: " << relative_error << "\n";
+    return relative_error < 1e-8;
 }
 
 // =============================================================================
@@ -1316,6 +1373,7 @@ bool RunElementChecks(int msglvl) {
     tests_passed = (tests_passed && MLCantileverCheck1B(msglvl));
     tests_passed = (tests_passed && MLCantileverCheck2A(msglvl));
     tests_passed = (tests_passed && MLCantileverCheck2B(msglvl));
+    tests_passed = (tests_passed && DampingJacobianCheck(msglvl));
 
     return (tests_passed);
 }
