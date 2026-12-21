@@ -35,6 +35,7 @@ class ChFsiInterfaceSPH;
 class SphFluidDynamics;
 class SphBceManager;
 struct FsiDataManager;
+struct SphWorldPlan;
 
 /// Device-resident view of the current FSI-SPH marker positions.
 /// The positions are stored as Real4 values, with XYZ as world position and W as marker radius.
@@ -362,6 +363,14 @@ class CH_FSI_API ChFsiFluidSystemSPH : public ChFsiFluidSystem {
 
     /// Get the current number of fluid SPH particles.
     size_t GetNumFluidMarkers() const;
+
+    /// Number of markers in the extended active domains (including BCEs and the support layer)
+    /// at the latest proximity search. Zero before the first search.
+    size_t GetNumExtendedMarkers() const;
+
+    /// Estimated bytes reserved by the SPH data manager on the device, based on vector capacity.
+    /// Excludes temporary storage, backend allocations and buffers owned by other subsystems.
+    size_t GetEstimatedDeviceBytes() const;
 
     /// Get the current number of boundary BCE markers.
     size_t GetNumBoundaryMarkers() const;
@@ -854,6 +863,9 @@ class CH_FSI_API ChFsiFluidSystemSPH : public ChFsiFluidSystem {
     bool m_remove_center1D;
     bool m_remove_center2D;
 
+    // ChFsiCrmBatch assembles the rigid bodies and requests replication of one terrain.
+    void SetCRMWorlds(const SphWorldPlan& plan);
+    friend class ChFsiCrmBatch;
     friend class ChFsiSystemSPH;
     friend class ChFsiInterfaceSPH;
     friend class ChFsiProblemSPH;

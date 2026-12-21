@@ -249,6 +249,7 @@ void FsiDataManager::SetCounters(unsigned int num_fsi_bodies,
                                  unsigned int num_fsi_nodes2D,
                                  unsigned int num_fsi_elements2D) {
     countersH->numFsiBodies = num_fsi_bodies;
+    countersH->numExtendedParticles = 0;
     countersH->numFsiMeshes1D = num_fsi_meshes1D;
     countersH->numFsiMeshes2D = num_fsi_meshes2D;
     countersH->numFsiElements1D = num_fsi_elements1D;
@@ -510,17 +511,59 @@ void FsiDataManager::Initialize(unsigned int num_fsi_bodies,
                                 const std::vector<ChAABB>& ad_node1D,
                                 const std::vector<ChAABB>& ad_node2D,
                                 NodeDirections node_directions_mode) {
+    const auto num_worlds = world_plan.ends.empty() ? 1u : static_cast<unsigned int>(world_plan.ends.size());
+    if (num_worlds > 1) {
+        if (paramsH->physics_problem != PhysicsProblem::CRM || paramsH->use_variable_time_step || paramsH->integration_scheme == IntegrationScheme::IMPLICIT_SPH)
+            throw std::invalid_argument("Batched CRM requires fixed-step explicit integration.");
+        if (sphMarkers_H->rhoPresMuH.size() > INT_MAX)
+            throw std::overflow_error("CRM batch exceeds the marker index range.");
+    }
     ConstructReferenceArray();
+    const auto input_size = sphMarkers_H->rhoPresMuH.size();
+    auto expected = input_size;
+    if (num_worlds > 1) {
+        // The host holds only the distinct beds and all the moving markers. Expand the
+        // reference ranges to their final device offsets before computing any counters.
+        const auto total = world_plan.ends.back();
+        const auto fixed = world_plan.input_soil + world_plan.input_walls;
+        if (input_size < fixed || total.bodies != num_fsi_bodies || total.nodes1D != num_fsi_nodes1D || total.nodes2D != num_fsi_nodes2D ||
+            total.markers1D != flex1D_BCEsolids_H.size() || total.markers2D != flex2D_BCEsolids_H.size())
+            throw std::invalid_argument("Invalid CRM batch input sizes");
+        expected = input_size - fixed + total.soil + total.walls;
+        if (expected > INT_MAX)
+            throw std::overflow_error("CRM batch exceeds the marker index range");
+        int previous = -2;
+        int offset = 0;
+        referenceArray_FEA.clear();
+        for (auto& group : referenceArray) {
+            if (group.z <= previous || group.z > 3)
+                throw std::invalid_argument("Expected CRM soil, fixed, rigid, 1D and 2D BCEs in that order.");
+            const auto length = static_cast<unsigned int>(group.y - group.x);
+            if ((group.z == -1 && length != world_plan.input_soil) || (group.z == 0 && length != world_plan.input_walls))
+                throw std::invalid_argument("Incorrect CRM terrain template dimensions");
+            group.x = offset;
+            offset += group.z == -1 ? total.soil : (group.z == 0 ? total.walls : length);
+            group.y = offset;
+            if (group.z >= 2)
+                referenceArray_FEA.push_back(group);
+            previous = group.z;
+        }
+        if (!world_plan.uniform)
+            world_ends_D.assign(world_plan.ends.begin(), world_plan.ends.end());
+    }
     SetCounters(num_fsi_bodies, num_fsi_meshes1D, num_fsi_nodes1D, num_fsi_elements1D, num_fsi_meshes2D, num_fsi_nodes2D, num_fsi_elements2D);
+    countersH->worlds =
+        SphWorldLayout::Create(num_worlds, countersH->numFluidMarkers, countersH->numBoundaryMarkers, num_fsi_bodies, paramsH->gridSize,
+                               world_ends_D.empty() ? nullptr : thrust::raw_pointer_cast(world_ends_D.data()), countersH->startMesh1DMarkers, countersH->startMesh2DMarkers);
     const auto& num_all_markers = countersH->numAllMarkers;
 
-    if (num_all_markers != sphMarkers_H->rhoPresMuH.size()) {
+    if (num_all_markers != expected) {
         std::cerr << "ERROR (Initialize): mismatch in total number of markers." << std::endl;
         throw std::runtime_error("Mismatch in total number of markers.");
     }
 
     sphMarkers_D->resize(num_all_markers);
-    sphMarkers_H->resize(num_all_markers);
+    sphMarkers_H->resize(input_size);
     markersProximity_D->resize(num_all_markers);
 
     derivVelRhoOriginalD.resize(num_all_markers);  // unsorted
@@ -544,12 +587,13 @@ void FsiDataManager::Initialize(unsigned int num_fsi_bodies,
     // Number of neighbors for the particle of given index
     numNeighborsPerPart.resize(num_all_markers + 1, 0);
 
-    thrust::copy(sphMarkers_H->posRadH.begin(), sphMarkers_H->posRadH.end(), sphMarkers_D->posRadD.begin());
-    thrust::copy(sphMarkers_H->velMasH.begin(), sphMarkers_H->velMasH.end(), sphMarkers_D->velMasD.begin());
-    thrust::copy(sphMarkers_H->rhoPresMuH.begin(), sphMarkers_H->rhoPresMuH.end(), sphMarkers_D->rhoPresMuD.begin());
-    thrust::copy(sphMarkers_H->tauXxYyZzH.begin(), sphMarkers_H->tauXxYyZzH.end(), sphMarkers_D->tauXxYyZzD.begin());
-    thrust::copy(sphMarkers_H->tauXyXzYzH.begin(), sphMarkers_H->tauXyXzYzH.end(), sphMarkers_D->tauXyXzYzD.begin());
-    thrust::copy(sphMarkers_H->pcEvSvH.begin(), sphMarkers_H->pcEvSvH.end(), sphMarkers_D->pcEvSvD.begin());
+    auto copy = [](auto first, auto n, auto dest) { thrust::copy_n(first, n, dest); };
+    world_plan.Upload(sphMarkers_H->posRadH, sphMarkers_D->posRadD, copy);
+    world_plan.Upload(sphMarkers_H->velMasH, sphMarkers_D->velMasD, copy);
+    world_plan.Upload(sphMarkers_H->rhoPresMuH, sphMarkers_D->rhoPresMuD, copy);
+    world_plan.Upload(sphMarkers_H->tauXxYyZzH, sphMarkers_D->tauXxYyZzD, copy);
+    world_plan.Upload(sphMarkers_H->tauXyXzYzH, sphMarkers_D->tauXyXzYzD, copy);
+    world_plan.Upload(sphMarkers_H->pcEvSvH, sphMarkers_D->pcEvSvD, copy);
 
     fsiBodyState_D->Resize(num_fsi_bodies);
     fsiBodyState_H->Resize(num_fsi_bodies);
@@ -928,7 +972,7 @@ std::vector<int> FsiDataManager::FindParticlesInBox(MarkerGroup group, const Rea
 }
 
 size_t FsiDataManager::GetCurrentGPUMemoryUsage() const {
-    size_t total_bytes = 0;
+    size_t total_bytes = world_ends_D.capacity() * sizeof(SphWorldEnd);
 
     // SPH marker data
     total_bytes += sphMarkers_D->posRadD.capacity() * sizeof(Real4);
@@ -1006,6 +1050,8 @@ size_t FsiDataManager::GetCurrentGPUMemoryUsage() const {
     total_bytes += neighborList.capacity() * sizeof(uint);
     total_bytes += freeSurfaceIdD.capacity() * sizeof(uint);
     total_bytes += posDivergenceD.capacity() * sizeof(Real);
+    total_bytes += courantViscousTimeStepD.capacity() * sizeof(Real);
+    total_bytes += accelerationTimeStepD.capacity() * sizeof(Real);
 
     // BCE data
     total_bytes += rigid_BCEcoords_D.capacity() * sizeof(Real3);

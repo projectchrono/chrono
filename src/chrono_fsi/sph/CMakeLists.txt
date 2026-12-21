@@ -105,6 +105,7 @@ endif()
 # --------------- SPH FSI FILES
 
 set(FSISPH_BASE_FILES
+    ChFsiCrmBatch.h
     ChFsiDataTypesSPH.h
     ChFsiDefinitionsSPH.h
     ChFsiParamsSPH.h
@@ -115,6 +116,7 @@ set(FSISPH_BASE_FILES
     ChFsiPrintUtilsSPH.h
     ChFsiSplashsurfSPH.h
     #
+    ChFsiCrmBatch.cpp
     ChFsiProblemSPH.cpp
     ChFsiSystemSPH.cpp
     ChFsiInterfaceSPH.cpp
@@ -134,6 +136,7 @@ set(FSISPH_PHYSICS_FILES
     physics/SphFsiInterface.cuh
     physics/SphGeneral.cuh
     physics/SphMarkerType.cuh
+    physics/SphWorldLayout.h
     physics/SphParticleRelocator.cuh
     #
     physics/SphBceManager.cu
