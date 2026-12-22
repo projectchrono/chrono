@@ -126,7 +126,7 @@ terrain:
         The SPH model must use CRM physics and a CARTESIAN box fluid domain. Its use as a test rig terrain:
           fluid_domain.dimensions sets the patch length, width, and depth;
           fluid_domain.box_walls sets the patch sides with boundary walls (default: all sides but the top);
-          initial_states.depth_based_pressure initializes pressures from the depth below the patch surface;
+          initial_states.depth_based_pressure initializes pressures from the depth below the patch surface (default: true);
           fluid_domain.box_origin, initial_states.zero_height, initial_states.initial_velocity, container, and
           computational_domain are ignored (the rig places the patch relative to the wheel).
         Of the SPH simulation file, only the model, solver, and SPH visualization settings are used; its simulation
@@ -171,9 +171,11 @@ test:
     settling_time:
       type: number
       description: |
-        Duration (s) of the initial terrain settling phase, TEST mode only. The wheel is held above the terrain during
-        this phase and lowered at its end. For CRM terrain, the FSI active domains are disabled during settling.
-        Default: 0.5 for CRM and GRANULAR terrain, 0 for RIGID and SCM terrain.
+        Maximum duration (s) of the initial terrain settling phase, TEST mode only. The wheel is held above the terrain
+        during this phase and lowered at its end. A value of 0 disables the settling phase.
+        CRM terrain: the phase ends when the soil is at rest, but no later than this time; the FSI active domains are
+        disabled during settling. Default: a limit set from the soil properties and depth.
+        Other terrain types: the phase always lasts for this time. Default: 0.5 for GRANULAR, 0 for RIGID and SCM.
       minimum: 0
     time_delay:
       type: number

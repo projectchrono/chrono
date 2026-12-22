@@ -15,6 +15,8 @@
 #ifndef CH_PARSER_SPH_YAML_H
 #define CH_PARSER_SPH_YAML_H
 
+#include <optional>
+
 #include "chrono_parsers/yaml/ChParserMbsYAML.h"
 #include "chrono_parsers/yaml/ChParserCfdYAML.h"
 
@@ -212,7 +214,7 @@ class ChApiParsers ChParserSphYAML : public ChParserCfdYAML {
 
     bool m_has_wavetank;
 
-    bool m_depth_based_pressure;
+    std::optional<bool> m_depth_based_pressure;  ///< depth-based initial pressure (if specified)
     double m_zero_height;
     bool m_initial_velocity;
     ChVector3d m_velocity;

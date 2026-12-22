@@ -220,6 +220,17 @@ class CH_FSI_API ChFsiFluidSystemSPH : public ChFsiFluidSystem {
     /// If no valid (not inverted) active domain AABB is defined, this setting has no effect (as all particles will be always active).
     void SetFreeFlowDuration(double duration);
 
+    /// Suspend or resume the use of FSI solid active domains (default: not suspended).
+    /// While active domains are suspended, all SPH particles are active regardless of their position relative to FSI
+    /// solids. Unlike SetFreeFlowDuration, this function can also be called during the simulation, to end a free flow
+    /// phase whose duration is not known in advance.
+    void SuspendActiveDomains(bool suspend) { m_ad_suspended = suspend; }
+
+    /// Return true if active domains are currently not enforced.
+    /// This is the case during the initial free flow phase (see SetFreeFlowDuration) and while active domains are
+    /// suspended (see SuspendActiveDomains).
+    bool ActiveDomainsSuspended() const;
+
     /// Set number of BCE marker layers (default: 3).
     void SetNumBCELayers(int num_layers);
 
@@ -381,6 +392,10 @@ class CH_FSI_API ChFsiFluidSystemSPH : public ChFsiFluidSystem {
     /// Return the velocities of the markers in the specified group.
     /// BCE markers move with their fixed boundary or solid.
     std::vector<ChVector3d> GetParticleVelocities(MarkerGroup group = MarkerGroup::ALL) const;
+
+    /// Return the root mean square speed of all SPH particles.
+    /// This value is calculated on the GPU and is therefore much cheaper to obtain than the particle velocities.
+    double GetParticleSpeedRMS() const;
 
     /// Return the accelerations of the markers in the specified group.
     /// For an SPH particle, this is the force on the particle divided by its mass. A BCE marker on a solid moves with
@@ -847,6 +862,7 @@ class CH_FSI_API ChFsiFluidSystemSPH : public ChFsiFluidSystem {
 
     bool m_use_ad;                  ///< use active domains
     bool m_use_default_ad;          ///< a default active domain is defined
+    bool m_ad_suspended;            ///< active domains suspended by the user
     ChAABB m_ad_default;            ///< default active domain
     std::vector<ChAABB> m_ad_body;    ///< body active domains (1 per body)
     std::vector<ChAABB> m_ad_mesh1D;  ///< mesh 1-D node active domains (1 per mesh)

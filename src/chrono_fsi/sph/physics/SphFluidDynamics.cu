@@ -236,8 +236,7 @@ __global__ void UpdateActivityD(const Real4* posRadD,
                                 const ActiveDomain* __restrict__ ad_node2D_D,
                                 int32_t* activityIdentifierD,
                                 int32_t* extendedActivityIdD,
-                                const Real4* rhoPreMuD,
-                                double time) {
+                                const Real4* rhoPreMuD) {
     uint index = blockIdx.x * blockDim.x + threadIdx.x;
     if (index >= countersD.numAllMarkers) {
         return;
@@ -247,12 +246,12 @@ __global__ void UpdateActivityD(const Real4* posRadD,
     Real3 pos = mR3(posRadD[index]);
 
     // Set particle activity: a particle is active if it is within the active AABB of a body or mesh node
-    // All particles are considered active during a settling phase.
+    // All particles are considered active if active domains are not used (e.g., during a settling phase).
     // Solid BCE markers (on rigid bodies and FEA meshes) are always active: the BCE state updates and the force
     // reductions access every solid marker through the sorted arrays, which contain only the active markers.
     activityIdentifierD[index] = 1;
     extendedActivityIdD[index] = 1;
-    if (has_ad && time >= paramsD.free_flow_duration && !IsBceSolidMarker(rhoPreMuD[index].w)) {
+    if (has_ad && !IsBceSolidMarker(rhoPreMuD[index].w)) {
         checkActivityD(pos, ad_body_D, ad_node1D_D, ad_node2D_D, activityIdentifierD[index], extendedActivityIdD[index]);
         if (activityIdentifierD[index] == 0)
             velMasD[index] = mR3(0.0);
@@ -293,19 +292,19 @@ __global__ void UpdateActivityD(const Real4* posRadD,
     return;
 }
 
-void SphFluidDynamics::UpdateActivity(std::shared_ptr<SphMarkerDataD> sphMarkersD, double time) {
+void SphFluidDynamics::UpdateActivity(std::shared_ptr<SphMarkerDataD> sphMarkersD, bool ad_suspended) {
     uint numBlocks, numThreads;
     computeGridSize((uint)m_data_mgr.countersH->numAllMarkers, 1024, numBlocks, numThreads);
 
     UpdateActivityD<<<numBlocks, numThreads>>>(                                                                                         //
         mR4CAST(sphMarkersD->posRadD), mR3CAST(sphMarkersD->velMasD),                                                                   //
         mR3CAST(m_data_mgr.fsiBodyState_D->pos), mR3CAST(m_data_mgr.fsiMesh1DState_D->pos), mR3CAST(m_data_mgr.fsiMesh2DState_D->pos),  //
-        m_data_mgr.has_ad,
+        m_data_mgr.has_ad && !ad_suspended,
         thrust::raw_pointer_cast(m_data_mgr.ad_body_D.data()),                                                           //
         thrust::raw_pointer_cast(m_data_mgr.ad_node1D_D.data()),                                                         //
         thrust::raw_pointer_cast(m_data_mgr.ad_node2D_D.data()),                                                         //
         INT_32CAST(m_data_mgr.activityIdentifierOriginalD), INT_32CAST(m_data_mgr.extendedActivityIdentifierOriginalD),  //
-        mR4CAST(sphMarkersD->rhoPresMuD), time);
+        mR4CAST(sphMarkersD->rhoPresMuD));
 }
 
 // -----------------------------------------------------------------------------

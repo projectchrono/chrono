@@ -31,6 +31,7 @@
 #include <thrust/for_each.h>
 #include <thrust/functional.h>
 #include <thrust/transform.h>
+#include <thrust/transform_reduce.h>
 #include <thrust/partition.h>
 #include <thrust/scatter.h>
 #include <thrust/zip_function.h>
@@ -755,6 +756,19 @@ std::vector<Real3> FsiDataManager::GetVelocities(MarkerGroup group) {
     std::vector<Real3> vel_H(range.second - range.first);
     thrust::copy(vel_D.begin() + range.first, vel_D.begin() + range.second, vel_H.begin());
     return vel_H;
+}
+
+struct speed_squared_functor {
+    __host__ __device__ double operator()(const Real3& v) const { return (double)v.x * v.x + (double)v.y * v.y + (double)v.z * v.z; }
+};
+
+double FsiDataManager::GetParticleSpeedRMS() const {
+    size_t n = countersH->numFluidMarkers;
+    if (n == 0)
+        return 0;
+    const auto& vel_D = sphMarkers_D->velMasD;
+    double sum = thrust::transform_reduce(thrust::device, vel_D.begin(), vel_D.begin() + n, speed_squared_functor(), 0.0, thrust::plus<double>());
+    return std::sqrt(sum / n);
 }
 
 std::vector<Real3> FsiDataManager::GetSphAccelerations(MarkerGroup group) {

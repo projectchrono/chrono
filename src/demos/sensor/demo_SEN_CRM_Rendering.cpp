@@ -212,9 +212,6 @@ int main(int argc, char* argv[]) {
             break;
     }
 
-    // Initialize soil pressure from self-weight
-    terrain.RegisterParticlePropertiesCallback(chrono_types::make_shared<DepthPressurePropertiesCallback>());
-
     // Initialize the terrain system
     terrain.Initialize();
 

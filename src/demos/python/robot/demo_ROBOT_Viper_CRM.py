@@ -32,7 +32,6 @@ from pychrono.fsi import (
     BoxSide_ALL,
     BoxSide_Z_POS,
     BoxSide_Z_NEG,
-    DepthPressurePropertiesCallback,
     ParticleHeightColorCallback,
     ChSphVisualizationVSG,
 )
@@ -179,9 +178,6 @@ elif patch_type == PatchType.HEIGHT_MAP:
         chrono.ChVector3d(terrain_length / 2, 0, 0),  # patch center
         BoxSide_Z_NEG,  # bottom wall
     )
-
-# Initialize soil pressure from self-weight
-terrain.RegisterParticlePropertiesCallback(DepthPressurePropertiesCallback())
 
 # Initialize the terrain system
 terrain.Initialize()

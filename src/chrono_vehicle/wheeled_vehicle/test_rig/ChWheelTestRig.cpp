@@ -323,7 +323,10 @@ ChWheelTestRig::ChWheelTestRig(ChSystem& system, std::shared_ptr<WheelAssembly> 
       m_camber_angle(0),
       m_output(false),
       m_time_delay(0),
-      m_settling_time(-1),
+      m_max_settling_time(-1),
+      m_settling_time(0),
+      m_settling(false),
+      m_drop_speed(0),
       m_ls_actuated(false),
       m_rs_actuated(false),
       m_long_slip_constant(false),
@@ -571,15 +574,21 @@ void ChWheelTestRig::Initialize(Mode mode, double drop_speed) {
     if (m_mode != Mode::TEST)
         return;
 
-    // Set the drop speed; the wheel is held in place during the terrain settling phase
-    double settling_time = GetSettlingTime();
-    auto drop_fun = chrono_types::make_shared<ChFunctionConst>(drop_speed);
-    if (settling_time > 0) {
-        m_drop_motor->SetSpeedFunction(chrono_types::make_shared<DelayedFun>(drop_fun, settling_time));
-        std::cout << "  terrain settling until t = " << settling_time << std::endl;
+    // Hold the wheel in place during the terrain settling phase, then lower it at the specified drop speed
+    m_drop_speed = drop_speed;
+    if (m_terrain_type == TerrainType::CRM) {
+#ifdef CHRONO_CRM
+        m_settling = std::static_pointer_cast<CRMTerrain>(m_terrain)->IsSettling();
+#endif
     } else {
-        m_drop_motor->SetSpeedFunction(drop_fun);
+        // Default: of the other terrain types, only granular terrain needs to settle
+        if (m_max_settling_time < 0)
+            m_max_settling_time = (m_terrain_type == TerrainType::GRANULAR) ? 0.5 : 0.0;
+        m_settling = m_max_settling_time > 0;
+        if (m_settling)
+            std::cout << "  terrain settling until t = " << m_max_settling_time << std::endl;
     }
+    m_drop_motor->SetSpeedFunction(chrono_types::make_shared<ChFunctionConst>(m_settling ? 0 : m_drop_speed));
 
     // Override motion functions to enforce specified constant longitudinal slip
     if (m_long_slip_constant) {
@@ -590,6 +599,22 @@ void ChWheelTestRig::Initialize(Mode mode, double drop_speed) {
 
 void ChWheelTestRig::Advance(double step) {
     double time = m_system.GetChTime();
+
+    // Check end of terrain settling phase and start lowering the wheel
+    if (m_settling) {
+        m_settling_time = time;
+        if (m_terrain_type == TerrainType::CRM) {
+#ifdef CHRONO_CRM
+            m_settling = std::static_pointer_cast<CRMTerrain>(m_terrain)->IsSettling();
+#endif
+        } else {
+            m_settling = time < m_max_settling_time;
+        }
+        if (!m_settling) {
+            std::cout << "\n  time : " << time << " - end terrain settling phase" << std::endl;
+            m_drop_motor->SetSpeedFunction(chrono_types::make_shared<ChFunctionConst>(m_drop_speed));
+        }
+    }
 
     // Check end of dropping phase.
     // Without a suspension, the drop phase ends when the wheel reaches the terrain. With a suspension (held at its
@@ -669,7 +694,7 @@ void ChWheelTestRig::Advance(double step) {
 #ifdef CHRONO_CRM
         m_wheel_assembly->Synchronize(time, *m_terrain.get());
         m_wheel_assembly->Advance(step);
-        std::static_pointer_cast<CRMTerrain>(m_terrain)->GetFsiSystemSPH()->DoStepDynamics(step);
+        m_terrain->Advance(step);
 #endif
     } else {
         // Advance over the given interval with the multibody step size
@@ -1076,7 +1101,7 @@ void ChWheelTestRig::CreateTerrainGranular() {
 
 #ifdef CHRONO_CRM
 
-ChWheelTestRig::TerrainParamsCRM::TerrainParamsCRM() : step_cfd(0), sides(BoxSide::ALL & ~BoxSide::Z_POS), depth_based_pressure(false) {
+ChWheelTestRig::TerrainParamsCRM::TerrainParamsCRM() : step_cfd(0), sides(BoxSide::ALL & ~BoxSide::Z_POS), depth_based_pressure(true) {
     sph_params.integration_scheme = IntegrationScheme::RK2;
     sph_params.initial_spacing = 0.02;
     sph_params.d0_multiplier = 1.2;
@@ -1143,9 +1168,9 @@ void ChWheelTestRig::CreateTerrainCRM() {
     ChVector3d location(GetPatchCenterX(), m_terrain_offset, loc_z);
     terrain->Construct({m_terrain_size.length, m_terrain_size.width, m_terrain_size.depth}, location, m_params_crm.sides);
 
-    // Initialize particle pressures from their depth below the patch surface, if requested
-    if (m_params_crm.depth_based_pressure)
-        terrain->RegisterParticlePropertiesCallback(chrono_types::make_shared<DepthPressurePropertiesCallback>(m_terrain_height));
+    // By default, CRM terrain initializes particle pressures from their depth below the surface; disable this if so requested
+    if (!m_params_crm.depth_based_pressure)
+        terrain->RegisterParticlePropertiesCallback(chrono_types::make_shared<ChFsiFluidSystemSPH::ParticlePropertiesCallback>());
 
     // Add wheel FSI bodies
     m_wheel_assembly->AddFSIBodies(*terrain, m_params_crm.sph_params.initial_spacing);
@@ -1158,9 +1183,9 @@ void ChWheelTestRig::CreateTerrainCRM() {
         terrain->SetActiveDomainBody(m_wheel_assembly->GetHub(), m_wheel_AABB);
     }
 
-    // Disable the FSI active domains during the terrain settling phase, so that all SPH particles settle
-    if (m_mode == Mode::TEST && GetSettlingTime() > 0)
-        terrain->SetFreeFlowDuration(GetSettlingTime());
+    // Let the soil settle before lowering the wheel
+    if (m_mode == Mode::TEST)
+        terrain->EnableSettling(m_max_settling_time);
 
     terrain->Initialize();
     const auto& aabb = terrain->GetSPHBoundingBox();
@@ -1337,13 +1362,6 @@ double ChWheelTestRig::CalcHubYaw() const {
     const ChBody* mount = m_slip_body ? m_slip_body.get() : m_chassis_body.get();
     auto dir = mount->TransformDirectionParentToLocal(m_wheel_assembly->GetHub()->GetRotMat().GetAxisY());
     return std::atan2(-dir.x(), dir.y());
-}
-
-double ChWheelTestRig::GetSettlingTime() const {
-    if (m_settling_time >= 0)
-        return m_settling_time;
-    // Default: only deformable terrains with a particle representation (CRM, granular) need to settle
-    return (m_terrain_type == TerrainType::CRM || m_terrain_type == TerrainType::GRANULAR) ? 0.5 : 0.0;
 }
 
 void ChWheelTestRig::SetTerrainLocation() {

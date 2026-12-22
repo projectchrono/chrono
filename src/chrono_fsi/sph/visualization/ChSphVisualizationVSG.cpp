@@ -375,7 +375,7 @@ void ChSphVisualizationVSG::SetActiveBoxVisibility(bool vis, int tag) {
     if (!m_vsys->IsInitialized())
         return;
 
-    bool suspended = ActiveDomainsSuspended();
+    bool suspended = m_sysSPH->ActiveDomainsSuspended();
     for (auto& child : m_activeBoxScene->children) {
         int c_tag;
         child.node->getValue("Tag", c_tag);
@@ -386,11 +386,6 @@ void ChSphVisualizationVSG::SetActiveBoxVisibility(bool vis, int tag) {
             child.mask = vis && !(obj && suspended);
         }
     }
-}
-
-bool ChSphVisualizationVSG::ActiveDomainsSuspended() const {
-    // Active domains are not enforced during the initial CRM free flow phase
-    return m_sysSPH->GetSimTime() < m_sysSPH->GetParams().free_flow_duration;
 }
 
 void ChSphVisualizationVSG::BindComputationalDomain() {
@@ -433,7 +428,7 @@ void ChSphVisualizationVSG::BindActiveBox(const std::shared_ptr<ChBody>& obj, co
     group->setValue("Transform", transform);
 
     // Add the group to the global holder (hidden while active domains are suspended, see OnRender)
-    vsg::Mask mask = m_active_boxes && !ActiveDomainsSuspended();
+    vsg::Mask mask = m_active_boxes && !m_sysSPH->ActiveDomainsSuspended();
     m_activeBoxScene->addChild(mask, group);
 }
 
@@ -849,7 +844,7 @@ void ChSphVisualizationVSG::OnRender() {
 
     // Update positions of all active boxes.
     // Body active boxes are hidden during an initial CRM free flow phase, when active domains are not enforced.
-    bool suspended = ActiveDomainsSuspended();
+    bool suspended = m_sysSPH->ActiveDomainsSuspended();
     for (auto& child : m_activeBoxScene->children) {
         std::shared_ptr<ChBody> obj;
         vsg::ref_ptr<vsg::MatrixTransform> transform;

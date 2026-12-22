@@ -135,6 +135,7 @@
 // Allow calling Advance from Python without holding the GIL
 // Check https://github.com/projectchrono/chrono/issues/688 for details
 %threadallow chrono::vehicle::CRMTerrain::Advance; 
+%threadallow chrono::vehicle::CRMTerrain::DoStepDynamics;
 
 %include "../../../chrono_vehicle/terrain/CRMTerrain.h"
 #endif

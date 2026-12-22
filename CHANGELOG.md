@@ -5,6 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Added\] Soil settling and initial soil pressure for CRM terrain](#added-soil-settling-and-initial-soil-pressure-for-crm-terrain)
   - [\[Added\] Joint limits in YAML models](#added-joint-limits-in-yaml-models)
   - [\[Fixed\] SCARA industrial robot and its kinematics](#fixed-scara-industrial-robot-and-its-kinematics)
   - [\[Fixed\] Joint limits and prismatic motors in the URDF parser](#fixed-joint-limits-and-prismatic-motors-in-the-urdf-parser)
@@ -199,6 +200,13 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Added] Soil settling and initial soil pressure for CRM terrain
+
+`CRMTerrain::EnableSettling()` adds an initial phase in which the soil settles under its own weight. The phase ends when the soil is at rest, as measured by the root mean square speed of the SPH particles relative to scales set by the soil properties, soil depth and gravity. It ends no later than a maximum settling time, which is set from the soil properties unless specified by the caller. `CRMTerrain::IsSettling()` tells the calling program when it can load the soil.
+
+- `ChWheelTestRig` uses this settling phase by default for CRM terrain, instead of a fixed duration of 0.5 s. `SetSettlingTime()` (`settling_time` in a YAML specification) now sets the maximum settling time for CRM terrain; `GetSettlingTime()` returns the actual duration of the settling phase, and the new `IsSettling()` indicates if the terrain is still settling.
+- `CRMTerrain` and `ChWheelTestRig` now initialize the soil pressure from self-weight by default, which slightly changes simulation results. To start from zero pressure as before, register a `ChFsiFluidSystemSPH::ParticlePropertiesCallback` with a `CRMTerrain`, or set `TerrainParamsCRM::depth_based_pressure` (`depth_based_pressure` in a YAML specification) to `false` for the test rig.
 
 ## [Added] Joint limits in YAML models
 

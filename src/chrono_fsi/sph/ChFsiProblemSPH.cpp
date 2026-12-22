@@ -47,7 +47,14 @@ constexpr float max_load_factor = 0.75f;
 // ----------------------------------------------------------------------------
 
 ChFsiProblemSPH::ChFsiProblemSPH(double spacing, ChSystem* sys)
-    : m_sysMBS(sys), m_spacing(spacing), m_initialized(false), m_offset_sph(VNULL), m_offset_bce(VNULL), m_bc_type({BCType::NONE, BCType::NONE, BCType::NONE}), m_verbose(false) {
+    : m_sysMBS(sys),
+      m_spacing(spacing),
+      m_initialized(false),
+      m_offset_sph(VNULL),
+      m_offset_bce(VNULL),
+      m_bc_type({BCType::NONE, BCType::NONE, BCType::NONE}),
+      m_sph_depth(0),
+      m_verbose(false) {
     m_ground = chrono_types::make_shared<ChBody>();
     m_ground->SetFixed(true);
 
@@ -275,12 +282,20 @@ void ChFsiProblemSPH::Initialize() {
     if (m_sysMBS)
         m_sysMBS->AddBody(m_ground);
 
-    // Find the top-most SPH grid point in each vertical column.
+    // Find the bottom-most and top-most SPH grid points in each vertical column.
     // Do this before pruning, so that the surface is not affected by solids embedded in the SPH volume.
-    std::unordered_map<ChVector3i, int, CoordHash> surface;
+    std::unordered_map<ChVector3i, std::pair<int, int>, CoordHash> columns;
     for (const auto& p : m_sph) {
-        auto column = surface.try_emplace(ChVector3i(p.x(), p.y(), 0), p.z()).first;
-        column->second = std::max(column->second, p.z());
+        auto& range = columns.try_emplace(ChVector3i(p.x(), p.y(), 0), p.z(), p.z()).first->second;
+        range.first = std::min(range.first, p.z());
+        range.second = std::max(range.second, p.z());
+    }
+
+    // Find the largest depth of the SPH volume
+    m_sph_depth = 0;
+    for (const auto& [c, range] : columns) {
+        double depth = Grid2Point(ChVector3i(c.x(), c.y(), range.second)).z() - Grid2Point(ChVector3i(c.x(), c.y(), range.first)).z();
+        m_sph_depth = std::max(m_sph_depth, depth);
     }
 
     // Prune SPH particles at grid locations that overlap with obstacles
@@ -324,7 +339,7 @@ void ChFsiProblemSPH::Initialize() {
         ChVector3d point = Grid2Point(p);
         point += m_offset_sph;
         sph_points.push_back(point);
-        int top = surface.at(ChVector3i(p.x(), p.y(), 0));
+        int top = columns.at(ChVector3i(p.x(), p.y(), 0)).second;
         sph_surface.push_back(Grid2Point(ChVector3i(p.x(), p.y(), top)).z() + m_offset_sph.z());
         aabb += point;
     }

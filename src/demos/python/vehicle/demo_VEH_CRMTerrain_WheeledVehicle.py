@@ -236,9 +236,6 @@ terrain.Construct(chrono.ChVector3d(terrain_length, terrain_width, 0.25),
 path = veh.StraightLinePath(chrono.ChVector3d(0, 0, vehicle_init_height), 
                             chrono.ChVector3d(terrain_length, 0, vehicle_init_height), 1)
 
-# Initialize soil pressure from self-weight
-terrain.RegisterParticlePropertiesCallback(fsi.DepthPressurePropertiesCallback())
-
 # Initialize the terrain system
 terrain.Initialize()
 

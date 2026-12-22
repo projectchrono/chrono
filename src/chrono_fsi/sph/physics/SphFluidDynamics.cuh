@@ -94,7 +94,8 @@ class SphFluidDynamics {
 
     /// Update activity of SPH particles.
     /// SPH particles which are in an active domain (e.g., close to a solid) are set as active particles.
-    void UpdateActivity(std::shared_ptr<SphMarkerDataD> sphMarkersD, double time);
+    /// If active domains are suspended, all SPH particles in the computational domain are active.
+    void UpdateActivity(std::shared_ptr<SphMarkerDataD> sphMarkersD, bool ad_suspended);
 
     /// Check if arrays must be resized due to change in particle activity.
     bool CheckActivityArrayResize();
