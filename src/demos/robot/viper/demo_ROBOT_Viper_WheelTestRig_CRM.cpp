@@ -96,6 +96,7 @@ int main() {
     size.depth = 0.2;
 
     ChWheelTestRig::TerrainParamsCRM params;
+    params.depth_based_pressure = true;
     params.sph_params.initial_spacing = 0.01;
     params.mat_props.density = 1700;
     params.mat_props.Young_modulus = 1e6;

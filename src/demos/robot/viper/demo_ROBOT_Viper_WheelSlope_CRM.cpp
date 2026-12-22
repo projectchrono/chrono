@@ -518,18 +518,14 @@ int main(int argc, char* argv[]) {
     ChVector3d cMax(bxDim / 2 + 3 * iniSpacing, byDim / 2, bzDim + 30 * iniSpacing);
     sysSPH.SetComputationalDomain(ChAABB(cMin, cMax), BC_Y_PERIODIC);
 
-    // Initialize the SPH particles
+    // Initialize the SPH particles, with soil pressure from self-weight
     chrono::utils::ChGridSampler<> sampler(iniSpacing);
     ChVector3d boxCenter(0.0, 0.0, 0.0);
     ChVector3d boxHalfDim(bxDim / 2 - iniSpacing, byDim / 2 - iniSpacing, bzDim / 2 - iniSpacing);
     std::vector<ChVector3d> points = sampler.SampleBox(boxCenter, boxHalfDim);
-    size_t numPart = (int)points.size();
-    double gz = params.gravity_G;
-    for (int i = 0; i < numPart; i++) {
-        double pre_ini = sysSPH.GetDensity() * gz * (-points[i].z() + bzDim);
-        double rho_ini = sysSPH.GetDensity() + pre_ini / (sysSPH.GetSoundSpeed() * sysSPH.GetSoundSpeed());
-        sysSPH.AddSPHParticle(points[i], rho_ini, pre_ini, sysSPH.GetViscosity());
-    }
+    auto props_cb = chrono_types::make_shared<DepthPressurePropertiesCallback>(boxCenter.z() + boxHalfDim.z());
+    for (const auto& p : points)
+        sysSPH.AddSPHParticle(p, props_cb);
 
     // Create Solid region and attach BCE SPH particles
     CreateSolidPhase(sysFSI, wheel_IniPos, wheel_IniVel, params.wheel_AngVel, params.render, params.grouser_height, kernelLength, params.total_mass, params.initial_spacing);

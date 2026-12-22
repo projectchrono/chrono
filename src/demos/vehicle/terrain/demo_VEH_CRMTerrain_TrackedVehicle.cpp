@@ -67,7 +67,7 @@ void CreateFSITracks(std::shared_ptr<TrackedVehicle> vehicle, CRMTerrain& terrai
 // Callback for setting initial SPH particle properties
 class SPHPropertiesCallbackWithPressureScale : public DepthPressurePropertiesCallback {
   public:
-    SPHPropertiesCallbackWithPressureScale(double zero_height, double pre_pressure_scale) : DepthPressurePropertiesCallback(zero_height), pre_pressure_scale(pre_pressure_scale) {}
+    SPHPropertiesCallbackWithPressureScale(double pre_pressure_scale) : DepthPressurePropertiesCallback(), pre_pressure_scale(pre_pressure_scale) {}
 
     virtual void set(const ChFsiFluidSystemSPH& sysSPH, const ChVector3d& pos) override {
         DepthPressurePropertiesCallback::set(sysSPH, pos);
@@ -199,9 +199,7 @@ int main(int argc, char* argv[]) {
     terrain.SetOutputLevel(OutputLevel::STATE);
 
     // Register the SPH properties callback
-    // TODO check if the zero height is correct
-    double terrain_height = 0.5;
-    auto props_cb = chrono_types::make_shared<SPHPropertiesCallbackWithPressureScale>(terrain_height, pre_pressure_scale);
+    auto props_cb = chrono_types::make_shared<SPHPropertiesCallbackWithPressureScale>(pre_pressure_scale);
     terrain.RegisterParticlePropertiesCallback(props_cb);
 
     // Add track shoes as FSI bodies

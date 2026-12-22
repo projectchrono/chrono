@@ -167,6 +167,9 @@ int main(int argc, char* argv[]) {
 
     // No FSI bodies
 
+    // Initialize soil pressure from self-weight
+    terrain.RegisterParticlePropertiesCallback(chrono_types::make_shared<DepthPressurePropertiesCallback>());
+
     // Construct terrain, with moving patch feature
     terrain.ConstructMovingPatch({terrain_length, terrain_width, terrain_depth}, body, buffer_dist, shift_dist);
 

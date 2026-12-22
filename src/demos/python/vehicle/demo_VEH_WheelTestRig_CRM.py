@@ -111,6 +111,7 @@ def main():
     size.depth = 0.2
 
     params = veh.TerrainParamsCRM()
+    params.depth_based_pressure = True
 
     # sph_params/mat_props are plain C++ struct members, so their getters return a copy in Python; 
     # mutating that copy in place (e.g. params.sph_params.initial_spacing = ...) is silently lost.

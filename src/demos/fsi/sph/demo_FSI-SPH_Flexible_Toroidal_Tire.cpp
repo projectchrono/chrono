@@ -162,15 +162,14 @@ int main(int argc, char* argv[]) {
     ChVector3d cMax(+bxDim + 3 * initSpace0, +byDim / 2 + initSpace0 / 2, 5 * bzDim);
     sysSPH.SetComputationalDomain(ChAABB(cMin, cMax), BC_Y_PERIODIC);
 
-    // Create SPH particles of fluid region
+    // Create SPH particles of fluid region, with soil pressure from self-weight
     chrono::utils::ChGridSampler<> sampler(initSpace0);
     ChVector3d boxCenter(-bxDim / 2 + fxDim / 2, 0, fzDim / 2);
     ChVector3d boxHalfDim(fxDim / 2, fyDim / 2, fzDim / 2 - initSpace0);
     chrono::utils::ChGenerator::PointVector points = sampler.SampleBox(boxCenter, boxHalfDim);
-    size_t numPart = points.size();
-    for (int i = 0; i < numPart; i++) {
-        sysSPH.AddSPHParticle(points[i]);
-    }
+    auto props_cb = chrono_types::make_shared<DepthPressurePropertiesCallback>(boxCenter.z() + boxHalfDim.z());
+    for (const auto& p : points)
+        sysSPH.AddSPHParticle(p, props_cb);
 
     // Create solids
     auto mesh = CreateSolidPhase(sysFSI);

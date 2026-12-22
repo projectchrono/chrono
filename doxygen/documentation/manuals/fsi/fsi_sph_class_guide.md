@@ -173,10 +173,11 @@ Execution timing:
 
 - A ready-made callback derived from `ParticlePropertiesCallback`.
 - It sets hydrostatic initial pressure using particle depth:
-  - `p0 = rho * g * (zero_height - z)`
+  - `p0 = rho * g * (zero_height - z)`, also set as an isotropic compressive stress for CRM problems
   - `rho0 = rho + p0/c^2`
   - `mu0 = default fluid/system viscosity`
   - `v0 = 0`
+- If constructed without a `zero_height`, the depth is measured from the top-most SPH particle in the same vertical column. This applies to any surface (flat, height map, or particles read from files), but only for problems set up through `ChFsiProblemSPH`.
 - Use this when you want a hydrostatic initial state (common in tank/drop/wave-type initializations).
 
 ### Do you use these with ChFsiFluidSystemSPH + ChFsiSystemSPH directly?

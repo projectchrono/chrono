@@ -278,6 +278,9 @@ int main(int argc, char* argv[]) {
             terrain_crm->SetBcePattern2D(BcePatternMesh2D::INWARD, false);
             terrain_crm->AddFeaSurface(tire_def->GetSurfaceMesh(), false);
 
+            // Initialize soil pressure from self-weight
+            terrain_crm->RegisterParticlePropertiesCallback(chrono_types::make_shared<DepthPressurePropertiesCallback>());
+
             terrain_crm->Construct({4 * radius, 4 * radius, 0.25},            // length X width X height
                                    ChVector3d(0, 0, -radius - 0.25 - 0.075),  // patch center
                                    BoxSide::ALL & ~BoxSide::Z_POS             // all boundaries, except top
