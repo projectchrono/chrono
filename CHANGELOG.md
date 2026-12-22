@@ -5,7 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
-  - [\[Fixed\] Screw of the SCARA industrial robot](#fixed-screw-of-the-scara-industrial-robot)
+  - [\[Fixed\] SCARA industrial robot and its kinematics](#fixed-scara-industrial-robot-and-its-kinematics)
   - [\[Fixed\] Joint limits and prismatic motors in the URDF parser](#fixed-joint-limits-and-prismatic-motors-in-the-urdf-parser)
   - [\[Fixed\] Unilateral distance constraints with linear solvers](#fixed-unilateral-distance-constraints-with-linear-solvers)
   - [\[Fixed\] Joint limits with linear solvers](#fixed-joint-limits-with-linear-solvers)
@@ -199,9 +199,11 @@ Change Log
 
 # Unreleased (development branch) 
 
-## [Fixed] Screw of the SCARA industrial robot
+## [Fixed] SCARA industrial robot and its kinematics
 
 The screw of the SCARA robot models (`IndustrialRobotSCARA` and `IndustrialRobotSCARA_CAD`) now moves vertically and rotates as commanded; a positive setpoint of the fourth motor raises it. Its translational motor acted along a horizontal axis, and the passive joints between the forearm and the screw opposed both of its motors, so that the screw followed only part of a commanded translation or rotation.
+
+The analytical kinematics (`IndustrialKinematicsSCARA`), constructed with the coordinates of the markers of the robot, now matches the robot. `GetFK()` applied the elbow rotation at the shoulder. `GetIK()` returned a wrong vertical displacement for a robot base away from the origin, and wrong angles for a negative rotation of the tool.
 
 ## [Fixed] Joint limits and prismatic motors in the URDF parser
 
