@@ -5,6 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Fixed\] Joint limits in the URDF parser](#fixed-joint-limits-in-the-urdf-parser)
   - [\[Fixed\] Unilateral distance constraints with linear solvers](#fixed-unilateral-distance-constraints-with-linear-solvers)
   - [\[Fixed\] Joint limits with linear solvers](#fixed-joint-limits-with-linear-solvers)
   - [\[Changed\] Explicit integrators with lumped masses](#changed-explicit-integrators-with-lumped-masses)
@@ -196,6 +197,10 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Fixed] Joint limits in the URDF parser
+
+`ChParserURDF` now applies the limits of passive joints as defined by URDF, for the motion of the child link relative to its parent. The limits of revolute joints were mirrored: a range `[lower, upper]` was applied as `[-upper, -lower]`. A model with limits changed to compensate for this must go back to the URDF definition. The limits of prismatic joints had no effect. Actuated joints (motors) have no limits, as before.
 
 ## [Fixed] Unilateral distance constraints with linear solvers
 

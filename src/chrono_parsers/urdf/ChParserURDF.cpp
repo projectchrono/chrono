@@ -638,13 +638,15 @@ std::shared_ptr<ChLink> ChParserURDF::toChLink(urdf::JointSharedPtr& joint) {
             return prismatic;
         }
     } else {
-        // Create a passive joint
+        // Create a passive joint.
+        // The URDF limits refer to the motion of the child relative to the parent, while the limits of a ChLinkLock refer to
+        // the motion of its first body (here, the parent) relative to its second body (the child).
         if (joint_type == urdf::Joint::REVOLUTE || joint_type == urdf::Joint::CONTINUOUS) {
             auto revolute = chrono_types::make_shared<ChLinkLockRevolute>();
             if (joint_type == urdf::Joint::REVOLUTE) {
                 revolute->LimitRz().SetActive(true);
-                revolute->LimitRz().SetMin(joint->limits->lower);
-                revolute->LimitRz().SetMax(joint->limits->upper);
+                revolute->LimitRz().SetMin(-joint->limits->upper);
+                revolute->LimitRz().SetMax(-joint->limits->lower);
             }
             joint_frame.SetRot(joint_frame.GetRotMat() * ChMatrix33<>(d2, d3, d1));  // Chrono revolute axis along Z
             revolute->Initialize(parent, child, joint_frame);
@@ -654,11 +656,9 @@ std::shared_ptr<ChLink> ChParserURDF::toChLink(urdf::JointSharedPtr& joint) {
 
         if (joint_type == urdf::Joint::PRISMATIC) {
             auto prismatic = chrono_types::make_shared<ChLinkLockPrismatic>();
-            {
-                prismatic->LimitRz().SetActive(true);
-                prismatic->LimitRz().SetMin(joint->limits->lower);
-                prismatic->LimitRz().SetMax(joint->limits->upper);
-            }
+            prismatic->LimitZ().SetActive(true);
+            prismatic->LimitZ().SetMin(-joint->limits->upper);
+            prismatic->LimitZ().SetMax(-joint->limits->lower);
             joint_frame.SetRot(joint_frame.GetRotMat() * ChMatrix33<>(d2, d3, d1));  // Chrono prismatic axis along Z
             prismatic->Initialize(parent, child, joint_frame);
             prismatic->SetName(joint_name);
