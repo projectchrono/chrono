@@ -17,16 +17,29 @@
 ////    out until support for unique_ptr is implemented in ChArchive.
 
 #include <cmath>
+#include <limits>
+#include <vector>
 
+#include "chrono/input_output/ChCheckpointBlock.h"
 #include "chrono/physics/ChSystem.h"
 #include "chrono/physics/ChLinkLock.h"
+#include "chrono/solver/ChDirectSolverLS.h"
+#include "chrono/solver/ChSolverLS.h"
 
 namespace chrono {
 
 // Register into the object factory, to enable run-time dynamic creation and persistence
 CH_FACTORY_REGISTER(ChLinkLock)
 
-ChLinkLock::ChLinkLock() : type(Type::FREE), m_num_constr(0), m_num_constr_bil(0), m_num_constr_uni(0), d_restlength(0) {
+// Compliance of a closed stop of a joint limit with a direct solver, relative to its inverse effective mass.
+// It keeps the system matrix regular when a closed stop over-constrains the bodies, and it changes their motion by a
+// negligible amount.
+static const double closed_compliance = 1e-8;
+
+// Transform a row of a Jacobian from quaternion derivatives to angular velocities (defined below)
+void Transform_Cq_to_Cqw_row(const ChMatrixNM<double, 7, BODY_QDOF>& mCq, int qrow, ChMatrixRef mCqw, int qwrow, const ChGlMatrix34<>& Gl);
+
+ChLinkLock::ChLinkLock() : type(Type::FREE), m_num_constr(0), m_num_constr_bil(0), m_num_constr_uni(0), d_restlength(0), m_decision_time(std::numeric_limits<double>::lowest()) {
     // Need to zero out the bottom-right 4x3 block
     Cq1_temp.setZero();
     Cq2_temp.setZero();
@@ -56,6 +69,7 @@ ChLinkLock::ChLinkLock(const ChLinkLock& other) : ChLinkMarkers(other) {
         force_Rz.reset(other.force_Rz->Clone());
 
     d_restlength = other.d_restlength;
+    m_decision_time = other.m_decision_time;
 
     type = other.type;
 
@@ -376,6 +390,67 @@ void ChLinkLock::Update(double time, UpdateFlags update_flags) {
 
     // Update assets
     ChPhysicsItem::Update(time, update_flags);
+}
+
+std::vector<ChLinkLimit*> ChLinkLock::GetRigidLimits() const {
+    std::vector<ChLinkLimit*> limits;
+    for (auto* limit : {limit_X.get(), limit_Y.get(), limit_Z.get(), limit_Rx.get(), limit_Ry.get(), limit_Rz.get()}) {
+        if (limit && limit->IsActive())
+            limits.push_back(limit);
+    }
+    return limits;
+}
+
+void ChLinkLock::Setup() {
+    ChLinkMarkers::Setup();
+
+    const auto limits = GetRigidLimits();
+    if (limits.empty())
+        return;
+
+    // The VI solvers solve the unilateral constraints within the step; the linear solvers solve equalities only
+    const bool linear = std::dynamic_pointer_cast<ChSolverLS>(system->GetSolver()) != nullptr;
+
+    // Setup can be called again before the step (for example by DoAssembly): the decision is then made again, from the
+    // current state and from the decision in the previous step
+    const double time = system->GetChTime();
+    const bool new_step = time != m_decision_time;
+    m_decision_time = time;
+
+    bool changed = false;
+    auto decide = [&](ChLinkLimit* limit, double lower, double upper, double x, double x_dt) {
+        if (!limit || !limit->IsActive())
+            return;
+        const bool lower_open = limit->IsOpen(limit->m_lower);
+        const bool upper_open = limit->IsOpen(limit->m_upper);
+        limit->m_linear = linear;
+        if (linear) {
+            limit->m_lower.Decide(new_step, x - lower, x_dt, system->GetStep());
+            limit->m_upper.Decide(new_step, upper - x, -x_dt, system->GetStep());
+        } else {
+            limit->m_lower.closed = false;
+            limit->m_upper.closed = false;
+        }
+        changed = changed || limit->IsOpen(limit->m_lower) != lower_open || limit->IsOpen(limit->m_upper) != upper_open;
+    };
+    auto decide_pos = [&](ChLinkLimit* limit, double x, double x_dt) {
+        if (limit)
+            decide(limit, limit->GetMin(), limit->GetMax(), x, x_dt);
+    };
+    auto decide_rot = [&](ChLinkLimit* limit, double e, double e_dt) {
+        if (limit)
+            decide(limit, std::sin(0.5 * limit->GetMin()), std::sin(0.5 * limit->GetMax()), e, e_dt);
+    };
+    decide_pos(limit_X.get(), relM.pos.x(), relM_dt.pos.x());
+    decide_pos(limit_Y.get(), relM.pos.y(), relM_dt.pos.y());
+    decide_pos(limit_Z.get(), relM.pos.z(), relM_dt.pos.z());
+    decide_rot(limit_Rx.get(), relM.rot.e1(), relM_dt.rot.e1());
+    decide_rot(limit_Ry.get(), relM.rot.e2(), relM_dt.rot.e2());
+    decide_rot(limit_Rz.get(), relM.rot.e3(), relM_dt.rot.e3());
+
+    // A change of state changes the constraint Jacobian: have the integrator set up the solver again
+    if (changed)
+        system->ForceUpdate();
 }
 
 // Updates Cq1_temp, Cq2_temp, Q_c_temp, etc., i.e. all LOCK-FORMULATION temp.matrices
@@ -769,6 +844,15 @@ void ChLinkLock::IntStateScatterReactions(const unsigned int off_L, const ChVect
 
     react = L.segment(off_L, react.size());
 
+    // Multipliers of the joint limits
+    unsigned int off_limit = off_L + GetNumConstraintsBilateral();
+    for (auto* limit : GetRigidLimits()) {
+        if (limit->constr_lower.IsActive())
+            limit->m_lower.reaction = L(off_limit++);
+        if (limit->constr_upper.IsActive())
+            limit->m_upper.reaction = L(off_limit++);
+    }
+
     // From react vector to the 'intuitive' react_force and react_torque
     // const ChQuaternion<>& q2 = m_body2->GetRot();
     // const ChQuaternion<>& q1p = marker1->GetAbsCoordsys().rot;
@@ -875,68 +959,54 @@ void ChLinkLock::IntStateScatterReactions(const unsigned int off_L, const ChVect
     // non-default delta
     // if delta rotation?
 
-    // add also the contribution from link limits to the react_force and
-    // react_torque.
+    // Add the contribution of the joint limits to the reactions. The rows of a rotation limit are not aligned with the
+    // axis of marker 2 (they refer to a component of the relative quaternion), so its torque comes from the Jacobian.
+    ChVector3d limit_force(VNULL);
+    ChMatrixNM<double, 1, BODY_DOF> limit_Cqw2;
+    ChGlMatrix34<> Gl2(m_body2->GetCoordsys().rot);
+    auto add_limit_torque = [&](int row, double lambda) {
+        Transform_Cq_to_Cqw_row(Cq2_temp, row, limit_Cqw2, 0, Gl2);
+        react_torque += marker2->GetRotMat().transpose() * (lambda * ChVector3d(limit_Cqw2(3), limit_Cqw2(4), limit_Cqw2(5)));
+    };
+
     if (limit_X && limit_X->IsActive()) {
-        if (limit_X->constr_lower.IsActive()) {
-            react_force.x() -= L(off_L + local_off);
-            local_off++;
-        }
-        if (limit_X->constr_upper.IsActive()) {
-            react_force.x() += L(off_L + local_off);
-            local_off++;
-        }
+        if (limit_X->constr_lower.IsActive())
+            limit_force.x() -= L(off_L + local_off++);
+        if (limit_X->constr_upper.IsActive())
+            limit_force.x() += L(off_L + local_off++);
     }
     if (limit_Y && limit_Y->IsActive()) {
-        if (limit_Y->constr_lower.IsActive()) {
-            react_force.y() -= L(off_L + local_off);
-            local_off++;
-        }
-        if (limit_Y->constr_upper.IsActive()) {
-            react_force.y() += L(off_L + local_off);
-            local_off++;
-        }
+        if (limit_Y->constr_lower.IsActive())
+            limit_force.y() -= L(off_L + local_off++);
+        if (limit_Y->constr_upper.IsActive())
+            limit_force.y() += L(off_L + local_off++);
     }
     if (limit_Z && limit_Z->IsActive()) {
-        if (limit_Z->constr_lower.IsActive()) {
-            react_force.z() -= L(off_L + local_off);
-            local_off++;
-        }
-        if (limit_Z->constr_upper.IsActive()) {
-            react_force.z() += L(off_L + local_off);
-            local_off++;
-        }
+        if (limit_Z->constr_lower.IsActive())
+            limit_force.z() -= L(off_L + local_off++);
+        if (limit_Z->constr_upper.IsActive())
+            limit_force.z() += L(off_L + local_off++);
     }
     if (limit_Rx && limit_Rx->IsActive()) {
-        if (limit_Rx->constr_lower.IsActive()) {
-            react_torque.x() -= 0.5 * L(off_L + local_off);
-            local_off++;
-        }
-        if (limit_Rx->constr_upper.IsActive()) {
-            react_torque.x() += 0.5 * L(off_L + local_off);
-            local_off++;
-        }
+        if (limit_Rx->constr_lower.IsActive())
+            add_limit_torque(4, L(off_L + local_off++));
+        if (limit_Rx->constr_upper.IsActive())
+            add_limit_torque(4, -L(off_L + local_off++));
     }
     if (limit_Ry && limit_Ry->IsActive()) {
-        if (limit_Ry->constr_lower.IsActive()) {
-            react_torque.y() -= 0.5 * L(off_L + local_off);
-            local_off++;
-        }
-        if (limit_Ry->constr_upper.IsActive()) {
-            react_torque.y() += 0.5 * L(off_L + local_off);
-            local_off++;
-        }
+        if (limit_Ry->constr_lower.IsActive())
+            add_limit_torque(5, L(off_L + local_off++));
+        if (limit_Ry->constr_upper.IsActive())
+            add_limit_torque(5, -L(off_L + local_off++));
     }
     if (limit_Rz && limit_Rz->IsActive()) {
-        if (limit_Rz->constr_lower.IsActive()) {
-            react_torque.z() -= 0.5 * L(off_L + local_off);
-            local_off++;
-        }
-        if (limit_Rz->constr_upper.IsActive()) {
-            react_torque.z() += 0.5 * L(off_L + local_off);
-            local_off++;
-        }
+        if (limit_Rz->constr_lower.IsActive())
+            add_limit_torque(6, L(off_L + local_off++));
+        if (limit_Rz->constr_upper.IsActive())
+            add_limit_torque(6, -L(off_L + local_off++));
     }
+    react_force += limit_force;
+    react_torque += relM.pos.Cross(limit_force);
 
     // the internal forces add their contribute to the reactions
     // NOT NEEDED?, since C_force and react_force must stay separated???
@@ -947,10 +1017,14 @@ void ChLinkLock::IntStateScatterReactions(const unsigned int off_L, const ChVect
 void ChLinkLock::IntStateGatherReactions(const unsigned int off_L, ChVectorDynamic<>& L) {
     L.segment(off_L, react.size()) = react;
 
-    ////int local_off = this->GetNumConstraintsBilateral();
-
-    // gather also the contribution from link limits
-    // TODO not yet implemented
+    // Multipliers of the joint limits
+    unsigned int off_limit = off_L + GetNumConstraintsBilateral();
+    for (const auto* limit : GetRigidLimits()) {
+        if (limit->constr_lower.IsActive())
+            L(off_limit++) = limit->m_lower.reaction;
+        if (limit->constr_upper.IsActive())
+            L(off_limit++) = limit->m_upper.reaction;
+    }
 }
 
 void ChLinkLock::IntLoadResidual_CqL(const unsigned int off_L,    // offset in L multipliers
@@ -1058,61 +1132,73 @@ void ChLinkLock::IntLoadConstraint_C(const unsigned int off_L,  // offset in Qc 
 
     if (limit_X && limit_X->IsActive()) {
         if (limit_X->constr_lower.IsActive()) {
-            Qc(off_L + local_offset) += std::max(c * (-limit_X->GetMin() + relM.pos.x()), -recovery_clamp);
+            if (!limit_X->IsOpen(limit_X->m_lower))
+                Qc(off_L + local_offset) += std::max(c * (-limit_X->GetMin() + relM.pos.x()), -recovery_clamp);
             ++local_offset;
         }
         if (limit_X->constr_upper.IsActive()) {
-            Qc(off_L + local_offset) += std::max(c * (limit_X->GetMax() - relM.pos.x()), -recovery_clamp);
+            if (!limit_X->IsOpen(limit_X->m_upper))
+                Qc(off_L + local_offset) += std::max(c * (limit_X->GetMax() - relM.pos.x()), -recovery_clamp);
             ++local_offset;
         }
     }
     if (limit_Y && limit_Y->IsActive()) {
         if (limit_Y->constr_lower.IsActive()) {
-            Qc(off_L + local_offset) += std::max(c * (-limit_Y->GetMin() + relM.pos.y()), -recovery_clamp);
+            if (!limit_Y->IsOpen(limit_Y->m_lower))
+                Qc(off_L + local_offset) += std::max(c * (-limit_Y->GetMin() + relM.pos.y()), -recovery_clamp);
             ++local_offset;
         }
         if (limit_Y->constr_upper.IsActive()) {
-            Qc(off_L + local_offset) += std::max(c * (limit_Y->GetMax() - relM.pos.y()), -recovery_clamp);
+            if (!limit_Y->IsOpen(limit_Y->m_upper))
+                Qc(off_L + local_offset) += std::max(c * (limit_Y->GetMax() - relM.pos.y()), -recovery_clamp);
             ++local_offset;
         }
     }
     if (limit_Z && limit_Z->IsActive()) {
         if (limit_Z->constr_lower.IsActive()) {
-            Qc(off_L + local_offset) += std::max(c * (-limit_Z->GetMin() + relM.pos.z()), -recovery_clamp);
+            if (!limit_Z->IsOpen(limit_Z->m_lower))
+                Qc(off_L + local_offset) += std::max(c * (-limit_Z->GetMin() + relM.pos.z()), -recovery_clamp);
             ++local_offset;
         }
         if (limit_Z->constr_upper.IsActive()) {
-            Qc(off_L + local_offset) += std::max(c * (limit_Z->GetMax() - relM.pos.z()), -recovery_clamp);
+            if (!limit_Z->IsOpen(limit_Z->m_upper))
+                Qc(off_L + local_offset) += std::max(c * (limit_Z->GetMax() - relM.pos.z()), -recovery_clamp);
             ++local_offset;
         }
     }
     if (limit_Rx && limit_Rx->IsActive()) {
         if (limit_Rx->constr_lower.IsActive()) {
-            Qc(off_L + local_offset) += std::max(c * (-std::sin(0.5 * limit_Rx->GetMin()) + relM.rot.e1()), -recovery_clamp);
+            if (!limit_Rx->IsOpen(limit_Rx->m_lower))
+                Qc(off_L + local_offset) += std::max(c * (-std::sin(0.5 * limit_Rx->GetMin()) + relM.rot.e1()), -recovery_clamp);
             ++local_offset;
         }
         if (limit_Rx->constr_upper.IsActive()) {
-            Qc(off_L + local_offset) += std::max(c * (std::sin(0.5 * limit_Rx->GetMax()) - relM.rot.e1()), -recovery_clamp);
+            if (!limit_Rx->IsOpen(limit_Rx->m_upper))
+                Qc(off_L + local_offset) += std::max(c * (std::sin(0.5 * limit_Rx->GetMax()) - relM.rot.e1()), -recovery_clamp);
             ++local_offset;
         }
     }
     if (limit_Ry && limit_Ry->IsActive()) {
         if (limit_Ry->constr_lower.IsActive()) {
-            Qc(off_L + local_offset) += std::max(c * (-std::sin(0.5 * limit_Ry->GetMin()) + relM.rot.e2()), -recovery_clamp);
+            if (!limit_Ry->IsOpen(limit_Ry->m_lower))
+                Qc(off_L + local_offset) += std::max(c * (-std::sin(0.5 * limit_Ry->GetMin()) + relM.rot.e2()), -recovery_clamp);
             ++local_offset;
         }
         if (limit_Ry->constr_upper.IsActive()) {
-            Qc(off_L + local_offset) += std::max(c * (std::sin(0.5 * limit_Ry->GetMax()) - relM.rot.e2()), -recovery_clamp);
+            if (!limit_Ry->IsOpen(limit_Ry->m_upper))
+                Qc(off_L + local_offset) += std::max(c * (std::sin(0.5 * limit_Ry->GetMax()) - relM.rot.e2()), -recovery_clamp);
             ++local_offset;
         }
     }
     if (limit_Rz && limit_Rz->IsActive()) {
         if (limit_Rz->constr_lower.IsActive()) {
-            Qc(off_L + local_offset) += std::max(c * (-std::sin(0.5 * limit_Rz->GetMin()) + relM.rot.e3()), -recovery_clamp);
+            if (!limit_Rz->IsOpen(limit_Rz->m_lower))
+                Qc(off_L + local_offset) += std::max(c * (-std::sin(0.5 * limit_Rz->GetMin()) + relM.rot.e3()), -recovery_clamp);
             ++local_offset;
         }
         if (limit_Rz->constr_upper.IsActive()) {
-            Qc(off_L + local_offset) += std::max(c * (std::sin(0.5 * limit_Rz->GetMax()) - relM.rot.e3()), -recovery_clamp);
+            if (!limit_Rz->IsOpen(limit_Rz->m_upper))
+                Qc(off_L + local_offset) += std::max(c * (std::sin(0.5 * limit_Rz->GetMax()) - relM.rot.e3()), -recovery_clamp);
             ++local_offset;
         }
     }
@@ -1581,9 +1667,6 @@ void Transform_Cq_to_Cqw_row(const ChMatrixNM<double, 7, BODY_QDOF>& mCq, int qr
 }
 
 void ChLinkLock::LoadConstraintJacobians() {
-    if (m_num_constr == 0)
-        return;
-
     int cnt = 0;
     for (unsigned int i = 0; i < mask.GetNumConstraints(); i++) {
         if (mask.GetConstraint(i).IsActive()) {
@@ -1682,6 +1765,29 @@ void ChLinkLock::LoadConstraintJacobians() {
             limit_Rz->constr_upper.Get_Cq_a() *= -1;
             limit_Rz->constr_upper.Get_Cq_b() *= -1;
         }
+    }
+    // With a linear solver, an open stop has no Jacobian and a compliance so that its multiplier is zero: the number of
+    // constraints, and the sparsity pattern of the system matrix, do not change. A closed stop with a direct solver has
+    // a small compliance (see closed_compliance).
+    const bool direct = system && std::dynamic_pointer_cast<ChDirectSolverLS>(system->GetSolver());
+    auto load_stop = [direct](const ChLinkLimit& limit, const ChLinkLimit::Stop& stop, ChConstraintTwoBodies& constr) {
+        double compliance = 0;
+        if (limit.IsOpen(stop)) {
+            constr.Get_Cq_a().setZero();
+            constr.Get_Cq_b().setZero();
+            compliance = 1;
+        } else if (limit.m_linear && direct) {
+            constr.SetComplianceTerm(0);
+            constr.UpdateAuxiliary();
+            compliance = closed_compliance * constr.GetSchurComplement();
+        }
+        constr.SetComplianceTerm(compliance);
+    };
+    for (auto* limit : GetRigidLimits()) {
+        if (limit->constr_lower.IsActive())
+            load_stop(*limit, limit->m_lower, limit->constr_lower);
+        if (limit->constr_upper.IsActive())
+            load_stop(*limit, limit->m_upper, limit->constr_upper);
     }
 }
 
@@ -1810,16 +1916,29 @@ void ChLinkLock::ConstraintsFetch_react(double factor) {
 
 // SERIALIZATION
 
+void ChLinkLock::SaveInternalState(ChCheckpointWriter& writer) const {
+    ChLinkMarkers::SaveInternalState(writer);
 
+    const auto limits = GetRigidLimits();
+    if (limits.empty())
+        return;
 
-bool ChLinkLock::SupportsCheckpoint() const {
-    for (const auto* limit : {limit_X.get(), limit_Y.get(), limit_Z.get(), limit_Rx.get(), limit_Ry.get(), limit_Rz.get(), limit_Rp.get(), limit_D.get()}) {
-        if (limit && limit->IsActive())
-            return false;
-    }
-    return ChLinkMarkers::SupportsCheckpoint();
+    writer.Write(m_decision_time);
+    for (const auto* limit : limits)
+        limit->SaveInternalState(writer);
 }
 
+void ChLinkLock::LoadInternalState(ChCheckpointReader& reader) {
+    ChLinkMarkers::LoadInternalState(reader);
+
+    const auto limits = GetRigidLimits();
+    if (limits.empty())
+        return;
+
+    reader.Read(m_decision_time);
+    for (auto* limit : limits)
+        limit->LoadInternalState(reader);
+}
 
 CH_ENUM_MAPPER_BEGIN(ChLinkLock_Type_mapper, ChLinkLock::Type)
 CH_ENUM_VAL(LOCK)

@@ -5,6 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Fixed\] Joint limits with linear solvers](#fixed-joint-limits-with-linear-solvers)
   - [\[Changed\] Explicit integrators with lumped masses](#changed-explicit-integrators-with-lumped-masses)
   - [\[Changed\] Serialization of enums and of tagged objects](#changed-serialization-of-enums-and-of-tagged-objects)
   - [\[Fixed\] Stiffness and damping of solid and bar elements](#fixed-stiffness-and-damping-of-solid-and-bar-elements)
@@ -194,6 +195,18 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Fixed] Joint limits with linear solvers
+
+The limits of `ChLinkLock` joints (`LimitX()`, `LimitRz()`, etc.) now work with the linear solvers: the direct solvers (SparseLU, SparseQR, Pardiso MKL and MUMPS) and the Krylov solvers (MINRES, GMRES and BiCGSTAB). Until now, only the VI solvers (PSOR, APGD, BB, ADMM and the other `ChSolverVI` solvers) treated a limit as a stop. A linear solver enforced the lower and the upper limit at all times: a joint in its range jumped to the middle of the range with SparseQR, SparseLU failed on the singular system matrix, and the Krylov solvers diverged.
+
+With a linear solver, each stop is now either closed (the joint coordinate is held at the limit) or open for a whole step, as decided at the start of the step. A stop closes when the joint would reach the limit within the step at its current rate, and it opens again when its reaction pulled in the last two steps. With HHT, the joint stays at the limit after an impact, but its velocity and its reaction oscillate for some tens of steps. With Newmark, use some numerical damping (`SetGammaBeta()` with a gamma above 0.5): without it, the oscillation does not decay, and the stop may not open again. The VI solvers handle the limits as before.
+
+Other changes, with every solver:
+- The limits of a `ChLinkLockFree` joint work (before, the body passed through them or the simulation failed).
+- `GetReaction1()` and `GetReaction2()` return the correct torque for a joint at a rotation limit (before, it was too large by a factor of 1/cos(θ/2) at a joint angle θ) and for a joint at a translation limit away from the joint origin (before, the moment of the limit force was missing). The motion of the joint was not affected.
+- The reaction of a limit is correct with HHT (before, it was up to 1/(1+α) times too large, 25% with the default α = -0.2).
+- A system with joint limits can be saved in a checkpoint (before, saving failed).
 
 ## [Changed] Explicit integrators with lumped masses
 

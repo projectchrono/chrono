@@ -21,7 +21,17 @@
 
 namespace chrono {
 
+class ChCheckpointWriter;
+class ChCheckpointReader;
+
 /// Class for limits in ChLinkLock joints.
+/// The lower and upper limits are rigid stops, each a unilateral constraint; optional cushions apply a spring-damper
+/// force as the joint coordinate approaches a stop. The VI solvers (ChSolverVI: PSOR, APGD, BB, ADMM and the others)
+/// solve the unilateral constraints within each step. The linear solvers (ChSolverLS: the direct and the Krylov solvers)
+/// solve equalities only. With them, each stop is either closed (the joint coordinate is held at the limit) or open for
+/// a whole step, as decided at the start of the step: it closes when the joint coordinate would reach the limit within
+/// the step at its current rate, and it opens again when its reaction pulled in the last two steps. A change then lags
+/// by one or two steps.
 class ChApi ChLinkLimit {
   public:
     ChConstraintTwoBodies constr_upper;
@@ -34,7 +44,7 @@ class ChApi ChLinkLimit {
     ChLinkLimit* Clone() const { return new ChLinkLimit(*this); }
 
     bool IsActive() const { return m_active; }
-    void SetActive(bool val) { m_active = val; }
+    void SetActive(bool val);
 
     bool IsPenalty() const { return m_penalty_only; }
     void SetPenalty(bool val) { m_penalty_only = val; }
@@ -83,6 +93,44 @@ class ChApi ChLinkLimit {
     void ArchiveIn(ChArchiveIn& archive_in);
 
   private:
+    friend class ChLinkLock;
+
+    /// State of a rigid stop with a linear solver.
+    struct Stop {
+        bool restart = false;      ///< decide from the gap alone (the limit changed since the last step)
+        bool closed = false;       ///< closed in the current step
+        bool pulled = false;       ///< the reaction pulled in the last closed step
+        bool prev_closed = false;  ///< closed in the previous step
+        bool prev_pulled = false;  ///< value of 'pulled' in the previous step
+        double prev_reaction = 0;  ///< reaction in the previous step
+        double reaction = 0;       ///< last reaction (multiplier of the constraint, with any solver)
+
+        /// Decide whether the stop is closed in the step that starts, given its gap and the rate of the gap.
+        void Decide(bool new_step, double gap, double gap_dt, double step);
+
+        /// Save this state to a checkpoint.
+        void Save(ChCheckpointWriter& writer) const;
+
+        /// Load this state from a checkpoint.
+        void Load(ChCheckpointReader& reader);
+    };
+
+    /// Save the state of the two stops to a checkpoint.
+    void SaveInternalState(ChCheckpointWriter& writer) const;
+
+    /// Load the state of the two stops from a checkpoint.
+    void LoadInternalState(ChCheckpointReader& reader);
+
+    Stop m_lower;   ///< stop at the lower limit
+    Stop m_upper;   ///< stop at the upper limit
+    bool m_linear;  ///< the solver of the system is a linear solver
+
+    /// Have the next decision on the stops ignore their previous state, after a change of the limits.
+    void RestartStops();
+
+    /// Return true if the given stop is open with a linear solver, its constraint row then being inert.
+    bool IsOpen(const Stop& stop) const { return m_linear && !stop.closed; }
+
     bool m_active;
     bool m_penalty_only;
 
