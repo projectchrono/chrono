@@ -7,6 +7,12 @@ if(CH_USE_URDF)
   )
 endif()
 
+if(CHRONO_YAML_ENABLED)
+  set(TESTS ${TESTS}
+    utest_PARSERS_YAML_joint_limits
+  )
+endif()
+
 list(APPEND LIBS Chrono_core)
 list(APPEND LIBS Chrono_parsers)
 if(CH_USE_ROS)

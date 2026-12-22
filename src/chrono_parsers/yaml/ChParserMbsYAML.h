@@ -30,6 +30,7 @@
 #include "chrono/physics/ChBodyAuxRef.h"
 #include "chrono/physics/ChNodeXYZ.h"
 #include "chrono/physics/ChJoint.h"
+#include "chrono/physics/ChLinkLock.h"
 #include "chrono/physics/ChLinkDistance.h"
 #include "chrono/physics/ChLinkTSDA.h"
 #include "chrono/physics/ChLinkRSDA.h"
@@ -306,6 +307,37 @@ class ChApiParsers ChParserMbsYAML : public ChParserYAML {
         std::shared_ptr<utils::ChBodyGeometry> geometry;  ///< visualization and collision geometry
     };
 
+    /// Internal specification of the limit at one end of the range of a joint coordinate.
+    struct JointStopParams {
+        JointStopParams();
+        void PrintInfo(const std::string& label) const;
+
+        bool is_active;    ///< indicate if the coordinate is limited at this end
+        double value;      ///< limit value (angle or displacement)
+        double cushion;    ///< width of the compliant zone before the limit (0: no compliance)
+        double stiffness;  ///< stiffness in the compliant zone
+        double damping;    ///< damping in the compliant zone
+    };
+
+    /// Internal specification of the motion limits of one coordinate of a joint.
+    /// The coordinate describes the motion of body1 relative to body2, measured from the configuration at which the joint
+    /// is created.
+    struct JointLimitParams {
+        /// Joint coordinates that can be limited: translations along the axes of the joint frame, rotation about the Z axis
+        /// of the joint frame, and angle between the X axes of the joint frames on the two bodies (cone angle).
+        enum class Coordinate { X, Y, Z, RZ, CONE };
+
+        void PrintInfo() const;
+
+        /// Set these limits in the given joint.
+        void Apply(ChLinkLock& link) const;
+
+        Coordinate coordinate;  ///< limited coordinate
+        std::string name;       ///< description of the limited coordinate
+        JointStopParams lower;  ///< limit at the lower end of the range
+        JointStopParams upper;  ///< limit at the upper end of the range
+    };
+
     /// Internal specification of a joint.
     struct JointParams {
         JointParams();
@@ -317,6 +349,7 @@ class ChApiParsers ChParserMbsYAML : public ChParserYAML {
         std::string body2;                            ///< identifier of 2nd body
         ChFramed frame;                               ///< joint frame (relative to instance frame)
         std::shared_ptr<ChJoint::BushingData> bdata;  ///< bushing data
+        std::vector<JointLimitParams> limits;         ///< motion limits (kinematic joints only)
         bool is_kinematic;                            ///< indicate if kinematic joint or bushing
     };
 
@@ -495,6 +528,15 @@ class ChApiParsers ChParserMbsYAML : public ChParserYAML {
   private:
     /// Load and return bushing data from the specified node.
     std::shared_ptr<ChJoint::BushingData> ReadBushingData(const YAML::Node& bd);
+
+    /// Load and return the motion limits of a joint of the given type from the specified node.
+    std::vector<JointLimitParams> ReadJointLimits(const YAML::Node& a, ChJoint::Type type);
+
+    /// Load and return the motion limits of one joint coordinate from the specified node.
+    JointLimitParams ReadCoordinateLimits(const YAML::Node& a, JointLimitParams::Coordinate coordinate, const std::string& name);
+
+    /// Load and return the limit at one end of the range of a joint coordinate from the specified node.
+    JointStopParams ReadJointStop(const YAML::Node& a, bool is_angle);
 
     /// Load and return a joint type from the specified node.
     ChJoint::Type ReadJointType(const YAML::Node& a);
