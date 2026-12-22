@@ -5,6 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Added\] Joint limits in YAML models](#added-joint-limits-in-yaml-models)
   - [\[Fixed\] SCARA industrial robot and its kinematics](#fixed-scara-industrial-robot-and-its-kinematics)
   - [\[Fixed\] Joint limits and prismatic motors in the URDF parser](#fixed-joint-limits-and-prismatic-motors-in-the-urdf-parser)
   - [\[Fixed\] Unilateral distance constraints with linear solvers](#fixed-unilateral-distance-constraints-with-linear-solvers)
@@ -198,6 +199,16 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Added] Joint limits in YAML models
+
+Kinematic joints in a YAML MBS model accept motion `limits`, which work with all solvers:
+
+- Limits can be specified for revolute, prismatic, cylindrical, point-line, point-plane and spherical joints. The limit of a spherical joint is a cone about the joint `axis`. Lock and universal joints, and bushings, do not support limits.
+- Each of `min` and `max` can be omitted. Each is either a number (a rigid limit) or an object with a `value` and a `cushion`, a zone before the limit with its own `stiffness` and `damping`. The limit of a spherical joint is compliant only and requires a cushion.
+- The limited coordinate is the motion of `body1` relative to `body2`, measured from the initial configuration, so the range must include 0.
+
+See `data/yaml/mbs/model_joint_limits.yaml` and the documentation of the YAML schema for MBS models.
 
 ## [Fixed] SCARA industrial robot and its kinematics
 
