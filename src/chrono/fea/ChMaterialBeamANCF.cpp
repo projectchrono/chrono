@@ -26,17 +26,17 @@ namespace chrono {
 namespace fea {
 
 // Construct an isotropic material.
-ChMaterialBeamANCF::ChMaterialBeamANCF(double rho,  // material density
-                                       double E,    // Young's modulus
-                                       double nu,   // Poisson ratio
-                                       double k1,   // Shear correction factor along beam local y axis
-                                       double k2    // Shear correction factor along beam local z axis
+ChMaterialBeamANCF::ChMaterialBeamANCF(double rho,   // material density
+                                       double E,     // Young's modulus
+                                       double nu,    // Poisson ratio
+                                       double Ks_y,  // Timoshenko shear correction factor for shear along local y
+                                       double Ks_z   // Timoshenko shear correction factor for shear along local z
                                        )
     : ChMaterialFEA(rho) {
     double G = 0.5 * E / (1 + nu);
-    Calc_D0_Dv(ChVector3d(E), ChVector3d(nu), ChVector3d(G), k1, k2);
-    Calc_E_eps(ChVector3d(E), ChVector3d(nu), ChVector3d(G), k1, k2);  //(For compatibility with ChElementBeam only)
-    Calc_E_eps_Nu(ChVector3d(E), ChVector3d(nu), ChVector3d(G));       //(For compatibility with ChElementBeam only)
+    Calc_D0_Dv(ChVector3d(E), ChVector3d(nu), ChVector3d(G), Ks_y, Ks_z);
+    Calc_E_eps(ChVector3d(E), ChVector3d(nu), ChVector3d(G), Ks_y, Ks_z);  //(For compatibility with ChElementBeam only)
+    Calc_E_eps_Nu(ChVector3d(E), ChVector3d(nu), ChVector3d(G));           //(For compatibility with ChElementBeam only)
 }
 
 // Construct a (possibly) orthotropic material.
@@ -44,18 +44,18 @@ ChMaterialBeamANCF::ChMaterialBeamANCF(double rho,            // material densit
                                        const ChVector3d& E,   // elasticity moduli (E_x, E_y, E_z)
                                        const ChVector3d& nu,  // Poisson ratios (nu_xy, nu_xz, nu_yz)
                                        const ChVector3d& G,   // shear moduli (G_xy, G_xz, G_yz)
-                                       double k1,             // Shear correction factor along beam local y axis
-                                       double k2              // Shear correction factor along beam local z axis
+                                       double Ks_y,           // Timoshenko shear correction factor, shear along local y
+                                       double Ks_z            // Timoshenko shear correction factor, shear along local z
                                        )
     : ChMaterialFEA(rho) {
-    Calc_D0_Dv(E, nu, G, k1, k2);
-    Calc_E_eps(E, nu, G, k1, k2);  //(For compatibility with ChElementBeam only)
-    Calc_E_eps_Nu(E, nu, G);       //(For compatibility with ChElementBeam only)
+    Calc_D0_Dv(E, nu, G, Ks_y, Ks_z);
+    Calc_E_eps(E, nu, G, Ks_y, Ks_z);  //(For compatibility with ChElementBeam only)
+    Calc_E_eps_Nu(E, nu, G);           //(For compatibility with ChElementBeam only)
 }
 
 // Calculate the matrix form of two stiffness tensors used by the ANCF beam for selective reduced integration of the
 // Poisson effect when utilizing the Enhanced Continuum Mechanics based method
-void ChMaterialBeamANCF::Calc_D0_Dv(const ChVector3d& E, const ChVector3d& nu, const ChVector3d& G, double k1, double k2) {
+void ChMaterialBeamANCF::Calc_D0_Dv(const ChVector3d& E, const ChVector3d& nu, const ChVector3d& G, double Ks_y, double Ks_z) {
     // orthotropic material ref: http://homes.civil.aau.dk/lda/Continuum/material.pdf
     // except position of the shear terms is different to match the original ANCF reference paper
     //
@@ -73,9 +73,11 @@ void ChMaterialBeamANCF::Calc_D0_Dv(const ChVector3d& E, const ChVector3d& nu, c
     m_D0(0) = E.x();
     m_D0(1) = E.y();
     m_D0(2) = E.z();
+    // Shear terms: 2*E23 is the shear strain in the cross section; 2*E13 is the shear strain for shear along the local
+    // z axis (shear modulus G_xz) and 2*E12 the one for shear along the local y axis (shear modulus G_xy)
     m_D0(3) = G.z();
-    m_D0(4) = G.y() * k1;
-    m_D0(5) = G.x() * k2;
+    m_D0(4) = G.y() * Ks_z;
+    m_D0(5) = G.x() * Ks_y;
 
     // Remaining components of the Stiffness Tensor that contain the Poisson Effect
     m_Dv(0, 0) = E.x() * (1 - nu_23 * nu_32) / k - m_D0(0);
@@ -94,7 +96,7 @@ void ChMaterialBeamANCF::Calc_D0_Dv(const ChVector3d& E, const ChVector3d& nu, c
 // Calculate the matrix of elastic coefficients.
 // Always assume that the material could be orthotropic: E_0
 //(For compatibility with ChElementBeam only)
-void ChMaterialBeamANCF::Calc_E_eps(const ChVector3d& E, const ChVector3d& nu, const ChVector3d& G, double k1, double k2) {
+void ChMaterialBeamANCF::Calc_E_eps(const ChVector3d& E, const ChVector3d& nu, const ChVector3d& G, double Ks_y, double Ks_z) {
     m_E_eps.setZero();
     m_E_eps(0, 0) = E.x();
     m_E_eps(1, 1) = E.y();
@@ -105,8 +107,8 @@ void ChMaterialBeamANCF::Calc_E_eps(const ChVector3d& E, const ChVector3d& nu, c
     m_E_eps(1, 3) = 0.0;
     m_E_eps(3, 0) = 0.0;
     m_E_eps(3, 1) = 0.0;
-    m_E_eps(2, 2) = G.x() * k1;
-    m_E_eps(4, 4) = G.y() * k2;  // This works for Z axis loading
+    m_E_eps(2, 2) = G.x() * Ks_y;
+    m_E_eps(4, 4) = G.y() * Ks_z;  // This works for Z axis loading
     m_E_eps(5, 5) = G.z();
 }
 

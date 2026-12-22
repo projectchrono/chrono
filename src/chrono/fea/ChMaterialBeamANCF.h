@@ -33,14 +33,18 @@ namespace fea {
 /// @{
 
 /// Definition of materials to be used for ANCF beams utilizing the Enhanced Continuum Mechanics based method.
+/// The local x axis is along the beam axis; the local y and z axes are the two directions of the cross section.
+/// The Timoshenko shear correction factor Ks_y scales the shear stiffness for shear along y (shear strain 2*E_xy,
+/// shear modulus G_xy), and Ks_z the shear stiffness for shear along z (shear strain 2*E_xz, shear modulus G_xz), as in
+/// ChBeamSectionEuler and ChBeamSectionCosserat.
 class ChApi ChMaterialBeamANCF : public ChMaterialFEA {
   public:
     /// Construct an isotropic material.
-    ChMaterialBeamANCF(double rho,  ///< material density
-                       double E,    ///< Young's modulus
-                       double nu,   ///< Poisson ratio
-                       double k1,   ///< Shear correction factor along beam local y axis
-                       double k2    ///< Shear correction factor along beam local z axis
+    ChMaterialBeamANCF(double rho,   ///< material density
+                       double E,     ///< Young's modulus
+                       double nu,    ///< Poisson ratio
+                       double Ks_y,  ///< Timoshenko shear correction factor for shear along local y
+                       double Ks_z   ///< Timoshenko shear correction factor for shear along local z
     );
 
     /// Construct a (possibly) orthotropic material.
@@ -48,8 +52,8 @@ class ChApi ChMaterialBeamANCF : public ChMaterialFEA {
                        const ChVector3d& E,   ///< elasticity moduli (E_x, E_y, E_z)
                        const ChVector3d& nu,  ///< Poisson ratios (nu_xy, nu_xz, nu_yz)
                        const ChVector3d& G,   ///< shear moduli (G_xy, G_xz, G_yz)
-                       double k1,             ///< Shear correction factor along beam local y axis
-                       double k2              ///< Shear correction factor along beam local z axis
+                       double Ks_y,           ///< Timoshenko shear correction factor for shear along local y
+                       double Ks_z            ///< Timoshenko shear correction factor for shear along local z
     );
 
   private:
@@ -71,12 +75,13 @@ class ChApi ChMaterialBeamANCF : public ChMaterialFEA {
     const ChMatrix66d& Get_E_eps() const { return m_E_eps; }
 
     /// Calculate the matrix form of two stiffness tensors used by the ANCF beam for selective reduced integration of the Poisson effect.
-    /// k1 and k2 are Timoshenko shear correction factors.
-    void Calc_D0_Dv(const ChVector3d& E, const ChVector3d& nu, const ChVector3d& G, double k1, double k2);
+    /// Ks_y and Ks_z are the Timoshenko shear correction factors for shear along the local y and z axes.
+    void Calc_D0_Dv(const ChVector3d& E, const ChVector3d& nu, const ChVector3d& G, double Ks_y, double Ks_z);
 
-    /// Calculate the matrix of elastic coefficients: k1 and k2 are Timoshenko shear correction factors.
+    /// Calculate the matrix of elastic coefficients: Ks_y and Ks_z are the Timoshenko shear correction factors for
+    /// shear along the local y and z axes.
     /// (For compatibility with ChElementBeam only.)
-    void Calc_E_eps(const ChVector3d& E, const ChVector3d& nu, const ChVector3d& G, double k1, double k2);
+    void Calc_E_eps(const ChVector3d& E, const ChVector3d& nu, const ChVector3d& G, double Ks_y, double Ks_z);
 
     /// Calculate the matrix of elastic coefficients.
     /// (For compatibility with ChElementBeam only.)
