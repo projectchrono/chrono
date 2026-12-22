@@ -514,13 +514,14 @@ ChValueSpecific<T> make_ChNameValue(const std::string& auto_name, const T& t, ch
 
 #define STRINGIFY0(v) #v
 #define STRINGIFY(v) STRINGIFY0(v)
+#define CH_EXPAND(x) x
 #define STRINGIFY_FIRST(first, ...) #first
 
 /// Use this macro to mark a value, ex
 ///    myarchive << CHNVP (myvalue, "mnemonic name")
 /// or, not providing the mnemonic name, the name will be get from the C name of the variable:
 ///    myarchive << CHNVP (myvalue)
-#define CHNVP(...) make_ChNameValue(STRINGIFY_FIRST(__VA_ARGS__), FIRST(__VA_ARGS__) REST(__VA_ARGS__))
+#define CHNVP(...) make_ChNameValue(CH_EXPAND(STRINGIFY_FIRST(__VA_ARGS__)), FIRST(__VA_ARGS__) REST(__VA_ARGS__))
 
 /// Bind an add/remove member function for an annotated migration container.
 #define CH_MIGRATION_MEMBER(function) [this](auto value) { this->function(std::move(value)); }
@@ -984,7 +985,7 @@ class ChEnumMapper : public ChEnumMapperBase {
             return *this;                                              \
         }                                                              \
         __mymapper_name##_class() {
-#define CH_ENUM_VAL(...) this->AddMapping(STRINGIFY_FIRST(__VA_ARGS__), FIRST(enum_T::__VA_ARGS__) REST(__VA_ARGS__));
+#define CH_ENUM_VAL(...) this->AddMapping(CH_EXPAND(STRINGIFY_FIRST(__VA_ARGS__)), FIRST(enum_T::__VA_ARGS__) REST(__VA_ARGS__));
 
 #define CH_ENUM_MAPPER_END(__mymapper_name)                 \
     }                                                        \
