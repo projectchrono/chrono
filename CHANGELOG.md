@@ -5,6 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Fixed\] Unilateral distance constraints with linear solvers](#fixed-unilateral-distance-constraints-with-linear-solvers)
   - [\[Fixed\] Joint limits with linear solvers](#fixed-joint-limits-with-linear-solvers)
   - [\[Changed\] Explicit integrators with lumped masses](#changed-explicit-integrators-with-lumped-masses)
   - [\[Changed\] Serialization of enums and of tagged objects](#changed-serialization-of-enums-and-of-tagged-objects)
@@ -195,6 +196,10 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Fixed] Unilateral distance constraints with linear solvers
+
+The unilateral modes of `ChLinkDistance` (`UNILATERAL_MAXDISTANCE`, such as a rope, and `UNILATERAL_MINDISTANCE`) now work with the linear solvers, direct and Krylov, in the same way as the joint limits (see the next entry). Until now they required a VI solver: a linear solver held the distance at its imposed value at all times, so a slack rope jumped to its full length in the first step. The bilateral mode, and the unilateral modes with a VI solver, work as before.
 
 ## [Fixed] Joint limits with linear solvers
 

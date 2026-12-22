@@ -94,6 +94,7 @@ class ChApi ChLinkLimit {
 
   private:
     friend class ChLinkLock;
+    friend class ChLinkDistance;
 
     /// State of a rigid stop with a linear solver.
     struct Stop {
