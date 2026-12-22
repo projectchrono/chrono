@@ -281,7 +281,15 @@ class ChApi ChElementTetraCorot_4_P : public ChElementGeneric, public ChElementC
                                           double Rfactor = 0,
                                           double Mfactor = 0) override;
 
+    /// Add the element damping (capacitance) matrix times w into R, scaled by c: R += c * Re * w.
+    /// Nothing is added if the capacitance of the material is zero.
+    virtual void EleIntLoadResidual_Rv(ChVectorDynamic<>& R, const ChVectorDynamic<>& w, const double c) override {
+        if (Material->Get_DtMultiplier() != 0)
+            LoadResidualRvFromKRM(R, w, c);
+    }
+
     /// Computes the internal 'pseudo-forces' and set values in the Fi vector.
+    /// They include the capacitance term c dP/dt, with the lumped capacitance of the damping matrix.
     virtual void ComputeInternalForces(ChVectorDynamic<>& Fi) override;
 
     //

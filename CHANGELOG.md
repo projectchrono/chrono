@@ -5,7 +5,34 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
-  - [\[Fixed\] Loads on objects with fixed nodes](#fixed-loads-on-objects-with-fixed-nodes)
+  - [\[Added\] Soil settling and initial soil pressure for CRM terrain](#added-soil-settling-and-initial-soil-pressure-for-crm-terrain)
+  - [\[Added\] Joint limits in YAML models](#added-joint-limits-in-yaml-models)
+  - [\[Fixed\] SCARA industrial robot and its kinematics](#fixed-scara-industrial-robot-and-its-kinematics)
+  - [\[Fixed\] Joint limits and prismatic motors in the URDF parser](#fixed-joint-limits-and-prismatic-motors-in-the-urdf-parser)
+  - [\[Fixed\] Unilateral distance constraints with linear solvers](#fixed-unilateral-distance-constraints-with-linear-solvers)
+  - [\[Fixed\] Joint limits with linear solvers](#fixed-joint-limits-with-linear-solvers)
+  - [\[Changed\] Explicit integrators with lumped masses](#changed-explicit-integrators-with-lumped-masses)
+  - [\[Changed\] Serialization of enums and of tagged objects](#changed-serialization-of-enums-and-of-tagged-objects)
+  - [\[Fixed\] Stiffness and damping of solid and bar elements](#fixed-stiffness-and-damping-of-solid-and-bar-elements)
+  - [\[Added\] Option to build without -march=native](#added-option-to-build-without--marchnative)
+  - [\[Changed\] Vector arguments passed by const reference](#changed-vector-arguments-passed-by-const-reference)
+  - [\[Fixed\] FSI-SPH solids that extend outside the active domains](#fixed-fsi-sph-solids-that-extend-outside-the-active-domains)
+  - [\[Removed\] ChLinkLockClearance](#removed-chlinklockclearance)
+  - [\[Added\] Reactions of ChLinkRevoluteTranslational](#added-reactions-of-chlinkrevolutetranslational)
+  - [\[Fixed\] Transmission ratio of an elastic gear set from its radii](#fixed-transmission-ratio-of-an-elastic-gear-set-from-its-radii)
+  - [\[Fixed\] Reactions of the shaft-body constraints](#fixed-reactions-of-the-shaft-body-constraints)
+  - [\[Fixed\] Transient Poisson problems with ChElementTetraCorot_4_P](#fixed-transient-poisson-problems-with-chelementtetracorot_4_p)
+  - [\[Fixed\] Tangent matrices of the IGA beam element](#fixed-tangent-matrices-of-the-iga-beam-element)
+  - [\[Fixed\] Damping matrix of the ANCF 3423 shell element](#fixed-damping-matrix-of-the-ancf-3423-shell-element)
+  - [\[Fixed\] Transverse normal strain of the ANCF 3423 shell element](#fixed-transverse-normal-strain-of-the-ancf-3423-shell-element)
+  - [\[Fixed\] Convergence of the APGD solver](#fixed-convergence-of-the-apgd-solver)
+  - [\[Fixed\] Compliant NSC contacts with PSOR](#fixed-compliant-nsc-contacts-with-psor)
+  - [\[Fixed\] Objects conveyed by ChFeeder](#fixed-objects-conveyed-by-chfeeder)
+  - [\[Fixed\] Restitution and compliance of NSC contacts](#fixed-restitution-and-compliance-of-nsc-contacts)
+  - [\[Fixed\] Constraints between fixed or sleeping bodies](#fixed-constraints-between-fixed-or-sleeping-bodies)
+  - [\[Fixed\] Jacobian of the revolute-spherical joint](#fixed-jacobian-of-the-revolute-spherical-joint)
+  - [\[Fixed\] Truss term of the angled shaft gearbox](#fixed-truss-term-of-the-angled-shaft-gearbox)
+  - [\[Fixed\] Loads on fixed nodes and loads with numerical Jacobians](#fixed-loads-on-fixed-nodes-and-loads-with-numerical-jacobians)
   - [\[Fixed\] Damping counted twice by the linearized Euler integrators](#fixed-damping-counted-twice-by-the-linearized-euler-integrators)
   - [\[Changed\] Rate limit of the steering input of wheeled vehicles](#changed-rate-limit-of-the-steering-input-of-wheeled-vehicles)
   - [\[Fixed\] Torque converter at the speed ratio 1](#fixed-torque-converter-at-the-speed-ratio-1)
@@ -174,9 +201,202 @@ Change Log
 
 # Unreleased (development branch) 
 
-## [Fixed] Loads on objects with fixed nodes
+## [Added] Soil settling and initial soil pressure for CRM terrain
 
-The generic loads `ChLoad`, `ChLoadCustom` and `ChLoadCustomMultiple` now apply their forces to the right nodes when the loaded object has fixed nodes. The load vector of an object holds one block per node, fixed nodes included, but `ChLoad` and `ChLoadCustom` skipped the rows of a fixed node when adding the vector to the system: every node after a fixed one received the force computed for the node before it, and the force computed for the last node was lost. This affected, for example, `ChLoaderGravity` and `ChLoaderPressure` on FEA elements or element faces with a fixed node, and any custom load on such an element. The products with a load mass matrix (`LoadIntLoadResidual_Mv`, `LoadIntLoadLumpedMass_Md`) had the same error in all three classes, including `ChLoadCustomMultiple` on a fixed body, for example a body-body load attached to a fixed ground; its force was already applied correctly. Loads on objects without fixed nodes, including the loads on single bodies and nodes, are not affected.
+`CRMTerrain::EnableSettling()` adds an initial phase in which the soil settles under its own weight. The phase ends when the soil is at rest, as measured by the root mean square speed of the SPH particles relative to scales set by the soil properties, soil depth and gravity. It ends no later than a maximum settling time, which is set from the soil properties unless specified by the caller. `CRMTerrain::IsSettling()` tells the calling program when it can load the soil.
+
+- `ChWheelTestRig` uses this settling phase by default for CRM terrain, instead of a fixed duration of 0.5 s. `SetSettlingTime()` (`settling_time` in a YAML specification) now sets the maximum settling time for CRM terrain; `GetSettlingTime()` returns the actual duration of the settling phase, and the new `IsSettling()` indicates if the terrain is still settling.
+- `CRMTerrain` and `ChWheelTestRig` now initialize the soil pressure from self-weight by default, which slightly changes simulation results. To start from zero pressure as before, register a `ChFsiFluidSystemSPH::ParticlePropertiesCallback` with a `CRMTerrain`, or set `TerrainParamsCRM::depth_based_pressure` (`depth_based_pressure` in a YAML specification) to `false` for the test rig.
+
+## [Added] Joint limits in YAML models
+
+Kinematic joints in a YAML MBS model accept motion `limits`, which work with all solvers:
+
+- Limits can be specified for revolute, prismatic, cylindrical, point-line, point-plane and spherical joints. The limit of a spherical joint is a cone about the joint `axis`. Lock and universal joints, and bushings, do not support limits.
+- Each of `min` and `max` can be omitted. Each is either a number (a rigid limit) or an object with a `value` and a `cushion`, a zone before the limit with its own `stiffness` and `damping`. The limit of a spherical joint is compliant only and requires a cushion.
+- The limited coordinate is the motion of `body1` relative to `body2`, measured from the initial configuration, so the range must include 0.
+
+See `data/yaml/mbs/model_joint_limits.yaml` and the documentation of the YAML schema for MBS models.
+
+## [Fixed] SCARA industrial robot and its kinematics
+
+The screw of the SCARA robot models (`IndustrialRobotSCARA` and `IndustrialRobotSCARA_CAD`) now moves vertically and rotates as commanded; a positive setpoint of the fourth motor raises it. Its translational motor acted along a horizontal axis, and the passive joints between the forearm and the screw opposed both of its motors, so that the screw followed only part of a commanded translation or rotation.
+
+The analytical kinematics (`IndustrialKinematicsSCARA`), constructed with the coordinates of the markers of the robot, now matches the robot. `GetFK()` applied the elbow rotation at the shoulder. `GetIK()` returned a wrong vertical displacement for a robot base away from the origin, and wrong angles for a negative rotation of the tool.
+
+## [Fixed] Joint limits and prismatic motors in the URDF parser
+
+`ChParserURDF` now applies the limits of passive joints as defined by URDF, for the motion of the child link relative to its parent. The limits of revolute joints were mirrored: a range `[lower, upper]` was applied as `[-upper, -lower]`. A model with limits changed to compensate for this must go back to the URDF definition. The limits of prismatic joints had no effect. Actuated joints (motors) have no limits, as before.
+
+The motor of an actuated prismatic joint now acts along the joint axis; it moved the child link in a direction perpendicular to that axis. As for actuated revolute joints, a positive motor function moves the child link in the negative direction of the URDF joint.
+
+## [Fixed] Unilateral distance constraints with linear solvers
+
+The unilateral modes of `ChLinkDistance` (`UNILATERAL_MAXDISTANCE`, such as a rope, and `UNILATERAL_MINDISTANCE`) now work with the linear solvers, direct and Krylov, in the same way as the joint limits (see the next entry). Until now they required a VI solver: a linear solver held the distance at its imposed value at all times, so a slack rope jumped to its full length in the first step. The bilateral mode, and the unilateral modes with a VI solver, work as before.
+
+## [Fixed] Joint limits with linear solvers
+
+The limits of `ChLinkLock` joints (`LimitX()`, `LimitRz()`, etc.) now work with the linear solvers: the direct solvers (SparseLU, SparseQR, Pardiso MKL and MUMPS) and the Krylov solvers (MINRES, GMRES and BiCGSTAB). Until now, only the VI solvers (PSOR, APGD, BB, ADMM and the other `ChSolverVI` solvers) treated a limit as a stop. A linear solver enforced the lower and the upper limit at all times: a joint in its range jumped to the middle of the range with SparseQR, SparseLU failed on the singular system matrix, and the Krylov solvers diverged.
+
+With a linear solver, each stop is now either closed (the joint coordinate is held at the limit) or open for a whole step, as decided at the start of the step. A stop closes when the joint would reach the limit within the step at its current rate, and it opens again when its reaction pulled in the last two steps. With HHT, the joint stays at the limit after an impact, but its velocity and its reaction oscillate for some tens of steps. With Newmark, use some numerical damping (`SetGammaBeta()` with a gamma above 0.5): without it, the oscillation does not decay, and the stop may not open again. The VI solvers handle the limits as before.
+
+Other changes, with every solver:
+- The limits of a `ChLinkLockFree` joint work (before, the body passed through them or the simulation failed).
+- `GetReaction1()` and `GetReaction2()` return the correct torque for a joint at a rotation limit (before, it was too large by a factor of 1/cos(θ/2) at a joint angle θ) and for a joint at a translation limit away from the joint origin (before, the moment of the limit force was missing). The motion of the joint was not affected.
+- The reaction of a limit is correct with HHT (before, it was up to 1/(1+α) times too large, 25% with the default α = -0.2).
+- A system with joint limits can be saved in a checkpoint (before, saving failed).
+
+## [Changed] Explicit integrators with lumped masses
+
+Lumped masses and penalty constraints are now two separate settings. The mass lumping of the explicit integrators, which avoids the solution of a linear system, is selected by setting a `ChSolverLumped` solver in the system. The option of the integrator now only sets the penalty forces for the constraints: without a lumped-mass solver, a linear system is still solved. Code that called `SetDiagonalLumpingON()` needs both:
+
+```cpp
+integrator->SetConstraintsAsPenaltyON(Ck, Cr);
+sys.SetSolver(chrono_types::make_shared<ChSolverLumped>());
+```
+
+| Old name                                     | New name                                                  |
+| -------------------------------------------- | --------------------------------------------------------- |
+| ChTimestepperExplicit::SetDiagonalLumpingON  | rename: ChTimestepperExplicit::SetConstraintsAsPenaltyON  |
+| ChTimestepperExplicit::SetDiagonalLumpingOFF | rename: ChTimestepperExplicit::SetConstraintsAsPenaltyOFF |
+| ChLumpingParms                               | rename: ChConstrParms                                     |
+
+A class that overrides `StateSolve()` or `StateSolveA()` of an integrable object must update the type of the last argument to `ChConstrParms*`.
+
+The new `ChSolverLumpedPSOR` solver runs PSOR iterations with the lumped masses, so that it also accepts finite elements. With the new `ChTimestepperExplicitProjected`, which follows each step of an explicit integrator with a projection on the constraints, it supports joints and NSC contacts without penalty forces. See `demo_FEA_explicit_projected`.
+
+## [Changed] Serialization of enums and of tagged objects
+
+The macros that map an enum to the names written in an archive now take the name of the mapper, and the mapper is an object that can be used directly:
+
+```cpp
+CH_ENUM_MAPPER_BEGIN(MyEnum_mapper, MyEnum)  // was: CH_ENUM_MAPPER_BEGIN(MyEnum)
+CH_ENUM_VAL(VALUE_A)
+CH_ENUM_VAL(VALUE_B)
+CH_ENUM_MAPPER_END(MyEnum_mapper)            // was: CH_ENUM_MAPPER_END(MyEnum)
+
+archive_out << CHNVP(MyEnum_mapper(value), "value");  // was: MyEnum_mapper mapper; archive_out << CHNVP(mapper(value), "value");
+```
+
+The values passed to `CH_ENUM_VAL` must not be qualified with the name of the enum (`SPHERE`, not `Type::SPHERE`). The enums of the Chrono classes that had qualified values (for example the types of collision shapes, functions, geometries, link locks, solvers and integrators) are therefore written without the qualifier, and JSON and XML archives from earlier versions that contain these values no longer load. Binary archives store the enums as integers and are not affected.
+
+An archive can also identify objects by their tags, for models that are split over several processes or saved in parts:
+
+- `ChArchiveOut::SetUseGetTagAsID()` uses the value of `GetTag()`, where a class has this function, as the object ID in the archive, and `ExternalTags()` lists the tags of the objects to be saved only as references.
+- The `NVP_SHALLOW` and `NVP_SHALLOWCONTAINER` flags of `CHNVP` mark pointers and containers that are left out of an archive with `SetCutShallowPointers()` and `SetEmptyShallowContainers()`.
+- `ChArchiveSetUniqueTags` gives a unique tag to every object of a system, and `ChArchivePointerMap` collects the map between tags and objects (`chrono/serialization/ChArchiveUtils.h`).
+- `std::unordered_set` containers can be serialized.
+
+## [Fixed] Stiffness and damping of solid and bar elements
+
+Several errors in finite elements are fixed. Results change for the models that use them:
+
+- `ChElementHexaCorot_20`: the derivatives of the shape functions of the last four mid-edge nodes did not match the node numbering, which gave a wrong stiffness matrix.
+- `ChElementTetraCorot_10`: the mass-proportional part of the Rayleigh damping forces used the coefficient beta instead of alpha.
+- `ChElementTetraCorot_4`, `ChElementTetraCorot_10`, `ChElementHexaCorot_8` and `ChElementHexaCorot_20`: the damping matrix omitted the mass-proportional part of the Rayleigh damping when it was requested without the mass matrix.
+- `ChElementBar`: the geometric stiffness was divided by the initial length of the bar instead of its current length.
+- Constraints on the three nodes of a triangle (contacts on FEA meshes and `ChLinkNodeFace`): the product of the constraint Jacobian and a vector read the entries of the second node in place of those of the third, which affected the solvers that use this product, such as GMRES and MINRES.
+
+## [Added] Option to build without -march=native
+
+With GCC and Clang and `CH_USE_SIMD` on, Chrono is compiled with `-march=native`: the binaries use every instruction set of the build machine and may fail with an illegal instruction on another machine. The new CMake option `CH_SIMD_NATIVE` (default on, which keeps this behavior) turns this off. Chrono then detects the supported instruction sets one by one (AVX2, AVX, SSE, FMA, NEON) and compiles with explicit flags, such as `-mavx2 -msse4.2 -mfma`, as it does with MSVC. These lower levels can be disabled further with `SIMD_USE_AVX2` and `SIMD_USE_AVX`. The PyChrono conda packages for Linux and macOS are now built with `CH_SIMD_NATIVE` off, so that they run on machines other than the build machine.
+
+Only this detection defines the `CHRONO_HAS_SSE`, `CHRONO_HAS_AVX` and `CHRONO_HAS_FMA` macros in `ChConfig.h`, which enable the explicit SIMD code of the multicore math types (used by Chrono::Multicore and the multicore collision detection); a native build leaves them undefined. The FMA test of the detection, which always failed with GCC because of a malformed flag string, is fixed.
+
+## [Changed] Vector arguments passed by const reference
+
+The functions of the Chrono libraries that took a `std::vector` argument by value and only read it now take it by const reference, in the core and in all modules (for example `ChElementBeamIGA::SetNodesGenericOrder()`, `ChKRMBlock::SetVariables()`, `ChConstraintNgeneric::SetVariables()`, the constructors of the modal analyses, and the Chrono::Vehicle suspension test rigs). Calls to these functions do not change. A class that overrides one of the two virtual functions among them, `ChElementBeamIGA::SetNodesGenericOrder()` or `UpdateActuators()` of the suspension test rigs, must update its signature: without the `override` specifier, a function with the old signature is no longer called.
+
+## [Fixed] FSI-SPH solids that extend outside the active domains
+
+With active domains (`SetActiveDomain()`), the markers outside every active domain become inactive after the free-flow phase and are left out of the sorted marker arrays. This also happened to the BCE markers of rigid bodies and FEA meshes when an active domain (with its envelope) did not cover the whole solid. The BCE state updates and the force reductions still accessed these markers through the sort map, with stale indices: they overwrote the data of other markers or wrote out of bounds, which gave wrong FSI forces or an illegal memory access. The BCE markers of rigid bodies and FEA meshes are now always active. When the active domains cover the solids, the results do not change.
+
+## [Removed] ChLinkLockClearance
+
+The `ChLinkLockClearance` class (a revolute joint with radial clearance, built on `ChLinkLock`), which was marked as obsolete, is removed, together with the `CLEARANCE` value of `ChLinkLock::Type`. A revolute joint with clearance can be modeled with two bodies in contact, for example a pin in a hole.
+
+## [Added] Reactions of ChLinkRevoluteTranslational
+
+`ChLinkRevoluteTranslational` now reports its reactions. `GetReaction1()` and `GetReaction2()` returned zero, since the reactions were not implemented. The reaction force and torque on body 1 are expressed in link frame 1, at the revolute point; those on body 2 in link frame 2, at the translational point.
+
+## [Fixed] Transmission ratio of an elastic gear set from its radii
+
+`ChShaftsElasticGear::SetTransmissionRatioFromRadii()` set a positive transmission ratio for a pair of external gears and a negative one for a gear meshing with an internal gear, the opposite of the convention w2 = t*w1 of `ChShaftsElasticGear` and `ChShaftsGear`. External gears therefore co-rotated. The ratio is now t = -Ra/Rb for external gears, which counter-rotate, and t = Ra/Rb with an internal gear.
+
+## [Fixed] Reactions of the shaft-body constraints
+
+`ChShaftBodyRotation` and `ChShaftBodyTranslation` reported their reactions with the wrong sign: `GetTorqueReactionOnShaft()`, `GetTorqueReactionOnBody()`, `GetForceReactionOnShaft()` and `GetForceReactionOnBody()` returned the negative of the torque or force that the constraint applies to the shaft or to the body. They now return the applied reactions. The dynamics do not change, only the reported reactions and the values computed from them:
+
+- `GetChassisReactionTorque()` of the shaft-based engine and transmissions of Chrono::Vehicle (`ChEngineShafts`, `ChAutomaticTransmissionShafts`, `ChManualTransmissionShafts`) now returns the reaction torque on the chassis, as documented. It returned the reaction on the motor block (or transmission block) shaft, which has the opposite sign: when the engine applies a positive torque to the crankshaft, the reaction torque on the chassis is negative.
+- `GetInnerTorque1()` and `GetInnerTorque2()` of `ChLinkMotorRotationDriveline`, and `GetInnerForce1()`, `GetInnerForce2()` and `GetInnerTorque2()` of `ChLinkMotorLinearDriveline`, now return the reactions on the inner shafts, with the opposite sign. `GetMotorTorque()` and `GetMotorForce()` of these motors do not change: they return the torque or force on body 1, as the other motors do.
+
+## [Fixed] Transient Poisson problems with ChElementTetraCorot_4_P
+
+`ChElementTetraCorot_4_P`, the tetrahedron for scalar Poisson problems (thermal and electrostatic fields, `ChContinuumPoisson3D` materials), had the capacitance term c dP/dt in its damping matrix but not in its internal forces. Only the linearized Euler integrators, which take the damping force from the damping matrix, gave the transient solution: the Newton-based integrators (implicit Euler, HHT, and the others) jumped to the steady state in the first step, or nearly froze the field. The internal forces now include the capacitance term, with the same lumped capacitance as the damping matrix, so all implicit integrators solve the transient problem. For example, a node cooling with a time constant of 1 reaches 0.368 after one time constant with both Euler integrators and with HHT (exact: exp(-1) = 0.3679). The results of the linearized Euler integrators do not change.
+
+## [Fixed] Tangent matrices of the IGA beam element
+
+`ChElementBeamIGA` computes its stiffness and damping matrices by finite differences of its internal forces. The rotation of the first node, which is the reference for the interpolation of the section rotations, was read from the node instead of the perturbed state, so the stiffness columns of that rotation were about 3% off. In addition, the default increment of the finite differences, `ChElementBeamIGA::Delta`, was 1e-10, which left round-off errors of up to 1e-3 in the other columns. The reference rotation now comes from the evaluated state and the default increment is 1e-7, so all columns match the derivative of the internal forces to about 1e-6. The tangent matrices enter the Newton iterations of the implicit integrators and the single solve of the linearized Euler integrators, so results with IGA beams change slightly.
+
+## [Fixed] Damping matrix of the ANCF 3423 shell element
+
+`ChElementShellANCF_3423` condenses its enhanced assumed strain (EAS) parameters out of the element. With structural damping (`SetAlphaDamp`), these parameters depend on the strain rate, but the damping matrix left out their contribution: it differed from the velocity derivative of the internal force by about 13%. The damping matrix now includes it. The EAS parameters are also updated in every evaluation of the internal force; they were left unchanged when the EAS residual was below a fixed tolerance, so the force did not follow small changes of the state. The damping matrix now matches the derivative of the force, and the implicit integrators converge faster: the HHT Newton iterations of the orthotropic shell unit test drop from 773 to 270. The results of damped ANCF 3423 shells, such as the ANCF tires, change slightly.
+
+## [Fixed] Transverse normal strain of the ANCF 3423 shell element
+
+In the derivative of the transverse normal strain with respect to the nodal coordinates, `ChElementShellANCF_3423` took the transverse shear contribution from a single entry of its derivative instead of the entry of each coordinate, both in the internal forces and in their Jacobian. The strain itself was correct. The term is nonzero only where the director of the shell is not normal to the element midsurface, for example in curved meshes whose nodal directors follow the curved surface, such as those of the ANCF tires. In a homogeneous shear of an element whose reference director is tilted by 14 degrees, the internal force was 2.5% off and the stiffness 22% off. The results of such meshes change.
+
+## [Fixed] Convergence of the APGD solver
+
+Since Chrono 5.0.0, `ChSolverAPGD` used the gradient of its objective only in the projected gradient step: its line search, its backtracking step and its restart test left out the right-hand side of the problem. The solver still returned the best iterate it found, but it converged poorly. In a stack of five boxes, the boxes still moved at 1e-2 to 2e-2 after one second (about 5e-4 now), a box that should stick on an incline crept and rotated, and compliant contacts settled at 57% of the penetration that their compliance prescribes. With the correct gradient, the line search also needs fewer steps: the stack of boxes runs about three times faster.
+
+## [Fixed] Compliant NSC contacts with PSOR
+
+The iterative solvers that scale each constraint by its Schur complement (PSOR, PJacobi, Barzilai-Borwein, ChSolverLumpedPSOR, and the preconditioner of ADMM) give the three rows of an NSC contact a common Schur complement, since the projection on the friction cone needs the same scaling on the three rows. This common value was the average of the three Schur complements, compliance terms included. The compliance term of a compliant contact is on its normal row, so for a large enough compliance the average was much smaller than the Schur complement of that row, and PSOR over-relaxed it and did not converge: the normal multiplier stayed at zero and bodies fell through compliant contacts. For a sphere of mass 4.2 with a step of 1e-3, a compliance of 5e-6 was enough.
+
+The common value is now the average of the three Schur complements without their compliance terms, plus the largest compliance term. PSOR now gives compliant contacts the static penetration that their compliance prescribes, and the correct friction forces. The results of contacts without compliance do not change.
+
+## [Fixed] Objects conveyed by ChFeeder
+
+`ChFeeder` imposes the conveying speed through the tangential rows of the NSC contacts with the feeder object. It overwrote the entries of these contacts in the constraint vector, including the term that closes the gap in the normal row, so the conveyed objects stayed at the distance at which their contacts were first detected, up to the collision envelope above the feeder surface. They now rest on it.
+
+## [Fixed] Restitution and compliance of NSC contacts
+
+Three defects of the NSC contacts (`ChContactNSC`) are fixed:
+
+- The minimum rebound speed (`ChSystemNSC::SetMinBounceSpeed`) was left uninitialized when this setting moved to `ChContactContainerNSC` in Chrono 9.0.0, and a copy of a system did not keep it. Its documented default, 0.15, is restored. A contact material has a default coefficient of restitution of 0.4, so this threshold applies to every NSC contact whose restitution was not set to 0: without it, contacts that should settle bounce instead. For example, a stack of five boxes with the default materials and a step of 1e-3 still moved at about 0.1 after one second, and moves at about 3e-4 with the threshold.
+- A contact with restitution now bounces if the gap between the two shapes closes within the step at the approach speed. The test used the rebound speed (the coefficient of restitution times the approach speed), so a contact detected at a gap between these two distances first settled, which slowed the shapes down, and then bounced at a lower speed. The effective coefficient of restitution depended on the step size and on the gap at detection: a sphere dropped with a coefficient of 0.5 rebounded with a ratio of 0.39 with a step of 1e-3.
+- The contact container reuses its contact objects from one step to the next, and a contact object set its compliance terms only for compliant contacts. A rigid contact could therefore keep the compliance of the compliant contact that last used the same object.
+
+The results of NSC models change, in particular those of models with restitution or compliant contacts, and of models that did not call `SetMinBounceSpeed`.
+
+## [Fixed] Constraints between fixed or sleeping bodies
+
+A constraint whose variables are all inactive, such as a joint between two fixed bodies or a contact between a body that was put to sleep and a fixed body, has an empty Jacobian row. The solvers handled such a row badly: ADMM with its diagonal preconditioner returned NaN for the whole system, PSOR and PJacobi divided by its zero Schur complement, Barzilai-Borwein returned a wrong solution, and SparseLU failed to factorize the system matrix. With sleeping bodies and PSOR, the NaN multiplier of such a contact spread to the bodies when they woke up.
+
+Such a constraint now stays in the system, so that the numbering of the constraints does not change, but it takes no part in the solution: its multiplier is zero. Each time the constraints are inserted, the system descriptor marks these constraints as decoupled (`ChConstraint::IsDecoupled()`), based on the new virtual function `ChConstraint::HasActiveVariables()`, and enters them in the system with a unit compliance and a zero right-hand side. The iterative solvers that update one constraint at a time (PSOR, PJacobi and the lumped PSOR) skip them.
+
+`ChSystemDescriptor::SchurComplementUpdateConstraints` also updates every active constraint now. When inactive constraints were in the list, for example after `ChSystem::RemoveRedundantConstraints`, the last active constraints (typically contacts) kept a stale or zero Schur complement, and the iterative solvers turned them into NaN.
+
+## [Fixed] Jacobian of the revolute-spherical joint
+
+`ChLinkRevoluteSpherical` keeps the spherical point on body 2 in the plane through the revolute point normal to the revolute axis of body 1, `dot(dir1, pos2 - pos1) = 0`. The Jacobian of this constraint with respect to the rotation of body 1 left out the rotation of the axis `dir1`, so the joint drifted whenever body 1 rotated. It now includes both the motion of the revolute point and the rotation of the axis, and matches the derivative of the constraint; the joint was already exact when body 1 is fixed.
+
+In Chrono::Vehicle, this joint connects the chassis (body 1) to the steering link of the Pitman arm steering mechanisms (`ChPitmanArm` and `ChPitmanArmShafts`). For an HMMWV turning at 10 m/s, the largest violation of the joint dropped from 8.4e-2 m to 1.9e-4 m with `ChPitmanArmShafts`; with `ChPitmanArm`, the violation was small, but the path of the vehicle after 8 s in the turn changes by about 0.6 m.
+
+## [Fixed] Truss term of the angled shaft gearbox
+
+`ChShaftsGearboxAngled` imposes its transmission ratio on the speeds of the two shafts relative to the truss body, `t0 * (w1 - wt.dir1) = w2 - wt.dir2`, where `wt` is the angular velocity of the truss. The truss term of the constraint had the wrong sign, so a gearbox on a rotating truss drove its shafts: a gearbox turning rigidly with its truss did not stay at rest relative to it. The constraint Jacobian, the velocity residual and `GetTorqueReactionOnBody()` now use `dir2 - t0 * dir1`, as `ChShaftsGearbox` does for a single direction. `Initialize()` also normalizes the two shaft directions, as `SetShaftDirection1()` and `SetShaftDirection2()` already did.
+
+In Chrono::Vehicle, the angled gearbox is the conical gear of all shaft-based drivelines (`ChShaftsDriveline2WD`, `ChShaftsDriveline4WD`, `ChShaftsDriveline6WD`, `ChShaftsDriveline8WD` and the tracked `ChTrackDrivelineBDS`), with the chassis as truss. Results of vehicles with these drivelines change whenever the chassis pitches or rolls. For an HMMWV with the 4WD shafts driveline accelerating from rest and braking, the error in the speed relation of the conical gears dropped from 0.4 rad/s to 0.02 rad/s, and the peak pitch rate of the chassis rose from 0.21 rad/s to 0.29 rad/s.
+
+## [Fixed] Loads on fixed nodes and loads with numerical Jacobians
+
+The generic loads `ChLoad`, `ChLoadCustom` and `ChLoadCustomMultiple` now apply their forces to the right nodes when the loaded object has fixed nodes. The load vector of an object holds one block per node, fixed nodes included, but `ChLoad` and `ChLoadCustom` skipped the rows of a fixed node when adding the vector to the system: every node after a fixed one received the force computed for the node before it, and the force computed for the last node was lost. This affected, for example, `ChLoaderGravity` and `ChLoaderPressure` on FEA elements or element faces with a fixed node, and any custom load on such an element. The products with a load mass matrix (`LoadIntLoadResidual_Mv`, `LoadIntLoadLumpedMass_Md`) had the same error in all three classes, including `ChLoadCustomMultiple` on a fixed body, for example a body-body load attached to a fixed ground; its force was already applied correctly.
+
+Loads on a single fixed node had a similar error. A fixed `ChNodeFEAxyz` (and the nodes derived from it) or `ChNodeFEAxyzrot` reported its block of coordinates as active, and a fixed node shares its offset with the next node of its mesh, so a load on a fixed node acted on the next node instead. For example, a spring or bushing between a free node and a fixed node also pushed the node after the fixed one, and a bushing from a fixed `ChNodeFEAxyzrot` placed first in its mesh had no effect on the free node. Loads on objects without fixed nodes are not affected.
+
+A stiff load whose Jacobian is computed by finite differences (`ChLoad`, `ChLoadCustom` and `ChLoadCustomMultiple`, for example the bushings) now keeps its load vector, and the values it reports (such as the force of a bushing), at the current state. They were left at the last perturbed state of the Jacobian evaluation, which shifted the force by the perturbation times the velocity derivative of the force.
 
 ## [Fixed] Damping counted twice by the linearized Euler integrators
 

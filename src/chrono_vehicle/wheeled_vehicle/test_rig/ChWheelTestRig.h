@@ -370,7 +370,7 @@ class CH_VEHICLE_API ChWheelTestRig {
         fsi::sph::ChFsiFluidSystemSPH::SoilProperties mat_props;  ///< soil properties
         double step_cfd;                                          ///< SPH (CFD) step size; if not positive, the multibody step size is used (default: 0)
         int sides;                                                ///< patch sides with boundary BCE markers, as BoxSide flags (default: all but the top)
-        bool depth_based_pressure;                                ///< initialize particle pressures from their depth below the patch surface (default: false)
+        bool depth_based_pressure;                                ///< initialize particle pressures from their depth below the patch surface (default: true)
     };
 
     /// Enable use of CRM terrain.
@@ -412,15 +412,23 @@ class CH_VEHICLE_API ChWheelTestRig {
     /// In TEST mode, this delay is measured after the wheel bottom point reaches the terrain height.
     void SetTimeDelay(double delay) { m_time_delay = delay; }
 
-    /// Set the duration of the initial terrain settling phase (TEST mode only).
-    /// During this phase, the wheel is held above the terrain and the drop phase starts at its end. For CRM terrain, the
-    /// FSI active domains are disabled during settling, so that all SPH particles settle (not only those near the wheel).
-    /// By default (or if a negative value is specified), the settling time is 0.5 s for CRM and granular terrain and 0
-    /// for rigid and SCM terrain.
-    void SetSettlingTime(double time) { m_settling_time = time; }
+    /// Set the maximum duration of the initial terrain settling phase (TEST mode only).
+    /// During this phase, the wheel is held above the terrain and the drop phase starts at its end. A value of zero
+    /// disables the settling phase.
+    /// - For CRM terrain, the settling phase ends when the soil is at rest, but no later than the specified time. By
+    ///   default (or if a negative value is specified), this limit is set from the properties of the soil (see
+    ///   CRMTerrain::EnableSettling). The FSI active domains are disabled during settling, so that all SPH particles
+    ///   settle (not only those near the wheel).
+    /// - For all other terrain types, the settling phase always lasts for the specified time. By default (or if a negative
+    ///   value is specified), this is 0.5 s for granular terrain and 0 for rigid and SCM terrain.
+    void SetSettlingTime(double time) { m_max_settling_time = time; }
+
+    /// Return true during the initial terrain settling phase (TEST mode only).
+    bool IsSettling() const { return m_settling; }
 
     /// Get the duration of the initial terrain settling phase (TEST mode only).
-    double GetSettlingTime() const;
+    /// During the settling phase, this is the time elapsed since its start.
+    double GetSettlingTime() const { return m_settling_time; }
 
     /// Get time delay after which measurements are calculated.
     /// After the drop phase (TEST mode only), this value is set to the input time delay increased by the wheel drop
@@ -579,7 +587,11 @@ class CH_VEHICLE_API ChWheelTestRig {
     double m_normal_load;  ///< desired normal load
     double m_total_mass;   ///< total sprung mass
     double m_time_delay;   ///< time delay before applying external load
-    double m_settling_time;  ///< terrain settling time before the drop phase (negative: terrain-type default)
+
+    double m_max_settling_time;  ///< maximum duration of the terrain settling phase (negative: terrain-type default)
+    double m_settling_time;      ///< duration of the terrain settling phase (elapsed time while settling)
+    bool m_settling;             ///< is the terrain currently settling?
+    double m_drop_speed;         ///< wheel lowering speed during the drop phase
 
     TerrainType m_terrain_type;               ///< terrain type
     double m_terrain_offset;                  ///< Y coordinate of wheel center

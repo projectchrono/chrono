@@ -12,21 +12,13 @@
 // Authors: Alessandro Tasora, Radu Serban
 // =============================================================================
 
+#include "chrono/input_output/ChCheckpointBlock.h"
 #include "chrono/physics/ChLinkLimit.h"
 
 namespace chrono {
 
 ChLinkLimit::ChLinkLimit()
-    : m_active(false),
-      m_penalty_only(false),
-      m_max(1),
-      m_min(-1),
-      m_maxCushion(0),
-      m_minCushion(0),
-      m_Kmax(1000),
-      m_Kmin(1000),
-      m_Rmax(100),
-      m_Rmin(100) {
+    : m_linear(false), m_active(false), m_penalty_only(false), m_max(1), m_min(-1), m_maxCushion(0), m_minCushion(0), m_Kmax(1000), m_Kmin(1000), m_Rmax(100), m_Rmin(100) {
     // Default: no modulation
     m_Kmax_modul = chrono_types::make_shared<ChFunctionConst>(1);
     m_Kmin_modul = chrono_types::make_shared<ChFunctionConst>(1);
@@ -39,6 +31,10 @@ ChLinkLimit::ChLinkLimit()
 }
 
 ChLinkLimit::ChLinkLimit(const ChLinkLimit& other) {
+    m_lower = other.m_lower;
+    m_upper = other.m_upper;
+    m_linear = other.m_linear;
+
     m_active = other.m_active;
     m_penalty_only = other.m_penalty_only;
 
@@ -58,7 +54,77 @@ ChLinkLimit::ChLinkLimit(const ChLinkLimit& other) {
     m_polarMax_funct = std::shared_ptr<ChFunction>(other.m_polarMax_funct->Clone());
 }
 
+void ChLinkLimit::Stop::Decide(bool new_step, double gap, double gap_dt, double step) {
+    if (new_step || restart) {
+        prev_closed = closed && !restart;
+        prev_pulled = pulled && !restart;
+        prev_reaction = reaction;
+        restart = false;
+    }
+
+    if (!prev_closed) {
+        // Close if the gap would close within the step
+        closed = gap + step * gap_dt <= 0;
+        pulled = false;
+    } else {
+        // Open if the reaction pulled in the last two steps. One step is not enough: after an impact, the reaction can
+        // alternate in sign for a few steps (with HHT).
+        pulled = prev_reaction < 0;
+        closed = !(pulled && prev_pulled);
+    }
+
+    if (!closed) {
+        pulled = false;
+        reaction = 0;
+    }
+}
+
+void ChLinkLimit::Stop::Save(ChCheckpointWriter& writer) const {
+    writer.Write(restart);
+    writer.Write(closed);
+    writer.Write(pulled);
+    writer.Write(prev_closed);
+    writer.Write(prev_pulled);
+    writer.Write(prev_reaction);
+    writer.Write(reaction);
+}
+
+void ChLinkLimit::Stop::Load(ChCheckpointReader& reader) {
+    reader.Read(restart);
+    reader.Read(closed);
+    reader.Read(pulled);
+    reader.Read(prev_closed);
+    reader.Read(prev_pulled);
+    reader.Read(prev_reaction);
+    reader.Read(reaction);
+}
+
+void ChLinkLimit::SaveInternalState(ChCheckpointWriter& writer) const {
+    writer.Write(m_linear);
+    m_lower.Save(writer);
+    m_upper.Save(writer);
+}
+
+void ChLinkLimit::LoadInternalState(ChCheckpointReader& reader) {
+    reader.Read(m_linear);
+    m_lower.Load(reader);
+    m_upper.Load(reader);
+}
+
+void ChLinkLimit::SetActive(bool val) {
+    if (val != m_active)
+        RestartStops();
+    m_active = val;
+}
+
+void ChLinkLimit::RestartStops() {
+    m_lower.restart = true;
+    m_upper.restart = true;
+}
+
 void ChLinkLimit::SetMax(double val) {
+    if (val != m_max)
+        RestartStops();
     m_max = val;
     if (m_max < m_min)
         m_min = m_max;
@@ -70,6 +136,8 @@ void ChLinkLimit::SetMax(double val) {
 }
 
 void ChLinkLimit::SetMin(double val) {
+    if (val != m_min)
+        RestartStops();
     m_min = val;
     if (m_min > m_max)
         m_max = m_min;

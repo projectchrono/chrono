@@ -33,6 +33,8 @@ class CH_MODELS_API IndustrialKinematicsSCARA : public IndustrialKinematics {
     IndustrialKinematicsSCARA(){};
 
     /// Build model from joints absolute coordinates and link lengths.
+    /// The joint coordinates are those of the markers of the robot model (base, base-biceps, biceps-forearm, forearm-screw
+    /// and TCP), with the arm straight along the X axis of the base.
     IndustrialKinematicsSCARA(
         const std::array<ChCoordsysd, 5>&
             joints_abs_coord,  ///< joints starting absolute coordinates (assume rotation about local Z axes)
@@ -63,8 +65,6 @@ class CH_MODELS_API IndustrialKinematicsSCARA : public IndustrialKinematics {
     std::array<ChCoordsysd, 5> m_joints_rel_coord;      ///< joints starting relative coordinates
     std::array<double, 5> m_lengths = {0, 0, 0, 0, 0};  ///< robot arm lengths (H, L1, L2, D, L3)
     bool m_right_elbow = true;                          ///< choose right/left elbow IK solution
-    ChQuaternion<> m_TCP_rot0;                          ///< initial TCP rotation
-    ChVector3d m_TCP_offset0;                           ///< initial TCP vertical offset from base
 };
 
 /// @} robot_models_industrial

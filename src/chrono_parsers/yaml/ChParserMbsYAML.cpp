@@ -26,6 +26,8 @@
 #include "chrono/assets/ChVisualShapeCylinder.h"
 #include "chrono/assets/ChVisualShapePointPoint.h"
 
+#include "chrono/functions/ChFunctionConst.h"
+
 #include "chrono/physics//ChSystemNSC.h"
 #include "chrono/physics//ChSystemSMC.h"
 #include "chrono/physics/ChLinkMotorLinearPosition.h"
@@ -441,6 +443,23 @@ void ChParserMbsYAML::LoadJoints(const YAML::Node& joints) {
         if (joints[i]["bushing_data"]) {
             joint.bdata = ReadBushingData(joints[i]["bushing_data"]);
             joint.is_kinematic = false;
+        }
+
+        if (joints[i]["limits"]) {
+            if (!joint.is_kinematic) {
+                cerr << "Joint '" << name << "': limits cannot be specified for a bushing" << endl;
+                throw std::runtime_error("Joint limits specified for a bushing");
+            }
+            if (joint.type == ChJoint::Type::SPHERICAL && !joints[i]["axis"]) {
+                cerr << "Joint '" << name << "': the limits of a spherical joint require an axis" << endl;
+                throw std::runtime_error("Limits of a spherical joint specified without an axis");
+            }
+            try {
+                joint.limits = ReadJointLimits(joints[i]["limits"], joint.type);
+            } catch (const std::exception& e) {
+                cerr << "Joint '" << name << "': " << e.what() << endl;
+                throw;
+            }
         }
 
         joint.frame = ReadJointFrame(joints[i]);
@@ -1282,6 +1301,12 @@ int ChParserMbsYAML::Populate(ChSystem& sys, const ChFramed& model_frame, const 
                                                         body2,                            //
                                                         model_frame * item.second.frame,  //
                                                         item.second.bdata);
+        if (!item.second.limits.empty()) {
+            auto link = std::dynamic_pointer_cast<ChLinkLock>(joint->GetAsLink());
+            ChAssertAlways(link);
+            for (const auto& limit : item.second.limits)
+                limit.Apply(*link);
+        }
         if (joint->IsKinematic()) {
             sys.AddLink(joint->GetAsLink());
             m_output_components.joints.push_back(joint->GetAsLink());
@@ -1964,6 +1989,8 @@ ChParserMbsYAML::BodyParams::BodyParams()
       inertia_moments(ChVector3d(1)),
       inertia_products(ChVector3d(0)) {}
 
+ChParserMbsYAML::JointStopParams::JointStopParams() : is_active(false), value(0), cushion(0), stiffness(0), damping(0) {}
+
 ChParserMbsYAML::JointParams::JointParams() : type(ChJoint::Type::LOCK), body1(""), body2(""), frame(ChFramed(VNULL, QUNIT)), bdata(nullptr), is_kinematic(true) {}
 
 ChParserMbsYAML::DistanceConstraintParams::DistanceConstraintParams() : body1(""), body2(""), point1(VNULL), point2(VNULL) {}
@@ -2026,6 +2053,21 @@ void ChParserMbsYAML::BodyParams::PrintInfo(const std::string& name) const {
     PrintGeometry(*geometry);
 }
 
+void ChParserMbsYAML::JointStopParams::PrintInfo(const std::string& label) const {
+    if (!is_active)
+        return;
+    cout << "       " << label << ": " << value;
+    if (cushion > 0)
+        cout << " (cushion: " << cushion << ", stiffness: " << stiffness << ", damping: " << damping << ")";
+    cout << endl;
+}
+
+void ChParserMbsYAML::JointLimitParams::PrintInfo() const {
+    cout << "     limits (" << name << ")" << endl;
+    lower.PrintInfo("min");
+    upper.PrintInfo("max");
+}
+
 void ChParserMbsYAML::JointParams::PrintInfo(const std::string& name) const {
     cout << "  name:           " << name << endl;
     cout << "     type:        " << ChJoint::GetTypeString(type);
@@ -2033,6 +2075,8 @@ void ChParserMbsYAML::JointParams::PrintInfo(const std::string& name) const {
     cout << "     body1:       " << body1 << endl;
     cout << "     body2:       " << body2 << endl;
     cout << "     joint frame: " << frame.GetPos() << " | " << frame.GetRot() << endl;
+    for (const auto& limit : limits)
+        limit.PrintInfo();
 }
 
 void ChParserMbsYAML::DistanceConstraintParams::PrintInfo(const std::string& name) const {
@@ -2224,8 +2268,17 @@ ChFramed ChParserMbsYAML::ReadJointFrame(const YAML::Node& a) {
 
     switch (ReadJointType(a["type"])) {
         case ChJoint::Type::LOCK:
-        case ChJoint::Type::SPHERICAL:
             rot = QUNIT;
+            break;
+        case ChJoint::Type::SPHERICAL:
+            // Optional axis, used only for limits
+            if (a["axis"]) {
+                auto axis = ReadVector(a["axis"]);
+                axis.Normalize();
+                ChMatrix33d R;
+                R.SetFromAxisX(axis);
+                rot = R.GetQuaternion();
+            }
             break;
         case ChJoint::Type::REVOLUTE:
         case ChJoint::Type::PRISMATIC:
@@ -2257,6 +2310,187 @@ ChFramed ChParserMbsYAML::ReadJointFrame(const YAML::Node& a) {
     //// TODO - POINTLINE, POINTPLANE
 
     return ChFramed(pos, rot);
+}
+
+// Report an error in the specification of joint limits.
+static void JointLimitsError(const std::string& message) {
+    throw std::runtime_error("Invalid joint limits: " + message);
+}
+
+// Check that the given node is a map that contains only the specified keys.
+static void CheckJointLimitsKeys(const YAML::Node& a, const std::vector<std::string>& keys, const std::string& name) {
+    if (!a.IsMap() || a.size() == 0)
+        JointLimitsError("invalid specification for " + name);
+    for (const auto& item : a) {
+        auto key = item.first.as<std::string>();
+        if (std::find(keys.begin(), keys.end(), key) == keys.end())
+            JointLimitsError("unknown property '" + key + "' for " + name);
+    }
+}
+
+std::vector<ChParserMbsYAML::JointLimitParams> ChParserMbsYAML::ReadJointLimits(const YAML::Node& a, ChJoint::Type type) {
+    using Coordinate = JointLimitParams::Coordinate;
+
+    std::vector<JointLimitParams> limits;
+
+    // Limits of a joint with several coordinates, each specified under its own key
+    auto read_coordinates = [&](const std::vector<std::pair<std::string, Coordinate>>& coordinates) {
+        std::vector<std::string> keys;
+        for (const auto& c : coordinates)
+            keys.push_back(c.first);
+        CheckJointLimitsKeys(a, keys, "a joint of type " + ChJoint::GetTypeString(type));
+        for (const auto& c : coordinates) {
+            if (a[c.first])
+                limits.push_back(ReadCoordinateLimits(a[c.first], c.second, c.first));
+        }
+    };
+
+    switch (type) {
+        case ChJoint::Type::REVOLUTE:
+            limits.push_back(ReadCoordinateLimits(a, Coordinate::RZ, "rotation"));
+            break;
+        case ChJoint::Type::PRISMATIC:
+            limits.push_back(ReadCoordinateLimits(a, Coordinate::Z, "translation"));
+            break;
+        case ChJoint::Type::CYLINDRICAL:
+            read_coordinates({{"translation", Coordinate::Z}, {"rotation", Coordinate::RZ}});
+            break;
+        case ChJoint::Type::SPHERICAL:
+            limits.push_back(ReadCoordinateLimits(a, Coordinate::CONE, "cone angle"));
+            break;
+        case ChJoint::Type::POINTLINE:
+            limits.push_back(ReadCoordinateLimits(a, Coordinate::X, "translation"));
+            break;
+        case ChJoint::Type::POINTPLANE:
+            read_coordinates({{"x", Coordinate::X}, {"y", Coordinate::Y}});
+            break;
+        default:
+            JointLimitsError("not supported for a joint of type " + ChJoint::GetTypeString(type));
+    }
+
+    return limits;
+}
+
+ChParserMbsYAML::JointLimitParams ChParserMbsYAML::ReadCoordinateLimits(const YAML::Node& a, JointLimitParams::Coordinate coordinate, const std::string& name) {
+    bool is_cone = coordinate == JointLimitParams::Coordinate::CONE;
+    bool is_angle = is_cone || coordinate == JointLimitParams::Coordinate::RZ;
+
+    if (is_cone)
+        CheckJointLimitsKeys(a, {"max"}, name);
+    else
+        CheckJointLimitsKeys(a, {"min", "max"}, name);
+
+    JointLimitParams limits;
+    limits.coordinate = coordinate;
+    limits.name = name;
+    if (a["min"])
+        limits.lower = ReadJointStop(a["min"], is_angle);
+    if (a["max"])
+        limits.upper = ReadJointStop(a["max"], is_angle);
+
+    // The joint coordinate is 0 in the initial configuration
+    if (limits.lower.value > 0 || limits.upper.value < 0)
+        JointLimitsError("the range of the " + name + " must include the initial configuration (min <= 0 <= max)");
+    if (is_angle && (limits.lower.value < -CH_PI || limits.upper.value > CH_PI))
+        JointLimitsError("the " + name + " must be between -180 and 180 degrees");
+
+    if (is_cone) {
+        // Chrono has no rigid limit for the cone angle
+        if (limits.upper.cushion == 0)
+            JointLimitsError("the " + name + " requires a cushion");
+        if (limits.upper.cushion > limits.upper.value)
+            JointLimitsError("the cushion of the " + name + " is wider than its range");
+    } else if (limits.lower.is_active && limits.upper.is_active) {
+        double range = limits.upper.value - limits.lower.value;
+        if (range <= 0)
+            JointLimitsError("empty range for the " + name);
+        if (limits.lower.cushion + limits.upper.cushion > range)
+            JointLimitsError("the cushions of the " + name + " are wider than its range");
+    }
+
+    return limits;
+}
+
+ChParserMbsYAML::JointStopParams ChParserMbsYAML::ReadJointStop(const YAML::Node& a, bool is_angle) {
+    JointStopParams stop;
+    stop.is_active = true;
+
+    if (a.IsScalar()) {
+        // Rigid limit
+        stop.value = a.as<double>();
+    } else {
+        CheckJointLimitsKeys(a, {"value", "cushion", "stiffness", "damping"}, "min or max");
+        if (!a["value"])
+            JointLimitsError("missing value for min or max");
+        stop.value = a["value"].as<double>();
+        if (a["cushion"] || a["stiffness"] || a["damping"]) {
+            if (!a["cushion"] || !a["stiffness"])
+                JointLimitsError("a compliant limit requires both cushion and stiffness");
+            stop.cushion = a["cushion"].as<double>();
+            stop.stiffness = a["stiffness"].as<double>();
+            if (a["damping"])
+                stop.damping = a["damping"].as<double>();
+            if (stop.cushion <= 0 || stop.stiffness <= 0 || stop.damping < 0)
+                JointLimitsError("cushion and stiffness must be positive, and damping cannot be negative");
+        }
+    }
+
+    if (is_angle && m_use_degrees) {
+        stop.value *= CH_DEG_TO_RAD;
+        stop.cushion *= CH_DEG_TO_RAD;
+    }
+
+    return stop;
+}
+
+void ChParserMbsYAML::JointLimitParams::Apply(ChLinkLock& link) const {
+    ChLinkLimit* limit = nullptr;
+    switch (coordinate) {
+        case Coordinate::X:
+            limit = &link.LimitX();
+            break;
+        case Coordinate::Y:
+            limit = &link.LimitY();
+            break;
+        case Coordinate::Z:
+            limit = &link.LimitZ();
+            break;
+        case Coordinate::RZ:
+            limit = &link.LimitRz();
+            break;
+        case Coordinate::CONE:
+            limit = &link.LimitRp();
+            break;
+    }
+
+    limit->SetActive(true);
+
+    if (coordinate == Coordinate::CONE) {
+        // Purely compliant limit: the force keeps increasing past the limit value
+        limit->SetPenalty(true);
+        limit->SetMax(upper.value);
+        limit->SetPolarAngleModulationMax(chrono_types::make_shared<ChFunctionConst>(upper.value));
+        limit->SetMaxCushion(upper.cushion);
+        limit->SetSpringCoefficientMax(upper.stiffness);
+        limit->SetDampingCoefficientMax(upper.damping);
+        return;
+    }
+
+    // Value for an end without a limit
+    double no_limit = coordinate == Coordinate::RZ ? CH_PI : 1e20;
+
+    limit->SetMin(lower.is_active ? lower.value : -no_limit);
+    limit->SetMax(upper.is_active ? upper.value : +no_limit);
+    limit->SetMinCushion(lower.cushion);
+    limit->SetMaxCushion(upper.cushion);
+    limit->SetSpringCoefficientMin(lower.stiffness);
+    limit->SetSpringCoefficientMax(upper.stiffness);
+    limit->SetDampingCoefficientMin(lower.damping);
+    limit->SetDampingCoefficientMax(upper.damping);
+
+    // No constraint at an end without a limit
+    limit->constr_lower.SetActive(lower.is_active);
+    limit->constr_upper.SetActive(upper.is_active);
 }
 
 std::shared_ptr<ChJoint::BushingData> ChParserMbsYAML::ReadBushingData(const YAML::Node& bd) {

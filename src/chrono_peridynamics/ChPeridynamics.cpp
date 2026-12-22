@@ -259,17 +259,16 @@ void ChPeridynamics::FillBox(
             }
 }
 
-void ChPeridynamics::FillBox(
-    std::vector<std::pair<std::shared_ptr<ChMatterPeriBase>, double>>
-        v_mmatter,  ///< {matters,x_thickness} pairs to be used for layers. Must be added too to this, via AddMatter().
-    const ChVector3d size,           ///< x,y,z sizes of the box to fill (better if integer multiples of spacing)
-    const double spacing,            ///< the spacing between two near nodes
-    const double initial_density,    ///< density of the material inside the box, for initialization of node's masses
-    const ChCoordsys<> boxcoords,    ///< position and rotation of the box
-    const double horizon_sfactor,    ///< the radius of horizon of the particle is 'spacing' multiplied this value
-    const double collision_sfactor,  ///< the radius of collision shape (sphere) of the particle is 'spacing' multiplied
-                                     ///< this value
-    const double randomness)         ///< randomness of the initial distribution lattice, 0...1
+void ChPeridynamics::FillBox(const std::vector<std::pair<std::shared_ptr<ChMatterPeriBase>, double>>&
+                                 v_mmatter,                   ///< {matters,x_thickness} pairs to be used for layers. Must be added too to this, via AddMatter().
+                             const ChVector3d size,           ///< x,y,z sizes of the box to fill (better if integer multiples of spacing)
+                             const double spacing,            ///< the spacing between two near nodes
+                             const double initial_density,    ///< density of the material inside the box, for initialization of node's masses
+                             const ChCoordsys<> boxcoords,    ///< position and rotation of the box
+                             const double horizon_sfactor,    ///< the radius of horizon of the particle is 'spacing' multiplied this value
+                             const double collision_sfactor,  ///< the radius of collision shape (sphere) of the particle is 'spacing' multiplied
+                                                              ///< this value
+                             const double randomness)         ///< randomness of the initial distribution lattice, 0...1
 {
     int samples_x = (int)(size.x() / spacing);
     int samples_y = (int)(size.y() / spacing);

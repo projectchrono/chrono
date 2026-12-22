@@ -79,7 +79,7 @@ The `initial_states` key, if present, specifies:
 
 | Property | Description | Type | Available Values | Required | Default | 
 |----------|-------------|------|------------------|----------|---------|
-| `depth_based_pressure` | Whether to initialize particle pressure from hydrostatic depth | boolean | -- | No | `false` |
+| `depth_based_pressure` | Whether to initialize particle pressure from hydrostatic depth | boolean | -- | No | `false` (`true` for a [wheel test rig terrain](@ref YAML_wheel_rig_terrain_crm)) |
 | `zero_height` | Height of the zero-pressure level | double | -- | Yes, if `depth_based_pressure` is present | -- |
 | `initial_velocity` | Uniform initial velocity applied to all SPH particles | array[3] | -- | No | [0, 0, 0] |
 

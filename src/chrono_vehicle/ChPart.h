@@ -179,39 +179,39 @@ class CH_VEHICLE_API ChPart {
     virtual std::vector<std::shared_ptr<ChBody>> GetBodyList() const { return m_components.bodies; }
 
     /// Export the list of bodies to the specified JSON document.
-    void ExportBodyList(rapidjson::Document& jsonDocument, std::vector<std::shared_ptr<ChBody>> bodies) const;
+    void ExportBodyList(rapidjson::Document& jsonDocument, const std::vector<std::shared_ptr<ChBody>>& bodies) const;
 
     /// Export the list of shafts to the specified JSON document.
-    void ExportShaftList(rapidjson::Document& jsonDocument, std::vector<std::shared_ptr<ChShaft>> shafts) const;
+    void ExportShaftList(rapidjson::Document& jsonDocument, const std::vector<std::shared_ptr<ChShaft>>& shafts) const;
 
     /// Export the list of joints to the specified JSON document.
-    void ExportJointList(rapidjson::Document& jsonDocument, std::vector<std::shared_ptr<ChLink>> joints) const;
+    void ExportJointList(rapidjson::Document& jsonDocument, const std::vector<std::shared_ptr<ChLink>>& joints) const;
 
     /// Export the list of shaft couples to the specified JSON document.
-    void ExportCouplesList(rapidjson::Document& jsonDocument, std::vector<std::shared_ptr<ChShaftsCouple>> couples) const;
+    void ExportCouplesList(rapidjson::Document& jsonDocument, const std::vector<std::shared_ptr<ChShaftsCouple>>& couples) const;
 
     /// Export the list of shaft-body constraints to the specified JSON document.
     void ExportShaftBodyConstraintList(rapidjson::Document& jsonDocument,
-                                       std::vector<std::shared_ptr<ChShaftBodyRotation>> rot_constraints,
-                                       std::vector<std::shared_ptr<ChShaftBodyTranslation>> trans_constraints) const;
+                                       const std::vector<std::shared_ptr<ChShaftBodyRotation>>& rot_constraints,
+                                       const std::vector<std::shared_ptr<ChShaftBodyTranslation>>& trans_constraints) const;
 
     /// Export the list of markers to the specified JSON document.
-    void ExportMarkerList(rapidjson::Document& jsonDocument, std::vector<std::shared_ptr<ChMarker>> markers) const;
+    void ExportMarkerList(rapidjson::Document& jsonDocument, const std::vector<std::shared_ptr<ChMarker>>& markers) const;
 
     /// Export the list of translational springs to the specified JSON document.
-    void ExportLinSpringList(rapidjson::Document& jsonDocument, std::vector<std::shared_ptr<ChLinkTSDA>> springs) const;
+    void ExportLinSpringList(rapidjson::Document& jsonDocument, const std::vector<std::shared_ptr<ChLinkTSDA>>& springs) const;
 
     /// Export the list of rotational springs to the specified JSON document.
-    void ExportRotSpringList(rapidjson::Document& jsonDocument, std::vector<std::shared_ptr<ChLinkRSDA>> springs) const;
+    void ExportRotSpringList(rapidjson::Document& jsonDocument, const std::vector<std::shared_ptr<ChLinkRSDA>>& springs) const;
 
     /// Export the list of body-body loads to the specified JSON document.
-    void ExportBodyLoadList(rapidjson::Document& jsonDocument, std::vector<std::shared_ptr<ChLoadBodyBody>> loads) const;
+    void ExportBodyLoadList(rapidjson::Document& jsonDocument, const std::vector<std::shared_ptr<ChLoadBodyBody>>& loads) const;
 
     /// Export the list of linear motors to the specified JSON document.
-    void ExportLinMotorList(rapidjson::Document& jsonDocument, std::vector<std::shared_ptr<ChLinkMotorLinear>> loads) const;
+    void ExportLinMotorList(rapidjson::Document& jsonDocument, const std::vector<std::shared_ptr<ChLinkMotorLinear>>& loads) const;
 
     /// Export the list of rotational motors to the specified JSON document.
-    void ExportRotMotorList(rapidjson::Document& jsonDocument, std::vector<std::shared_ptr<ChLinkMotorRotation>> loads) const;
+    void ExportRotMotorList(rapidjson::Document& jsonDocument, const std::vector<std::shared_ptr<ChLinkMotorRotation>>& loads) const;
 
     /// Erase all visual shapes from the visual model associated with the specified physics item (if any).
     static void RemoveVisualizationAssets(std::shared_ptr<ChPhysicsItem> item);

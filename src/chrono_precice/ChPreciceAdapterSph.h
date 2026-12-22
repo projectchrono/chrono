@@ -69,7 +69,7 @@ class ChApiPrecice ChPreciceAdapterSph : public ChPreciceAdapter {
     /// Notes:
     /// - BCE markers are set from the specified points.
     /// - if the SPH preCICE participant is created from a YAML specification file, calls to this function are made automatically.
-    void AddCouplingBody(const std::string& name, const ChFramed& frame, const std::vector<ChVector3d> bce);
+    void AddCouplingBody(const std::string& name, const ChFramed& frame, const std::vector<ChVector3d>& bce);
 
 #ifdef CHRONO_FEA
     /// Add a 1-D FEA mesh (e.g., a cable) with given name as a preCICE interface object.

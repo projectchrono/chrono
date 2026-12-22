@@ -84,6 +84,46 @@ terrain.Construct(...);                          // box / heightmap / marker fil
 terrain.Initialize();
 ~~~
 
+Initial soil state
+------------------
+
+By default, `CRMTerrain` sets the initial soil pressure from self-weight, for the given soil density and gravity. The
+depth of each SPH particle is measured from the soil surface above it, so this works for any terrain construction
+method. To set a different initial state, call `RegisterParticlePropertiesCallback(...)` before `Initialize()`. For
+example, registering a `ChFsiFluidSystemSPH::ParticlePropertiesCallback` object starts the simulation from zero
+pressure.
+
+Soil settling {#vehicle_terrain_crm_settling}
+-------------
+
+The self-weight pressure is close to, but not exactly, the state of the soil at rest. An optional initial phase lets the
+soil settle before it is loaded:
+
+~~~{.cpp}
+terrain.EnableSettling();        // before terrain.Initialize()
+~~~
+
+During this phase, active domains are not used, so that all SPH particles settle. The program must keep the vehicle (or
+any other moving solid) away from the soil for as long as `terrain.IsSettling()` returns true.
+
+Soil that settles under its own weight rings like an elastic column. With the soil depth `H` and gravity `g`:
+
+- the speed of compression waves is `c = sqrt(M / rho)`, where `M = E (1 - nu) / ((1 + nu) (1 - 2 nu))`,
+- the ringing period is `T = 4 H / c`,
+- the particle speeds are of the order of `g H / c`.
+
+The soil is considered at rest when the root mean square speed of the SPH particles stays below 3% of `g H / c` for two
+ringing periods. Because the criterion is relative to these scales, it needs no adjustment for a different soil, soil
+depth, or gravity.
+
+The settling phase ends no later than a maximum settling time, by default 20 ringing periods. A different limit, in
+seconds, can be given as an argument to `EnableSettling(...)`. If the limit is reached first, a warning reports the
+remaining motion and the simulation continues. This is expected for terrain with relief, where the soil also moves
+sideways.
+
+The wheel test rig (`ChWheelTestRig`) uses this settling phase by default for CRM terrain and starts lowering the wheel
+when the soil is at rest.
+
 Simulation-loop difference (important)
 --------------------------------------
 

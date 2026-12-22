@@ -61,10 +61,10 @@ class SynTrackedVehicleStateMessage : public SynMessage {
     ///@param road_wheels vehicle's road wheel poses
     void SetState(double t,
                   SynPose chassis_pose,
-                  std::vector<SynPose> track_shoe_poses,
-                  std::vector<SynPose> sprocket_poses,
-                  std::vector<SynPose> idler_poses,
-                  std::vector<SynPose> road_wheel_poses);
+                  const std::vector<SynPose>& track_shoe_poses,
+                  const std::vector<SynPose>& sprocket_poses,
+                  const std::vector<SynPose>& idler_poses,
+                  const std::vector<SynPose>& road_wheel_poses);
 
     // -------------------------------------------------------------------------------
 

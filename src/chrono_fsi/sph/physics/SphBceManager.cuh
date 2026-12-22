@@ -77,11 +77,11 @@ class SphBceManager {
     std::vector<Real3> GetSolidMarkerAccelerations();
 
     /// Complete construction of the BCE at the initial configuration of the system.
-    void Initialize(std::vector<int> fsiBodyBceNum);
+    void Initialize(const std::vector<int>& fsiBodyBceNum);
 
   private:
     /// Set up block sizes for rigid body force accumulation.
-    void SetForceAccumulationBlocks(std::vector<int> fsiBodyBceNum);
+    void SetForceAccumulationBlocks(const std::vector<int>& fsiBodyBceNum);
 
     /// Carry the reference normals of 1-D flex segments over to the current segment configurations.
     void UpdateSegmentNormals1D();

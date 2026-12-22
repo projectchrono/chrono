@@ -45,6 +45,7 @@ ChSystemNSC::ChSystemNSC(const std::string& name) : ChSystem(name) {
 ChSystemNSC::ChSystemNSC(const ChSystemNSC& other) : ChSystem(other) {
     contact_container = chrono_types::make_shared<ChContactContainerNSC>();
     contact_container->SetSystem(this);
+    SetMinBounceSpeed(std::static_pointer_cast<ChContactContainerNSC>(other.contact_container)->GetMinBounceSpeed());
 }
 
 void ChSystemNSC::SetContactContainer(std::shared_ptr<ChContactContainer> container) {

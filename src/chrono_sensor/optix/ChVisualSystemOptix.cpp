@@ -32,7 +32,7 @@ ChVisualSystemOptix::Update() {
     }
 }
 
-ChVisualSystemOptix::SetDeviceList(std::vector<unsigned int> device_ids) {
+ChVisualSystemOptix::SetDeviceList(const std::vector<unsigned int>& device_ids) {
     // set the list of devices to use
     m_device_list = device_ids;
 }

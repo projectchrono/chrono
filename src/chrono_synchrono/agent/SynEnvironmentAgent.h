@@ -98,7 +98,7 @@ class SYN_API SynEnvironmentAgent : public SynAgent {
     /// {a,b,c}, it will stay RED for a seconds, switch to GREEN for b seconds, and Yellow for c seconds. Then it will
     /// switch back to RED and do the cycle again.
     /// @return The lane's position in that Approach
-    int AddLane(int intersection, int approach, ApproachLane lane, LaneColor color, std::vector<double> behaviour);
+    int AddLane(int intersection, int approach, ApproachLane lane, LaneColor color, const std::vector<double>& behaviour);
 
     /// @brief Change the current color of a light at an intersection. Does not alter cycles
     ///

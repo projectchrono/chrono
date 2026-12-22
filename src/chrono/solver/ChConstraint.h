@@ -123,6 +123,19 @@ class ChApi ChConstraint {
     /// Set the status of the constraint to active
     void SetActive(bool isactive) { active = isactive; }
 
+    /// Return true if at least one of the variables of this constraint is active (not fixed and not sleeping).
+    /// Constraint classes that know their variables override this function; the default returns true.
+    virtual bool HasActiveVariables() const { return true; }
+
+    /// Indicate whether the constraint acts on no active variable.
+    /// Such a constraint (for example a joint between two fixed bodies) stays in the system descriptor, so that the
+    /// numbering of the constraints does not change, but it takes no part in the solution: its multiplier is zero.
+    /// The system descriptor updates this flag each time the constraints are inserted.
+    bool IsDecoupled() const { return m_decoupled; }
+
+    /// Update the decoupled flag (see IsDecoupled) from the current state of the constrained variables.
+    void UpdateDecoupled() { m_decoupled = !HasActiveVariables(); }
+
     /// Compute the residual of the constraint using the linear expression
     /// <pre>
     /// c_i= [Cq_i]*q + cfm_i*l_i + b_i
@@ -261,6 +274,8 @@ class ChApi ChConstraint {
     bool redundant;  ///< the constraint is redundant or singular
     bool broken;     ///< the constraint is broken (someone pulled too much..)
     bool active;     ///< Cached active state depending on previous flags. Internal update.
+
+    bool m_decoupled;  ///< the constraint acts on no active variable (set by the system descriptor)
 };
 
 }  // end namespace chrono

@@ -231,7 +231,7 @@ class ChApi MapSpringDamperForce : public SpringForce {
                          const std::vector<double>& vels,
                          ChMatrixConstRef data,
                          double preload = 0);
-    void set_deformations(const std::vector<double> defs);
+    void set_deformations(const std::vector<double>& defs);
     void add_pointC(double x, const std::vector<double>& y);
     virtual double evaluate(double time,
                             double rest_length,

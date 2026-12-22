@@ -151,6 +151,7 @@ endif()
 #-----------------------------------------------------------------------------
 
 option(CH_USE_SIMD "Enable use of SIMD if supported (SSE, AVX, NEON)" ON)
+cmake_dependent_option(CH_SIMD_NATIVE "With GCC and Clang, use all instruction sets of the build machine (-march=native); turn off for binaries that must run on other machines" ON "CH_USE_SIMD" OFF)
 
 set(CHRONO_HAS_SSE "#undef CHRONO_HAS_SSE")
 set(CHRONO_HAS_AVX "#undef CHRONO_HAS_AVX")
@@ -204,7 +205,7 @@ if(CH_USE_SIMD)
    endif()
 
    # NEON support
-   if(SIMD_NEON)
+   if(NEON_FOUND)
      set(CHRONO_HAS_NEON "#define CHRONO_HAS_NEON")
    endif()
 

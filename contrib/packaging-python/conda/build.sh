@@ -51,6 +51,8 @@ fi
 
 
 # Configure step
+# CH_SIMD_NATIVE=OFF: the packages must run on other machines, so do not compile for all instruction sets of the build
+# machine (-march=native); the supported instruction sets are detected one by one instead.
 cmake -G "Ninja" -DCMAKE_INSTALL_PREFIX=$PREFIX \
  -DCMAKE_PREFIX_PATH=$PREFIX \
  -DCMAKE_SYSTEM_PREFIX_PATH=$PREFIX \
@@ -70,6 +72,7 @@ cmake -G "Ninja" -DCMAKE_INSTALL_PREFIX=$PREFIX \
  -DBUILD_TESTING=OFF \
  -DBUILD_BENCHMARKING=OFF \
  -DBUILD_GMOCK=OFF \
+ -DCH_SIMD_NATIVE=OFF \
  -DCH_ENABLE_MODULE_CASCADE=OFF \
  -DCH_ENABLE_MODULE_PARDISO_MKL=$PARDISO_MKL_ENABLE \
  -DIrrlicht_ROOT=$PREFIX/include/irrlicht \

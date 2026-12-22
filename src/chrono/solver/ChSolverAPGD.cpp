@@ -99,22 +99,22 @@ double ChSolverAPGD::Solve(ChSystemDescriptor& sysd) {
     // (6) t_k = 1 / L_k
     t = 1.0 / L;
 
-    //// RADU
-    //// Check consistency (e.g. sign of 'r' in comments vs. code)
+    // The objective is 0.5 * gamma' * N * gamma - gamma' * r, with gradient N * gamma - r
 
     std::fill(violation_history.begin(), violation_history.end(), 0.0);
     std::fill(dlambda_history.begin(), dlambda_history.end(), 0.0);
 
     // (7) for k := 0 to N_max
     for (m_iterations = 0; m_iterations < m_max_iterations; m_iterations++) {
-        // (8) g = N * y_k + r
+        // (8) g = N * y_k - r
         // (9) gamma_(k+1) = ProjectionOperator(y_k - t_k * g)
         sysd.SchurComplementProduct(g, y);  // g = N * y
-        gammaNew = y - t * (g - r);
+        g -= r;
+        gammaNew = y - t * g;
         sysd.ConstraintsProject(gammaNew);
 
-        // (10) while 0.5 * gamma_(k+1)' * N * gamma_(k+1) + gamma_(k+1)' * r >=
-        //            0.5 * y_k' * N * y_k + y_k' * r + g' * (gamma_(k+1) - y_k) + 0.5 * L_k * norm(gamma_(k+1) - y_k)^2
+        // (10) while 0.5 * gamma_(k+1)' * N * gamma_(k+1) - gamma_(k+1)' * r >=
+        //            0.5 * y_k' * N * y_k - y_k' * r + g' * (gamma_(k+1) - y_k) + 0.5 * L_k * norm(gamma_(k+1) - y_k)^2
         sysd.SchurComplementProduct(tmp, gammaNew);  // tmp = N * gammaNew;
         obj1 = gammaNew.dot(0.5 * tmp - r);
 

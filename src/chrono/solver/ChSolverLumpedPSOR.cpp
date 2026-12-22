@@ -12,6 +12,8 @@
 // Authors: Alessandro Tasora 
 // =============================================================================
 
+#include <algorithm>
+
 #include "chrono/solver/ChSolverLumpedPSOR.h"
 #include "chrono/utils/ChConstants.h"
 #include <Eigen/Core>
@@ -97,12 +99,14 @@ double ChSolverLumpedPSOR::Solve(ChSystemDescriptor& sysd) {
 
 
     double g_friction[3];
+    double cfm_friction[3];
     unsigned int ic_friction = 0;
     for (unsigned int ic = 0; ic < constraints.size(); ic++) {
 
         constraints[ic]->PasteJacobianInto(J_rows, ic, 0); 
 
-        double gi = constraints[ic]->GetComplianceTerm();  // include +cfm, consistent with GetSchurComplement meaning
+        double cfm = constraints[ic]->GetComplianceTerm();
+        double gi = cfm;  // include +cfm, consistent with GetSchurComplement meaning
 
         // Row-major sparse matrix: outer index = row
         for (ChSparseMatrix::InnerIterator it(J_rows, ic); it; ++it) {
@@ -110,15 +114,26 @@ double ChSolverLumpedPSOR::Solve(ChSystemDescriptor& sysd) {
             gi += cq * cq * inv_diagonal_M[it.col()];
         }
 
+        // A decoupled constraint (no active variables) takes no part in the solution: zero multiplier
+        if (constraints[ic]->IsDecoupled()) {
+            gi = 1.0;
+            cfm = 1.0;
+            constraints[ic]->SetLagrangeMultiplier(0);
+        }
+
         constraints[ic]->SetSchurComplement(gi);
         if (constraints[ic]->GetMode() == ChConstraint::Mode::FRICTION) {
             g_friction[ic_friction] = gi;
+            cfm_friction[ic_friction] = cfm;
             ic_friction++;
             if (ic_friction == 3) {
-                double g_average = (g_friction[0] + g_friction[1] + g_friction[2]) * CH_1_3;
-                constraints[ic - 2]->SetSchurComplement(g_average);
-                constraints[ic - 1]->SetSchurComplement(g_average);
-                constraints[ic - 0]->SetSchurComplement(g_average);
+                // Common value for the triplet, as in ChSystemDescriptor::SchurComplementUpdateConstraints: average
+                // of the parts without compliance plus the largest compliance term
+                double g_rigid = (g_friction[0] - cfm_friction[0]) + (g_friction[1] - cfm_friction[1]) + (g_friction[2] - cfm_friction[2]);
+                double g_common = g_rigid * CH_1_3 + std::max({cfm_friction[0], cfm_friction[1], cfm_friction[2]});
+                constraints[ic - 2]->SetSchurComplement(g_common);
+                constraints[ic - 1]->SetSchurComplement(g_common);
+                constraints[ic - 0]->SetSchurComplement(g_common);
                 ic_friction = 0;
             }
         }
@@ -163,8 +178,8 @@ double ChSolverLumpedPSOR::Solve(ChSystemDescriptor& sysd) {
         i_friction_comp = 0;
 
         for (unsigned int ic = 0; ic < constraints.size(); ic++) {
-            // skip computations if constraint not active.
-            if (constraints[ic]->IsActive()) {
+            // skip computations if constraint not active or decoupled (no active variables, zero multiplier)
+            if (constraints[ic]->IsActive() && !constraints[ic]->IsDecoupled()) {
                 // compute residual  c_i = [Cq_i]*q + b_i + cfm_i*l_i
                 double mresidual = J_rows.row(ic).dot(q) +  // ***NOTE*** equivalent to:  constraints[ic]->ComputeJacobianTimesState() +
                                    constraints[ic]->GetRightHandSide() +

@@ -136,10 +136,11 @@ void ChFeeder::IntLoadConstraint_Ct(const unsigned int off, ChVectorDynamic<>& Q
                     // should tend to zero anyway in high frequency feeders:
                     contact_Ct.x() = 0;
 
-                    // Write the Ct term in the Qc vector, as required by IntLoadConstraint_Ct
-                    (*Qc)(offset) = contact_Ct.x() * c;      // Ct =dC/dt term, N normal direction (
-                    (*Qc)(offset + 1) = contact_Ct.y() * c;  // Ct =dC/dt term, Tu direction
-                    (*Qc)(offset + 2) = contact_Ct.z() * c;  // Ct =dC/dt term, Tv direction
+                    // Add the Ct term to the Qc vector, as required by IntLoadConstraint_Ct (Qc already holds the
+                    // C terms of the contact)
+                    (*Qc)(offset) += contact_Ct.x() * c;      // Ct =dC/dt term, N normal direction
+                    (*Qc)(offset + 1) += contact_Ct.y() * c;  // Ct =dC/dt term, Tu direction
+                    (*Qc)(offset + 2) += contact_Ct.z() * c;  // Ct =dC/dt term, Tv direction
                 }
                 return true;
             }

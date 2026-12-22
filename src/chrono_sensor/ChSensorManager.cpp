@@ -244,7 +244,7 @@ CH_SENSOR_API void ChSensorManager::Update() {
         m_dynamics_manager->UpdateSensors();
 }
 
-CH_SENSOR_API void ChSensorManager::SetDeviceList(std::vector<unsigned int> device_ids) {
+CH_SENSOR_API void ChSensorManager::SetDeviceList(const std::vector<unsigned int>& device_ids) {
     // set the list of devices to use
     m_device_list = device_ids;
 }

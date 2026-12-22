@@ -442,7 +442,7 @@ std::string ChBodyGeometry::GetVisualizationTypeAsString(VisualizationType type)
 
 // -----------------------------------------------------------------------------
 
-std::shared_ptr<ChBodyGeometry> ChBodyGeometry::Combine(std::vector<std::pair<ChFramed, ChBodyGeometry>> components) {
+std::shared_ptr<ChBodyGeometry> ChBodyGeometry::Combine(const std::vector<std::pair<ChFramed, ChBodyGeometry>>& components) {
     auto g = chrono_types::make_shared<ChBodyGeometry>();
 
     // Contact materials

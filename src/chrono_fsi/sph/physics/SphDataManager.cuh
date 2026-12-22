@@ -285,6 +285,9 @@ struct FsiDataManager {
     /// Extract velocities of the markers in the specified group.
     std::vector<Real3> GetVelocities(MarkerGroup group);
 
+    /// Calculate the root mean square speed of all SPH particles.
+    double GetParticleSpeedRMS() const;
+
     /// Extract accelerations of the SPH particles in the specified group.
     /// Zero is returned for all BCE markers; the accelerations of BCE markers on solids are calculated by SphBceManager.
     std::vector<Real3> GetSphAccelerations(MarkerGroup group);

@@ -28,8 +28,6 @@ IndustrialKinematicsSCARA::IndustrialKinematicsSCARA(const std::array<ChCoordsys
 	m_num_joints = 4;
 
     SetupCoords(joints_abs_coord);
-	m_TCP_rot0 = m_joints_abs_coord.back().rot;
-	m_TCP_offset0 = m_joints_abs_coord.back().pos - m_joints_abs_coord.front().pos;
 }
 
 //// Infer lengths from given m_Xabs positions (?)
@@ -48,9 +46,8 @@ IndustrialKinematicsSCARA::IndustrialKinematicsSCARA(const std::array<ChCoordsys
 //}
 
 IndustrialKinematicsSCARA::IndustrialKinematicsSCARA(const IndustrialKinematicsSCARA& other)
-	: m_joints_abs_coord(other.m_joints_abs_coord), m_joints_rel_coord(other.m_joints_rel_coord), m_lengths(other.m_lengths), m_right_elbow(other.m_right_elbow), m_TCP_rot0(other.m_TCP_rot0), m_TCP_offset0(other.m_TCP_offset0)
-{
-	m_num_joints = other.m_num_joints;
+    : m_joints_abs_coord(other.m_joints_abs_coord), m_joints_rel_coord(other.m_joints_rel_coord), m_lengths(other.m_lengths), m_right_elbow(other.m_right_elbow) {
+    m_num_joints = other.m_num_joints;
 }
 
 void IndustrialKinematicsSCARA::SetupCoords(const std::array<ChCoordsysd, 5>& joints_abs_coord) {
@@ -66,20 +63,24 @@ void IndustrialKinematicsSCARA::SetupGeomData(const std::array<double, 5>& lengt
 }
 
 ChCoordsysd IndustrialKinematicsSCARA::GetFK(const ChVectorDynamic<>& u) const {
-	// u = RRRP
-	ChCoordsysd coord = m_joints_rel_coord[0] 
-		* (QuatFromAngleZ(u[0]) * m_joints_rel_coord[1]) 
-		* (QuatFromAngleZ(u[1]) * m_joints_rel_coord[2]) 
-		* m_joints_rel_coord[3] 
-		* ChCoordsysd(ChVector3d(0, 0, u[3]), QuatFromAngleZ(u[2])) 
-		* m_joints_rel_coord[4];
-	return coord;
+    // u = RRRP
+    // The motion of each joint applies in the frame of that joint (frame 0 is the fixed base)
+    ChCoordsysd coord = m_joints_rel_coord[0];
+    coord = coord * m_joints_rel_coord[1] * ChCoordsysd(VNULL, QuatFromAngleZ(u[0]));
+    coord = coord * m_joints_rel_coord[2] * ChCoordsysd(VNULL, QuatFromAngleZ(u[1]));
+    coord = coord * m_joints_rel_coord[3] * ChCoordsysd(ChVector3d(0, 0, u[3]), QuatFromAngleZ(u[2]));
+    return coord * m_joints_rel_coord[4];
 }
 
 ChVectorDynamic<> IndustrialKinematicsSCARA::GetIK(const ChCoordsysd& targetcoord) const {
 	ChVector3d T_0 = m_joints_rel_coord[0].TransformPointParentToLocal(targetcoord.pos); // demanded EE position in robot base frame (0)
-	double phi = (m_TCP_rot0.GetConjugate() * targetcoord.rot).GetRotVec().Length(); // demanded EE rotation
-	double Wx = T_0.x() - m_lengths[4] * cos(phi); // wrist (screw) center x
+
+    // Demanded EE rotation about the vertical axis of the robot base, from the initial EE orientation, in [-PI, PI]
+    const ChQuaterniond& base_rot = m_joints_abs_coord.front().rot;
+    ChQuaterniond rot = base_rot.GetConjugate() * targetcoord.rot * m_joints_abs_coord.back().rot.GetConjugate() * base_rot;
+    double phi = std::remainder(2 * std::atan2(rot.e3(), rot.e0()), CH_2PI);
+
+    double Wx = T_0.x() - m_lengths[4] * cos(phi); // wrist (screw) center x
 	double Wy = T_0.y() - m_lengths[4] * std::sin(phi); // wrist (screw) center y
 	
 	// theta2
@@ -95,9 +96,9 @@ ChVectorDynamic<> IndustrialKinematicsSCARA::GetIK(const ChCoordsysd& targetcoor
 	double theta3 = phi - theta1 - theta2;
 
 	// theta4 -> NB: vertical displacement!
-	double theta4 = T_0.z() - m_joints_rel_coord[0].TransformPointParentToLocal(m_TCP_offset0).z(); // CAN BE REPLACED WITH NEW m_lengths[3]==D ?
+    double theta4 = T_0.z() - m_joints_rel_coord[0].TransformPointParentToLocal(m_joints_abs_coord.back().pos).z();
 
-	ChVectorDynamic<> uik(m_num_joints);
+    ChVectorDynamic<> uik(m_num_joints);
 	uik << theta1, theta2, theta3, theta4;
 	return uik;
 }

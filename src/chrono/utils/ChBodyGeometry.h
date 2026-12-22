@@ -204,7 +204,7 @@ class ChApi ChBodyGeometry {
                                                                    ChVisualMaterialSharedPtr mat = nullptr);
 
     /// Combine a collection of body geometry objects defined relative to their own reference frame into a single ChBodyGeometry object.
-    static std::shared_ptr<ChBodyGeometry> Combine(std::vector<std::pair<ChFramed, ChBodyGeometry>> components);
+    static std::shared_ptr<ChBodyGeometry> Combine(const std::vector<std::pair<ChFramed, ChBodyGeometry>>& components);
 
   public:
     std::vector<ChContactMaterialData> materials;  ///< list of contact materials

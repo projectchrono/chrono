@@ -70,9 +70,7 @@ class ChApi ChElementBeamIGA : public ChElementBeam, public ChLoadableU, public 
                                double knotB5,
                                double knotB6);
 
-    virtual void SetNodesGenericOrder(std::vector<std::shared_ptr<ChNodeFEAxyzrot>> mynodes,
-                                      std::vector<double> myknots,
-                                      int myorder);
+    virtual void SetNodesGenericOrder(const std::vector<std::shared_ptr<ChNodeFEAxyzrot>>& mynodes, const std::vector<double>& myknots, int myorder);
 
     /// Set the integration points, for shear components and for bending components:
     void SetIntegrationPoints(int npoints_s, int npoints_b);
@@ -346,7 +344,7 @@ class ChApi ChElementBeamIGA : public ChElementBeam, public ChLoadableU, public 
     ///  For testing purposes:
     static QuadratureType quadrature_type;
 
-    ///  For testing purposes:
+    /// Increment of the finite differences that compute the stiffness and damping matrices (default 1e-7).
     static double Delta;
 
     /// Set if the element mass matrix is computed in lumped or consistent way

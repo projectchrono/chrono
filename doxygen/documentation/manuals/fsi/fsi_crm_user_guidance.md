@@ -46,7 +46,9 @@ Good habits
 such as the speed that 99 percent of particles are below, never with the fastest particle (the next
 habit says why). Choose the cutoff small compared with how fast you will load the soil, and record it
 with the result. Give the settling stage a maximum time as well, and make your script print which of
-the two it hit. A bed that has not
+the two it hit. (For Chrono::Vehicle terrain, `CRMTerrain::EnableSettling` does this for you, with a
+criterion on the root mean square particle speed; see
+[Soil settling](@ref vehicle_terrain_crm_settling).) A bed that has not
 finished settling looks exactly like one that has, right up to the moment the numbers come out wrong.
 A run that gave up on settling and carried on still prints a result, and that result sits in a table
 next to good ones looking like ordinary scatter.

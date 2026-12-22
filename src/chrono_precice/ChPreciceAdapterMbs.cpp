@@ -304,7 +304,7 @@ void ChPreciceAdapterMbs::SetAddedMassBlocks(const std::string& h5_filename) {
 #endif
 }
 
-void ChPreciceAdapterMbs::SetAddedMassBlocks(const std::vector<ChMatrixDynamic<>> blocks) {
+void ChPreciceAdapterMbs::SetAddedMassBlocks(const std::vector<ChMatrixDynamic<>>& blocks) {
     if (!m_use_added_mass) {
         if (m_verbose)
             cout << m_prefix1 << "No added mass requested via the preCICE configuration file. Ignoring." << endl;

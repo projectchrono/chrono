@@ -101,7 +101,7 @@ void SetMeshForceMap(size_t num_nodes,
     contributions = ordered;
 }
 
-void SphBceManager::Initialize(std::vector<int> fsiBodyBceNum) {
+void SphBceManager::Initialize(const std::vector<int>& fsiBodyBceNum) {
     gpuMemcpyToSymbolAsync(paramsD, m_data_mgr.paramsH.get(), sizeof(ChFsiParamsSPH));
     gpuMemcpyToSymbolAsync(countersD, m_data_mgr.countersH.get(), sizeof(Counters));
 
@@ -144,7 +144,7 @@ void SphBceManager::Initialize(std::vector<int> fsiBodyBceNum) {
 
 // -----------------------------------------------------------------------------
 
-void SphBceManager::SetForceAccumulationBlocks(std::vector<int> fsiBodyBceNum) {
+void SphBceManager::SetForceAccumulationBlocks(const std::vector<int>& fsiBodyBceNum) {
     // 1 zero is pre added so that in a block with invalid threads, there is no need to map back the invalid threads in
     // the global array. This is only required in the very next block
     thrust::host_vector<uint> rigid_valid_threads(0);

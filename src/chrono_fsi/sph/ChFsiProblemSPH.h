@@ -199,7 +199,7 @@ class CH_FSI_API ChFsiProblemSPH {
     void PrintTimeSteps(const std::string& path) const;
 
     /// Advance the dynamics of the underlying FSI system by the specified step.
-    void DoStepDynamics(double step);
+    virtual void DoStepDynamics(double step);
 
     /// Get the ground body.
     std::shared_ptr<ChBody> GetGroundBody() const { return m_ground; }
@@ -218,6 +218,11 @@ class CH_FSI_API ChFsiProblemSPH {
 
     /// Get limits of SPH volume.
     const ChAABB& GetSPHBoundingBox() const { return m_sph_aabb; }
+
+    /// Get the largest depth of the SPH volume.
+    /// This is the largest height difference between two SPH particles in the same vertical column at initialization. For
+    /// a surface with relief (e.g., from a height map), it can be smaller than the height of the SPH bounding box.
+    double GetSPHDepth() const { return m_sph_depth; }
 
     /// Return the FSI applied force on the specified body (as returned by AddRigidBody).
     /// The force is applied at the body COM and is expressed in the absolute frame.
@@ -334,6 +339,7 @@ class CH_FSI_API ChFsiProblemSPH {
     ChAABB m_domain_aabb;                              ///< computational domain bounding box
     BoundaryConditions m_bc_type;                      ///< boundary conditions in each direction
     ChAABB m_sph_aabb;                                 ///< SPH volume bounding box
+    double m_sph_depth;                                ///< largest depth of the SPH volume, over all vertical columns
 
     std::unordered_map<std::shared_ptr<ChBody>, size_t> m_fsi_bodies;  ///< map from ChBody pointer to index in FSI body list
 #ifdef CHRONO_FEA

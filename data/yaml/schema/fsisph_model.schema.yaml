@@ -268,7 +268,7 @@ model:
       properties:
         depth_based_pressure:
           description: |
-            Whether to initialize particle pressure from hydrostatic depth.
+            Whether to initialize particle pressure from hydrostatic depth (for a wheel test rig terrain, the default is true).
             If true, `zero_height` is required (except for a wheel test rig terrain, which uses the patch surface).
           type: boolean
           default: false

@@ -68,6 +68,7 @@ ChFsiFluidSystemSPH::ChFsiFluidSystemSPH()
       m_num_flex2D_elements(0),
       m_use_ad(false),
       m_use_default_ad(false),
+      m_ad_suspended(false),
       m_output_level(OutputLevel::STATE_PRESSURE),
       m_force_proximity_search(false),
       m_check_errors(true) {
@@ -286,6 +287,10 @@ void ChFsiFluidSystemSPH::SetActiveDomain(const ChVector3d& box_dim) {
 void ChFsiFluidSystemSPH::SetFreeFlowDuration(double duration) {
     ChAssertAlways(!m_is_initialized);
     m_paramsH->free_flow_duration = duration;
+}
+
+bool ChFsiFluidSystemSPH::ActiveDomainsSuspended() const {
+    return m_ad_suspended || m_time < m_paramsH->free_flow_duration;
 }
 
 void ChFsiFluidSystemSPH::SetNumBCELayers(int num_layers) {
@@ -2102,7 +2107,7 @@ void ChFsiFluidSystemSPH::PrintTimeSteps(const std::string& path) const {
 void ChFsiFluidSystemSPH::OnDoStepDynamics(double time, double step) {
     SynchronizeCopyStream();
     // Update particle activity
-    m_fluid_dynamics->UpdateActivity(m_data_mgr->sphMarkers_D, time);
+    m_fluid_dynamics->UpdateActivity(m_data_mgr->sphMarkers_D, ActiveDomainsSuspended());
 
     // Perform proximity search
     bool proximity_search = m_frame % m_paramsH->num_proximity_search_steps == 0 || m_force_proximity_search;
@@ -3207,6 +3212,11 @@ std::vector<ChVector3d> ChFsiFluidSystemSPH::GetParticleVelocities(MarkerGroup g
         vel.push_back(ToChVector(v));
 
     return vel;
+}
+
+double ChFsiFluidSystemSPH::GetParticleSpeedRMS() const {
+    SynchronizeCopyStream();
+    return m_data_mgr->GetParticleSpeedRMS();
 }
 
 std::vector<ChVector3d> ChFsiFluidSystemSPH::GetParticleAccelerations(MarkerGroup group) const {

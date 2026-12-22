@@ -272,7 +272,7 @@ class CH_SENSOR_API ChOptixScene {
     float GetSceneEpsilon() { return m_scene_epsilon; }
 
     void AddSprite(std::shared_ptr<ChBody> sprite);
-    void SetSprites(std::vector<std::shared_ptr<ChBody>> sprites) { m_sprites = sprites; }
+    void SetSprites(const std::vector<std::shared_ptr<ChBody>>& sprites) { m_sprites = sprites; }
 
     std::shared_ptr<ChBody> GetSprite(int i) { return m_sprites[i]; }
     std::vector<std::shared_ptr<ChBody>> GetSprites() { return m_sprites; }

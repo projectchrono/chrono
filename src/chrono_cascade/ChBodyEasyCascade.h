@@ -112,14 +112,13 @@ class ChApiCASCADE ChBodyEasyCascadeProfile : public ChBodyAuxRef {
     /// a collision shape optimized for the 2D vs 2D contact. Mass and inertia are set automatically depending
     /// on density. COG is automatically displaced, and REF position is initialized as 0,0,0 xyz.
     /// Parameters for mesh triangulation can be set via ChCascadeTriangulate.
-    ChBodyEasyCascadeProfile(
-        std::vector<std::shared_ptr<::chrono::ChLinePath>> wires,  ///< profile of face, in XY plane
-        std::vector<std::shared_ptr<::chrono::ChLinePath>> holes,  ///< profiles of holes, in XY plane
-        double thickness,                                          ///< thickness in Z direction
-        double density,                                            ///< density
-        std::shared_ptr<ChCascadeTriangulate> vis_params,          ///< tessellation parameters
-        bool create_collision = false,                    ///< create 2D collision shape using the face outer profile
-        std::shared_ptr<ChContactMaterial> mat = nullptr  ///< surface contact material if colliding
+    ChBodyEasyCascadeProfile(const std::vector<std::shared_ptr<::chrono::ChLinePath>>& wires,  ///< profile of face, in XY plane
+                             const std::vector<std::shared_ptr<::chrono::ChLinePath>>& holes,  ///< profiles of holes, in XY plane
+                             double thickness,                                                 ///< thickness in Z direction
+                             double density,                                                   ///< density
+                             std::shared_ptr<ChCascadeTriangulate> vis_params,                 ///< tessellation parameters
+                             bool create_collision = false,                                    ///< create 2D collision shape using the face outer profile
+                             std::shared_ptr<ChContactMaterial> mat = nullptr                  ///< surface contact material if colliding
     );
 
     /// If multiple profiles on different Z depths are needed, after the ChBodyEasyCascadeProfile constructor is
@@ -127,13 +126,13 @@ class ChApiCASCADE ChBodyEasyCascadeProfile : public ChBodyAuxRef {
     /// profiles should be at different Z depths, and not intersecting along Z distance, because no boolean 'join'
     /// operation is done and in case they overlap by some amount, the computation of inertia and mass would be
     /// overestimated (i.e. each extruded profile is considered separately).
-    void AddProfile(std::vector<std::shared_ptr<::chrono::ChLinePath>> wires,  ///< profile of face, in XY plane
-                    std::vector<std::shared_ptr<::chrono::ChLinePath>> holes,  ///< profiles of holes, in XY plane
-                    double thickness,                                          ///< thickness in Z direction
-                    double density,                                            ///< density
-                    std::shared_ptr<ChCascadeTriangulate> vis_params,          ///< tessellation parameters
-                    bool create_collision = false,  ///< create 2D collision shape using the face outer profile
-                    std::shared_ptr<ChContactMaterial> mat = nullptr  ///< surface contact material if colliding
+    void AddProfile(const std::vector<std::shared_ptr<::chrono::ChLinePath>>& wires,  ///< profile of face, in XY plane
+                    const std::vector<std::shared_ptr<::chrono::ChLinePath>>& holes,  ///< profiles of holes, in XY plane
+                    double thickness,                                                 ///< thickness in Z direction
+                    double density,                                                   ///< density
+                    std::shared_ptr<ChCascadeTriangulate> vis_params,                 ///< tessellation parameters
+                    bool create_collision = false,                                    ///< create 2D collision shape using the face outer profile
+                    std::shared_ptr<ChContactMaterial> mat = nullptr                  ///< surface contact material if colliding
     );
 
     void ClearProfiles();

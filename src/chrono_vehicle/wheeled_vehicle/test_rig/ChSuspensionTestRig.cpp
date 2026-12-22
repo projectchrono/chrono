@@ -91,9 +91,7 @@ const double ChSuspensionTestRigPushrod::m_rod_radius = 0.02;
 // =============================================================================
 // Base class implementation
 // =============================================================================
-ChSuspensionTestRig::ChSuspensionTestRig(std::shared_ptr<ChWheeledVehicle> vehicle,
-                                         std::vector<int> axle_index,
-                                         double displ_limit)
+ChSuspensionTestRig::ChSuspensionTestRig(std::shared_ptr<ChWheeledVehicle> vehicle, const std::vector<int>& axle_index, double displ_limit)
     : m_vehicle(vehicle),
       m_axle_index(axle_index),
       m_displ_limit(displ_limit),
@@ -642,9 +640,7 @@ void ChSuspensionTestRig::PlotOutput(const std::string& out_dir, const std::stri
 // ChSuspensionTestRigPlatform class implementation
 // =============================================================================
 
-ChSuspensionTestRigPlatform::ChSuspensionTestRigPlatform(std::shared_ptr<ChWheeledVehicle> vehicle,
-                                                         std::vector<int> axle_index,
-                                                         double displ_limit)
+ChSuspensionTestRigPlatform::ChSuspensionTestRigPlatform(std::shared_ptr<ChWheeledVehicle> vehicle, const std::vector<int>& axle_index, double displ_limit)
     : ChSuspensionTestRig(vehicle, axle_index, displ_limit) {}
 
 ChSuspensionTestRigPlatform::ChSuspensionTestRigPlatform(const std::string& spec_filename)
@@ -765,10 +761,10 @@ double ChSuspensionTestRigPlatform::CalcTerrainHeight(int axle, VehicleSide side
     return (side == LEFT) ? m_post_L[axle]->GetPos().z() : m_post_R[axle]->GetPos().z();
 }
 
-void ChSuspensionTestRigPlatform::UpdateActuators(std::vector<double> displ_left,
-                                                  std::vector<double> displ_speed_left,
-                                                  std::vector<double> displ_right,
-                                                  std::vector<double> displ_speed_right) {
+void ChSuspensionTestRigPlatform::UpdateActuators(const std::vector<double>& displ_left,
+                                                  const std::vector<double>& displ_speed_left,
+                                                  const std::vector<double>& displ_right,
+                                                  const std::vector<double>& displ_speed_right) {
     for (int ia = 0; ia < m_naxles; ia++) {
         auto func_L = std::static_pointer_cast<ChFunctionSetpoint>(m_linact_L[ia]->GetMotionFunction());
         auto func_R = std::static_pointer_cast<ChFunctionSetpoint>(m_linact_R[ia]->GetMotionFunction());
@@ -801,9 +797,7 @@ double ChSuspensionTestRigPlatform::GetRideHeight(int axle) const {
 // ChSuspensionTestRigPushrod class implementation
 // =============================================================================
 
-ChSuspensionTestRigPushrod::ChSuspensionTestRigPushrod(std::shared_ptr<ChWheeledVehicle> vehicle,
-                                                       std::vector<int> axle_index,
-                                                       double displ_limit)
+ChSuspensionTestRigPushrod::ChSuspensionTestRigPushrod(std::shared_ptr<ChWheeledVehicle> vehicle, const std::vector<int>& axle_index, double displ_limit)
     : ChSuspensionTestRig(vehicle, axle_index, displ_limit) {}
 
 ChSuspensionTestRigPushrod::ChSuspensionTestRigPushrod(const std::string& spec_filename)
@@ -897,10 +891,10 @@ double ChSuspensionTestRigPushrod::CalcTerrainHeight(int axle, VehicleSide side)
     return -1000;
 }
 
-void ChSuspensionTestRigPushrod::UpdateActuators(std::vector<double> displ_left,
-                                                 std::vector<double> displ_speed_left,
-                                                 std::vector<double> displ_right,
-                                                 std::vector<double> displ_speed_right) {
+void ChSuspensionTestRigPushrod::UpdateActuators(const std::vector<double>& displ_left,
+                                                 const std::vector<double>& displ_speed_left,
+                                                 const std::vector<double>& displ_right,
+                                                 const std::vector<double>& displ_speed_right) {
     for (int ia = 0; ia < m_naxles; ia++) {
         auto func_L = std::static_pointer_cast<ChFunctionSetpoint>(m_linact_L[ia]->GetMotionFunction());
         auto func_R = std::static_pointer_cast<ChFunctionSetpoint>(m_linact_R[ia]->GetMotionFunction());

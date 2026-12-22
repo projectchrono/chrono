@@ -21,6 +21,9 @@
 
 ////#define DEBUG_LOG
 
+#include <algorithm>
+#include <cmath>
+
 #include "chrono/utils/ChUtils.h"
 #include "chrono_vehicle/terrain/CRMTerrain.h"
 
@@ -51,7 +54,16 @@ CRMTerrain::CRMTerrain(ChSystem& sys, double spacing)
       m_moving_patch(false),
       m_moved(false),
       m_buffer(0),
-      m_Ishift(0) {}
+      m_Ishift(0),
+      m_settling_enabled(false),
+      m_settling_max_time(-1),
+      m_settling_auto_limit(false),
+      m_settling(false),
+      m_settling_time(0),
+      m_settling_period(0),
+      m_settling_speed(0),
+      m_settling_next(0),
+      m_settling_last_fast(0) {}
 
 void CRMTerrain::SetActiveDomain(const ChVector3d& box_dim) {
     GetFluidSystemSPH()->SetActiveDomain(box_dim);
@@ -66,8 +78,112 @@ void CRMTerrain::RegisterVehicle(ChVehicle* vehicle) {
     m_sysFSI->RegisterMBDCallback(vehicle_advance_cb);
 }
 
+void CRMTerrain::Initialize() {
+    // By default, initialize soil pressure from self-weight
+    if (!m_props_cb)
+        RegisterParticlePropertiesCallback(chrono_types::make_shared<DepthPressurePropertiesCallback>());
+
+    ChFsiProblemCartesian::Initialize();
+
+    if (m_settling_enabled)
+        InitializeSettling();
+}
+
+void CRMTerrain::DoStepDynamics(double step) {
+    ChFsiProblemCartesian::DoStepDynamics(step);
+
+    if (m_settling)
+        CheckSettling(step);
+}
+
 void CRMTerrain::Advance(double step) {
     DoStepDynamics(step);
+}
+
+// -----------------------------------------------------------------------------
+
+// Parameters of the soil settling criterion
+static const double settling_speed_fraction = 0.03;   // threshold on the RMS particle speed, relative to the reference speed
+static const double settling_rest_periods = 2;        // number of ringing periods for which the speed must stay below the threshold
+static const double settling_max_periods = 20;        // default maximum settling time, in ringing periods
+static const double settling_checks_per_period = 20;  // number of speed evaluations in a ringing period
+
+void CRMTerrain::EnableSettling(double max_time) {
+    ChAssertAlways(!m_initialized);
+    m_settling_enabled = (max_time != 0);
+    m_settling_max_time = max_time;
+}
+
+double CRMTerrain::CalcSoilWaveSpeed() const {
+    const auto& params = m_sysSPH->GetParams();
+
+    // Modulus for uniaxial strain (P-wave modulus)
+    double E = params.E_young;
+    double nu = params.Nu_poisson;
+    double M = E * (1 - nu) / ((1 + nu) * (1 - 2 * nu));
+
+    // For MCC rheology, the elastic moduli scale with pressure (limited to 0.1 - 1.0 of their nominal values).
+    // Use the self-weight pressure at half the soil depth and assume normally consolidated soil.
+    if (params.rheology_model_crm == RheologyCRM::MCC) {
+        double p = 0.5 * m_sysSPH->GetDensity() * m_sysSPH->GetGravitationalAcceleration().Length() * m_sph_depth;
+        double p_ref = 1000;
+        double v = params.mcc_v_lambda - params.mcc_lambda * std::log(std::max(p, 1e-3 * p_ref) / p_ref);
+        double K = v * p / params.mcc_kappa;
+        M *= ChClamp(K / params.K_bulk, 0.1, 1.0);
+    }
+
+    return std::sqrt(M / m_sysSPH->GetDensity());
+}
+
+void CRMTerrain::InitializeSettling() {
+    double g = m_sysSPH->GetGravitationalAcceleration().Length();
+    double c = CalcSoilWaveSpeed();
+
+    m_settling_period = 4 * m_sph_depth / c;
+    m_settling_speed = g * m_sph_depth / c;
+
+    // Nothing to settle without gravity or with a single layer of particles
+    if (m_settling_speed <= 0)
+        return;
+
+    m_settling_auto_limit = m_settling_max_time < 0;
+    if (m_settling_auto_limit)
+        m_settling_max_time = settling_max_periods * m_settling_period;
+
+    m_settling = true;
+    m_sysSPH->SuspendActiveDomains(true);
+
+    cout << "Soil settling phase: at most " << m_settling_max_time << " s (soil ringing period: " << m_settling_period << " s)" << endl;
+}
+
+void CRMTerrain::CheckSettling(double step) {
+    m_settling_time = m_sysSPH->GetSimTime();
+    bool time_limit = m_settling_time >= m_settling_max_time - 1e-3 * step;
+    if (m_settling_time < m_settling_next && !time_limit)
+        return;
+    m_settling_next = m_settling_time + m_settling_period / settling_checks_per_period;
+
+    // Check the RMS speed of the SPH particles (a NaN speed counts as motion)
+    double speed = m_sysSPH->GetParticleSpeedRMS() / m_settling_speed;
+    if (!(speed < settling_speed_fraction))
+        m_settling_last_fast = m_settling_time;
+    bool at_rest = m_settling_time - m_settling_last_fast >= settling_rest_periods * m_settling_period;
+
+    if (!at_rest && !time_limit)
+        return;
+
+    // End the settling phase
+    m_settling = false;
+    m_sysSPH->SuspendActiveDomains(false);
+
+    if (at_rest) {
+        cout << "Soil settled at t = " << m_settling_time << " s" << endl;
+    } else {
+        cout << "\nWARNING!  Soil settling stopped at the " << (m_settling_auto_limit ? "default" : "specified") << " maximum settling time, t = " << m_settling_time << " s.\n"
+             << "          The soil may not be at rest: RMS particle speed is " << 100 * speed << "% of the reference speed (threshold: " << 100 * settling_speed_fraction
+             << "%, for " << settling_rest_periods * m_settling_period << " s).\n"
+             << endl;
+    }
 }
 
 // -----------------------------------------------------------------------------

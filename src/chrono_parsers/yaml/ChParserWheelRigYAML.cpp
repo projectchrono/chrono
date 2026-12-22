@@ -340,8 +340,9 @@ void ChParserWheelRigYAML::LoadTerrainSPH(const std::string& filename) {
     if (domain.wall_code != fsi::sph::BoxSide::NONE)
         m_params_crm.sides = domain.wall_code;
 
-    // Depth-based initial pressure, with zero pressure at the patch surface
-    m_params_crm.depth_based_pressure = sph.m_depth_based_pressure;
+    // Depth-based initial pressure, with zero pressure at the patch surface (rig default if not specified)
+    if (sph.m_depth_based_pressure)
+        m_params_crm.depth_based_pressure = *sph.m_depth_based_pressure;
 
     #ifdef CHRONO_VSG
     m_vis_sph_settings = sph.m_visSPH_settings;

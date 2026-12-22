@@ -47,8 +47,8 @@ bool ChShaftsGearboxAngled::Initialize(
     shaft1 = shaft_1.get();
     shaft2 = shaft_2.get();
     body = truss.get();
-    shaft_dir1 = dir_1;
-    shaft_dir2 = dir_2;
+    shaft_dir1 = Vnorm(dir_1);
+    shaft_dir2 = Vnorm(dir_2);
 
     assert(shaft1 && shaft2 && body);
     assert(shaft1 != shaft2);
@@ -85,7 +85,8 @@ void ChShaftsGearboxAngled::IntLoadConstraint_C(const unsigned int off_L,  // of
                                                 double recovery_clamp      // value for min/max clamping of c*C
 ) {
     // Imposed at velocity level only (the shafts may drift in phase): residual of the speed relation
-    double res = t0 * shaft1->GetPosDt() - shaft2->GetPosDt() + Vdot(t0 * shaft_dir1 - shaft_dir2, body->GetAngVelLocal());
+    // t0 * (w1 - wt.dir1) - (w2 - wt.dir2) = 0 between the shaft speeds relative to the truss (angular velocity wt)
+    double res = t0 * shaft1->GetPosDt() - shaft2->GetPosDt() + Vdot(shaft_dir2 - t0 * shaft_dir1, body->GetAngVelLocal());
 
     Qc(off_L) += c_vel * res;
 }
@@ -148,8 +149,8 @@ void ChShaftsGearboxAngled::LoadConstraintJacobians() {
     constraint.Get_Cq_a()(0) = t0;
     constraint.Get_Cq_b()(0) = -1.0;
 
-    // ChVector3d jacw = body->TransformDirectionParentToLocal(t0*shaft_dir1 - shaft_dir2);
-    ChVector3d jacw = (t0 * shaft_dir1 - shaft_dir2);
+    // truss part of the Jacobian of the speed relation t0 * (w1 - wt.dir1) - (w2 - wt.dir2) = 0
+    ChVector3d jacw = shaft_dir2 - t0 * shaft_dir1;
 
     constraint.Get_Cq_c()(0) = 0;
     constraint.Get_Cq_c()(1) = 0;

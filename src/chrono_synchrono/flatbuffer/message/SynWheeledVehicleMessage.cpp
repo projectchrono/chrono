@@ -31,7 +31,7 @@ namespace WheeledVehicle = SynFlatBuffers::Agent::WheeledVehicle;
 SynWheeledVehicleStateMessage::SynWheeledVehicleStateMessage(AgentKey source_key, AgentKey destination_key)
     : SynMessage(source_key, destination_key) {}
 
-void SynWheeledVehicleStateMessage::SetState(double t, SynPose chassis_pose, std::vector<SynPose> wheel_poses) {
+void SynWheeledVehicleStateMessage::SetState(double t, SynPose chassis_pose, const std::vector<SynPose>& wheel_poses) {
     time = t;
     chassis = chassis_pose;
     wheels = wheel_poses;

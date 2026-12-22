@@ -29,7 +29,7 @@ namespace Copter = SynFlatBuffers::Agent::Copter;
 SynCopterStateMessage::SynCopterStateMessage(AgentKey source_key, AgentKey destination_key)
     : SynMessage(source_key, destination_key) {}
 
-void SynCopterStateMessage::SetState(double t, SynPose chassis_pose, std::vector<SynPose> prop_poses) {
+void SynCopterStateMessage::SetState(double t, SynPose chassis_pose, const std::vector<SynPose>& prop_poses) {
     time = t;
     chassis = chassis_pose;
     props = prop_poses;

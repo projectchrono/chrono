@@ -520,13 +520,77 @@ model:
             maxItems: 3
           axis:
             <<: *VECTOR3D
-            description: Axis of motion for revolute/prismatic joints
+            description: Axis of motion for revolute/prismatic/cylindrical joints; axis of the cone limit for spherical joints
           axis1:
             <<: *VECTOR3D
             description: First axis for universal joint
           axis2:
             <<: *VECTOR3D
             description: Second axis for universal joint
+          limits:
+            type: object
+            description: |
+              Motion limits (kinematic joints only).
+              REVOLUTE, PRISMATIC, POINT_LINE: min and/or max.
+              CYLINDRICAL: translation and/or rotation, each with min and/or max.
+              POINT_PLANE: x and/or y, each with min and/or max.
+              SPHERICAL: max, the angle of a cone about the joint axis (compliant limit only, requires a cushion).
+              LOCK, UNIVERSAL: not supported.
+              The limited coordinate describes the motion of body1 relative to body2, measured from the initial
+              configuration (same convention as for a motor). The range must include 0.
+            minProperties: 1
+            additionalProperties: false
+            properties:
+              min: &JOINT_STOP
+                description: |
+                  Lower limit: a number for a rigid limit, or an object for a limit with a compliant zone.
+                  Angles must be in [-180, 180] degrees.
+                oneOf:
+                  - type: number
+                  - type: object
+                    required: [value]
+                    additionalProperties: false
+                    dependentRequired:
+                      cushion: [stiffness]
+                      stiffness: [cushion]
+                      damping: [cushion]
+                    properties:
+                      value:
+                        type: number
+                        description: Limit value (angle or displacement)
+                      cushion:
+                        type: number
+                        description: Width of the compliant zone before the limit (angle or displacement)
+                        exclusiveMinimum: 0
+                      stiffness:
+                        type: number
+                        description: Stiffness in the compliant zone (required if cushion present)
+                        exclusiveMinimum: 0
+                      damping:
+                        type: number
+                        description: Damping in the compliant zone (only with cushion)
+                        default: 0
+                        minimum: 0
+              max:
+                <<: *JOINT_STOP
+                description: Upper limit (same specification as for min)
+              translation: &COORDINATE_LIMITS
+                type: object
+                description: Limits of the translation along the axis of a cylindrical joint
+                minProperties: 1
+                additionalProperties: false
+                properties:
+                  min: *JOINT_STOP
+                  max: *JOINT_STOP
+              rotation:
+                <<: *COORDINATE_LIMITS
+                description: Limits of the rotation about the axis of a cylindrical joint
+              x:
+                <<: *COORDINATE_LIMITS
+                description: Limits of the translation along the X axis of a point-plane joint
+              y:
+                <<: *COORDINATE_LIMITS
+                description: Limits of the translation along the Y axis of a point-plane joint
           bushing_data:
             type: object
             description: Bushing properties

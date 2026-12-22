@@ -19,6 +19,8 @@
 #ifndef CH_FLUID_SYSTEM_SPH_H
 #define CH_FLUID_SYSTEM_SPH_H
 
+#include <cmath>
+#include <limits>
 #include <map>
 
 #include "chrono_fsi/ChFsiFluidSystem.h"
@@ -218,6 +220,17 @@ class CH_FSI_API ChFsiFluidSystemSPH : public ChFsiFluidSystem {
     /// If no valid (not inverted) active domain AABB is defined, this setting has no effect (as all particles will be always active).
     void SetFreeFlowDuration(double duration);
 
+    /// Suspend or resume the use of FSI solid active domains (default: not suspended).
+    /// While active domains are suspended, all SPH particles are active regardless of their position relative to FSI
+    /// solids. Unlike SetFreeFlowDuration, this function can also be called during the simulation, to end a free flow
+    /// phase whose duration is not known in advance.
+    void SuspendActiveDomains(bool suspend) { m_ad_suspended = suspend; }
+
+    /// Return true if active domains are currently not enforced.
+    /// This is the case during the initial free flow phase (see SetFreeFlowDuration) and while active domains are
+    /// suspended (see SuspendActiveDomains).
+    bool ActiveDomainsSuspended() const;
+
     /// Set number of BCE marker layers (default: 3).
     void SetNumBCELayers(int num_layers);
 
@@ -380,6 +393,10 @@ class CH_FSI_API ChFsiFluidSystemSPH : public ChFsiFluidSystem {
     /// BCE markers move with their fixed boundary or solid.
     std::vector<ChVector3d> GetParticleVelocities(MarkerGroup group = MarkerGroup::ALL) const;
 
+    /// Return the root mean square speed of all SPH particles.
+    /// This value is calculated on the GPU and is therefore much cheaper to obtain than the particle velocities.
+    double GetParticleSpeedRMS() const;
+
     /// Return the accelerations of the markers in the specified group.
     /// For an SPH particle, this is the force on the particle divided by its mass. A BCE marker on a solid moves with
     /// that solid, so its acceleration is the acceleration of the solid at the marker location (not the fluid force on
@@ -432,7 +449,8 @@ class CH_FSI_API ChFsiFluidSystemSPH : public ChFsiFluidSystem {
     /// Interface for callback to set initial particle pressure, density, viscosity, and velocity.
     class CH_FSI_API ParticlePropertiesCallback {
       public:
-        ParticlePropertiesCallback() : p0(0), rho0(0), mu0(0), v0(VNULL), tau_diag(VNULL), tau_offdiag(VNULL), consolidation_pressure(0) {}
+        ParticlePropertiesCallback()
+            : p0(0), rho0(0), mu0(0), v0(VNULL), tau_diag(VNULL), tau_offdiag(VNULL), consolidation_pressure(0), surface_height(std::numeric_limits<double>::quiet_NaN()) {}
         ParticlePropertiesCallback(const ParticlePropertiesCallback& other) = default;
         virtual ~ParticlePropertiesCallback() {}
 
@@ -465,6 +483,11 @@ class CH_FSI_API ChFsiFluidSystemSPH : public ChFsiFluidSystem {
         ChVector3d tau_diag;            ///< CRM only
         ChVector3d tau_offdiag;         ///< CRM only
         double consolidation_pressure;  ///< CRM/MCC only
+
+        /// Height of the initial SPH surface at the location of the current particle.
+        /// This is an input to set(): a ChFsiProblemSPH sets it, before each call, to the height of the top-most particle
+        /// in the same vertical column. It is NaN if particles are created directly through a ChFsiFluidSystemSPH.
+        double surface_height;
     };
 
     /// Add an SPH particle at the specified location with properties provided by the given callback object.
@@ -839,6 +862,7 @@ class CH_FSI_API ChFsiFluidSystemSPH : public ChFsiFluidSystem {
 
     bool m_use_ad;                  ///< use active domains
     bool m_use_default_ad;          ///< a default active domain is defined
+    bool m_ad_suspended;            ///< active domains suspended by the user
     ChAABB m_ad_default;            ///< default active domain
     std::vector<ChAABB> m_ad_body;    ///< body active domains (1 per body)
     std::vector<ChAABB> m_ad_mesh1D;  ///< mesh 1-D node active domains (1 per mesh)
@@ -864,15 +888,26 @@ class CH_FSI_API ChFsiFluidSystemSPH : public ChFsiFluidSystem {
 // ----------------------------------------------------------------------------
 
 /// Predefined SPH particle initial properties callback (depth-based pressure).
+/// The pressure is that due to the weight of the material above the particle, for the current gravitational acceleration.
+/// The depth of a particle is measured from a specified height or, if none is given, from the SPH surface directly above
+/// that particle. The latter applies to any surface (flat, height map, or particles read from a file), but is available
+/// only for problems set up through a ChFsiProblemSPH (such as a CRMTerrain).
 class CH_FSI_API DepthPressurePropertiesCallback : public ChFsiFluidSystemSPH::ParticlePropertiesCallback {
   public:
+    /// Measure depth from the local SPH surface.
+    DepthPressurePropertiesCallback() : DepthPressurePropertiesCallback(std::numeric_limits<double>::quiet_NaN()) {}
+
+    /// Measure depth from the specified height.
     DepthPressurePropertiesCallback(double zero_height, ChVector3d init_vel = VNULL) : ParticlePropertiesCallback(), zero_height(zero_height), init_vel(init_vel) {}
 
     virtual void set(const ChFsiFluidSystemSPH& sysSPH, const ChVector3d& pos) override {
         double gz = std::abs(sysSPH.GetGravitationalAcceleration().z());
         double c2 = sysSPH.GetSoundSpeed() * sysSPH.GetSoundSpeed();
 
-        p0 = sysSPH.GetDensity() * gz * (zero_height - pos.z());
+        double z0 = std::isnan(zero_height) ? surface_height : zero_height;
+        ChAssertAlways(!std::isnan(z0));
+
+        p0 = sysSPH.GetDensity() * gz * (z0 - pos.z());
         rho0 = sysSPH.GetDensity() + p0 / c2;
         p0 += sysSPH.GetBasePressure();
         mu0 = sysSPH.GetViscosity();

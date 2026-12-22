@@ -39,7 +39,6 @@ namespace parsers {
 ChParserSphYAML::ChParserSphYAML(const std::string& yaml_filename, bool verbose)
     : ChParserCfdYAML(verbose),
       m_has_wavetank(false),
-      m_depth_based_pressure(false),
       m_zero_height(std::numeric_limits<double>::quiet_NaN()),
       m_initial_velocity(false),
       m_velocity(VNULL),
@@ -655,12 +654,13 @@ std::shared_ptr<fsi::sph::ChFsiProblemSPH> ChParserSphYAML::CreateFsiProblemSPH(
     }
 
     // Set callback for initial states
-    if (m_depth_based_pressure || m_initial_velocity) {
-        if (m_depth_based_pressure && std::isnan(m_zero_height)) {
+    bool depth_based_pressure = m_depth_based_pressure.value_or(false);
+    if (depth_based_pressure || m_initial_velocity) {
+        if (depth_based_pressure && std::isnan(m_zero_height)) {
             cerr << "[ChParserSphYAML::CreateFsiProblemSPH] Error: depth-based pressure requires 'initial_states.zero_height'." << endl;
             throw std::runtime_error("Missing zero_height");
         }
-        m_fsi_problem->RegisterParticlePropertiesCallback(chrono_types::make_shared<SPHPropertiesCallback>(m_depth_based_pressure, m_zero_height, m_initial_velocity, m_velocity));
+        m_fsi_problem->RegisterParticlePropertiesCallback(chrono_types::make_shared<SPHPropertiesCallback>(depth_based_pressure, m_zero_height, m_initial_velocity, m_velocity));
     }
 
     if (m_has_wavetank) {

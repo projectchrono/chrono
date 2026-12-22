@@ -15,6 +15,8 @@
 #ifndef CHLINKLOCK_H
 #define CHLINKLOCK_H
 
+#include <vector>
+
 #include "chrono/physics/ChLinkLimit.h"
 #include "chrono/physics/ChLinkForce.h"
 #include "chrono/physics/ChLinkMarkers.h"
@@ -159,14 +161,20 @@ class ChApi ChLinkLock : public ChLinkMarkers {
     /// - UpdateForces;
     virtual void Update(double time, UpdateFlags update_flags) override;
 
+    /// Decide which stops of the joint limits are closed in the step about to start (linear solvers only).
+    /// See ChLinkLimit.
+    virtual void Setup() override;
+
     /// Lock the joint.
     /// If enabled (lock = true) this effectively converts this joint into a weld joint.
     /// If lock = false, the joint reverts to its original degrees of freedom.
     virtual void Lock(bool lock) {}
 
-    /// Return true, unless a joint limit is active.
-    /// The multipliers of the limit constraints are not part of the state vectors, so they are not saved in checkpoints.
-    virtual bool SupportsCheckpoint() const override;
+    /// Save the internal state of this joint: the state of its active limits (see ChLinkLimit).
+    virtual void SaveInternalState(ChCheckpointWriter& writer) const override;
+
+    /// Load the internal state of this joint, as saved by SaveInternalState.
+    virtual void LoadInternalState(ChCheckpointReader& reader) override;
 
     /// Method to allow serialization of transient data to archives.
     virtual void ArchiveOut(ChArchiveOut& archive_out) override;
@@ -191,7 +199,6 @@ class ChApi ChLinkLock : public ChLinkMarkers {
         PARALLEL,
         PERPEND,
         TRAJECTORY,
-        CLEARANCE,
         REVOLUTEPRISMATIC
     };
 
@@ -247,10 +254,15 @@ protected:
     ChVectorN<double, 7> Q_c_temp;              //   i.e. the full x,y,z,r0,r1,r2,r3 joint
     ChCoordsysd Ct_temp;                        //
 
+    double m_decision_time;  ///< time of the last decision on the stops of the joint limits (linear solvers only)
+
   public:
     EIGEN_MAKE_ALIGNED_OPERATOR_NEW
 
   protected:
+    /// Return the active limits that add rigid stops to the joint, in the order of their constraints.
+    std::vector<ChLinkLimit*> GetRigidLimits() const;
+
     /// Resize matrices and initializes all mask-dependent quantities.
     /// Sets number of constraints based on current mask information.
     void BuildLink();

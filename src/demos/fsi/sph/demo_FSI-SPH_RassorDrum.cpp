@@ -506,7 +506,10 @@ int main(int argc, char* argv[]) {
 
     ChVector3d boxCenter(0.0, 0.0, 0.0);
     ChVector3d boxHalfDim(bxDim / 2 - params.initial_spacing, byDim / 2 - params.initial_spacing, bzDim / 2 - params.initial_spacing);
-    sysSPH.AddBoxSPH(boxCenter, boxHalfDim);
+
+    // Initialize soil pressure from self-weight
+    auto props_cb = chrono_types::make_shared<DepthPressurePropertiesCallback>(boxCenter.z() + boxHalfDim.z());
+    sysSPH.AddBoxSPH(boxCenter, boxHalfDim, props_cb);
 
     // Create Solid region and attach BCE SPH particles
     CreateSolidPhase(sysFSI, params.wheel_vel, params.wheel_AngVel, params.total_mass);

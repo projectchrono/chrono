@@ -100,7 +100,7 @@ The parts of these specifications that apply to a test rig terrain are used as f
 | model `soil_properties` | CRM soil properties, including the parameters of the MCC rheology model |
 | model `fluid_domain.dimensions` | Patch length, width, and depth |
 | model `fluid_domain.box_walls` | Patch sides with boundary walls; if no walls are specified, all sides but the top |
-| model `initial_states.depth_based_pressure` | Initialize particle pressures from their depth below the patch surface |
+| model `initial_states.depth_based_pressure` | Initialize particle pressures from their depth below the patch surface (default for a test rig terrain: `true`) |
 | solver file | SPH solver settings; the particle spacing is set by `kernel.initial_spacing` and the SPH (CFD) step size by `integration.time_step` |
 | simulation `visualization` | Rendering of SPH particles and BCE markers |
 

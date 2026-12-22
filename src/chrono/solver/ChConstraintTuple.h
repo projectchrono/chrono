@@ -29,6 +29,7 @@ class ChConstraintTuple {
   protected:
     ChConstraintTuple() {}
 
+    virtual bool HasActiveVariables() const = 0;
     virtual void UpdateAuxiliary(double& g_i) = 0;
     virtual double ComputeJacobianTimesState() = 0;
     virtual void IncrementState(double deltal) = 0;
@@ -56,6 +57,8 @@ class ChConstraintTuple_1vars : public ChConstraintTuple {
 
     ChRowVectorRef Cq1() { return Cq_1; }
     ChVectorRef Eq1() { return Eq_1; }
+
+    virtual bool HasActiveVariables() const override { return variables_1->IsActive(); }
 
     virtual void UpdateAuxiliary(double& g_i) override {
         if (variables_1->IsActive()) {
@@ -120,6 +123,8 @@ class ChConstraintTuple_2vars : public ChConstraintTuple {
     ChRowVectorRef Cq2() { return Cq_2; }
     ChVectorRef Eq1() { return Eq_1; }
     ChVectorRef Eq2() { return Eq_2; }
+
+    virtual bool HasActiveVariables() const override { return variables_1->IsActive() || variables_2->IsActive(); }
 
     virtual void UpdateAuxiliary(double& g_i) override {
         if (variables_1->IsActive()) {
@@ -210,6 +215,8 @@ class ChConstraintTuple_3vars : public ChConstraintTuple {
     ChVectorRef Eq1() { return Eq_1; }
     ChVectorRef Eq2() { return Eq_2; }
     ChVectorRef Eq3() { return Eq_3; }
+
+    virtual bool HasActiveVariables() const override { return variables_1->IsActive() || variables_2->IsActive() || variables_3->IsActive(); }
 
     virtual void UpdateAuxiliary(double& g_i) override {
         if (variables_1->IsActive()) {

@@ -12,15 +12,25 @@
 // Authors: Alessandro Tasora, Radu Serban
 // =============================================================================
 
+#include <limits>
+
+#include "chrono/input_output/ChCheckpointBlock.h"
 #include "chrono/physics/ChLinkDistance.h"
+#include "chrono/physics/ChSystem.h"
+#include "chrono/solver/ChDirectSolverLS.h"
+#include "chrono/solver/ChSolverLS.h"
 
 namespace chrono {
 
 // Register into the object factory, to enable run-time dynamic creation and persistence
 CH_FACTORY_REGISTER(ChLinkDistance)
 
+// Compliance of a closed unilateral link with a direct solver, relative to its inverse effective mass.
+// It keeps the system matrix regular when a closed link over-constrains the bodies, and it changes their motion by a
+// negligible amount.
+static const double closed_compliance = 1e-8;
 
-ChLinkDistance::ChLinkDistance() : m_pos1(VNULL), m_pos2(VNULL), distance(0), curr_dist(0) {
+ChLinkDistance::ChLinkDistance() : m_pos1(VNULL), m_pos2(VNULL), distance(0), curr_dist(0), m_linear(false), m_decision_time(std::numeric_limits<double>::lowest()) {
     SetMode(Mode::BILATERAL);
 }
 
@@ -35,6 +45,9 @@ ChLinkDistance::ChLinkDistance(const ChLinkDistance& other) : ChLink(other) {
     m_pos2 = other.m_pos2;
     distance = other.distance;
     curr_dist = other.curr_dist;
+    m_stop = other.m_stop;
+    m_linear = other.m_linear;
+    m_decision_time = other.m_decision_time;
 }
 
 int ChLinkDistance::Initialize(std::shared_ptr<ChBodyFrame> body1,
@@ -97,10 +110,52 @@ ChFramed ChLinkDistance::GetFrame2Rel() const {
     return ChFrame<>(m_pos2, Q_loc2);
 }
 
+void ChLinkDistance::SetImposedDistance(const double mset) {
+    // After a change, the next decision on a unilateral constraint ignores its previous state
+    if (mset != distance)
+        m_stop.restart = true;
+    distance = mset;
+}
+
 void ChLinkDistance::SetMode(Mode new_mode) {
+    if (new_mode != mode) {
+        m_stop.restart = true;
+        Cx.SetComplianceTerm(0);  // set for the unilateral modes only (see LoadConstraintJacobians)
+        if (system)
+            system->ForceUpdate();  // the constraint of an open link has no Jacobian
+    }
     mode = new_mode;
     mode_sign = (mode == Mode::UNILATERAL_MAXDISTANCE ? -1.0 : +1.0);
     Cx.SetMode(mode == Mode::BILATERAL ? ChConstraint::Mode::LOCK : ChConstraint::Mode::UNILATERAL);
+}
+
+void ChLinkDistance::Setup() {
+    ChLink::Setup();
+
+    if (mode == Mode::BILATERAL)
+        return;
+
+    // Setup can be called again before the step (for example by DoAssembly): the decision is then made again, from the
+    // current state and from the decision in the previous step
+    const double time = system->GetChTime();
+    const bool new_step = time != m_decision_time;
+    m_decision_time = time;
+
+    const bool was_open = IsOpen();
+    m_linear = std::dynamic_pointer_cast<ChSolverLS>(system->GetSolver()) != nullptr;
+    if (m_linear) {
+        const ChVector3d delta_pos = m_body1->TransformPointLocalToParent(m_pos1) - m_body2->TransformPointLocalToParent(m_pos2);
+        const ChVector3d delta_vel = m_body1->PointSpeedLocalToParent(m_pos1) - m_body2->PointSpeedLocalToParent(m_pos2);
+        const double gap = mode_sign * (delta_pos.Length() - distance);
+        const double gap_dt = mode_sign * Vdot(Vnorm(delta_pos), delta_vel);
+        m_stop.Decide(new_step, gap, gap_dt, system->GetStep());
+    } else {
+        m_stop.closed = false;
+    }
+
+    // A change of state changes the constraint Jacobian: have the integrator set up the solver again
+    if (IsOpen() != was_open)
+        system->ForceUpdate();
 }
 
 void ChLinkDistance::Update(double time, UpdateFlags update_flags) {
@@ -134,6 +189,12 @@ void ChLinkDistance::Update(double time, UpdateFlags update_flags) {
     Cx.Get_Cq_b()(4) = mode_sign * Cq_B2_rot.y();
     Cx.Get_Cq_b()(5) = mode_sign * Cq_B2_rot.z();
 
+    // An open constraint with a linear solver has no Jacobian (see LoadConstraintJacobians)
+    if (IsOpen()) {
+        Cx.Get_Cq_a().setZero();
+        Cx.Get_Cq_b().setZero();
+    }
+
     C[0] = mode_sign * (curr_dist - distance);
 
     //// TODO  C_dt? C_dtdt? (may be never used..)
@@ -147,6 +208,7 @@ void ChLinkDistance::IntStateGatherReactions(const unsigned int off_L, ChVectorD
 }
 
 void ChLinkDistance::IntStateScatterReactions(const unsigned int off_L, const ChVectorDynamic<>& L) {
+    m_stop.reaction = L(off_L);
     react_force.x() = -mode_sign * L(off_L);
     react_force.y() = 0;
     react_force.z() = 0;
@@ -172,7 +234,7 @@ void ChLinkDistance::IntLoadConstraint_C(const unsigned int off_L,  ///< offset 
                                          bool do_clamp,             ///< apply clamping to c*C?
                                          double recovery_clamp      ///< value for min/max clamping of c*C
 ) {
-    if (!IsActive())
+    if (!IsActive() || IsOpen())
         return;
 
     if (do_clamp)
@@ -232,7 +294,24 @@ void ChLinkDistance::ConstraintsBiLoad_C(double factor, double recovery_clamp, b
 }
 
 void ChLinkDistance::LoadConstraintJacobians() {
-    // already loaded when doing Update (which used the matrices of the scalar constraint objects)
+    // The Jacobian of a closed constraint is already loaded when doing Update
+    if (mode == Mode::BILATERAL)
+        return;
+
+    // With a linear solver, an open link has no Jacobian and a compliance so that its multiplier is zero: the number of
+    // constraints, and the sparsity pattern of the system matrix, do not change. A closed link with a direct solver has
+    // a small compliance (see closed_compliance).
+    double compliance = 0;
+    if (IsOpen()) {
+        Cx.Get_Cq_a().setZero();
+        Cx.Get_Cq_b().setZero();
+        compliance = 1;
+    } else if (m_linear && std::dynamic_pointer_cast<ChDirectSolverLS>(system->GetSolver())) {
+        Cx.SetComplianceTerm(0);
+        Cx.UpdateAuxiliary();
+        compliance = closed_compliance * Cx.GetSchurComplement();
+    }
+    Cx.SetComplianceTerm(compliance);
 }
 
 void ChLinkDistance::ConstraintsFetch_react(double factor) {
@@ -244,6 +323,27 @@ void ChLinkDistance::ConstraintsFetch_react(double factor) {
     react_torque = VNULL;
 }
 
+void ChLinkDistance::SaveInternalState(ChCheckpointWriter& writer) const {
+    ChLink::SaveInternalState(writer);
+
+    if (mode == Mode::BILATERAL)
+        return;
+
+    writer.Write(m_linear);
+    writer.Write(m_decision_time);
+    m_stop.Save(writer);
+}
+
+void ChLinkDistance::LoadInternalState(ChCheckpointReader& reader) {
+    ChLink::LoadInternalState(reader);
+
+    if (mode == Mode::BILATERAL)
+        return;
+
+    reader.Read(m_linear);
+    reader.Read(m_decision_time);
+    m_stop.Load(reader);
+}
 
 CH_ENUM_MAPPER_BEGIN(ChLinkDistance_Mode_mapper, ChLinkDistance::Mode)
 CH_ENUM_VAL(BILATERAL)

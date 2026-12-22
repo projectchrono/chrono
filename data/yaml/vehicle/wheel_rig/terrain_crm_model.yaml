@@ -25,7 +25,7 @@ model:
     #mcc_v_lambda: 2.0            # MCC only
 
   initial_states:
-    depth_based_pressure: false   # zero pressure at the patch surface (zero_height is ignored)
+    depth_based_pressure: true    # zero pressure at the patch surface (zero_height is ignored)
 
   fluid_domain:
     dimensions: [10, 1, 0.2]      # patch length, width, and depth

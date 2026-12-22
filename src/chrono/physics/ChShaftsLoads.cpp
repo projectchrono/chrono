@@ -111,7 +111,8 @@ void ChShaftsElasticGear::SetTransmissionRatioAndRadiusA(double ratio, double Ra
 
 void ChShaftsElasticGear::SetTransmissionRatioFromRadii(double Ra, double Rb, bool internal) {
     m_Ra = Ra;
-    m_ratio = fabs(Ra / Rb);
+    // External gears counter-rotate (negative ratio); a gear meshing with an internal gear co-rotates with it
+    m_ratio = -fabs(Ra / Rb);
     if (internal)
         m_ratio = -m_ratio;
 }

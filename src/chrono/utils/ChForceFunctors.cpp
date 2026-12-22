@@ -382,7 +382,7 @@ MapSpringDamperForce::MapSpringDamperForce(const std::vector<double>& defs,
                                            double preload)
     : SpringForce(preload), m_defs(defs), m_vels(vels), m_data(data), m_last({0, 0}) {}
 
-void MapSpringDamperForce::set_deformations(const std::vector<double> defs) {
+void MapSpringDamperForce::set_deformations(const std::vector<double>& defs) {
     assert(m_data.rows() == 0 || (size_t)m_data.cols() == defs.size());
     m_defs = defs;
 }

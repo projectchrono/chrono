@@ -41,12 +41,12 @@ namespace copter {
 template <int nop>
 class Copter {
   public:
-    Copter(ChSystem& sys,                 ///< containing physical system
-           const ChVector3d& cpos,        ///< chassis position
-           std::vector<ChVector3d> ppos,  ///< propeller relative position
-           const bool clockwise[],        ///< rotation direction ofr each propeller
-           bool are_prop_pos_rel = true,  ///< if false, propeller axes position has to be given in the abs frame
-           bool z_up = false              ///< orientation of vertical axis
+    Copter(ChSystem& sys,                        ///< containing physical system
+           const ChVector3d& cpos,               ///< chassis position
+           const std::vector<ChVector3d>& ppos,  ///< propeller relative position
+           const bool clockwise[],               ///< rotation direction ofr each propeller
+           bool are_prop_pos_rel = true,         ///< if false, propeller axes position has to be given in the abs frame
+           bool z_up = false                     ///< orientation of vertical axis
     );
 
     /*virtual*/ ~Copter() {}
@@ -182,12 +182,7 @@ class Copter {
 };
 
 template <int nop>
-Copter<nop>::Copter(ChSystem& sys,
-                    const ChVector3d& cpos,
-                    std::vector<ChVector3d> ppos,
-                    const bool clockwise[],
-                    bool are_prop_pos_rel,
-                    bool z_up) {
+Copter<nop>::Copter(ChSystem& sys, const ChVector3d& cpos, const std::vector<ChVector3d>& ppos, const bool clockwise[], bool are_prop_pos_rel, bool z_up) {
     // TODO: ChBodyAuxRef here might be more convenient
     up = (z_up) ? VECT_Z : VECT_Y;
     chassis = chrono_types::make_shared<ChBody>();

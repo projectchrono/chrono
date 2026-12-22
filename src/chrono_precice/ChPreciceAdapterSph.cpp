@@ -181,7 +181,7 @@ void ChPreciceAdapterSph::AddCouplingBody(const std::string& name, const ChFrame
     m_fsi_problem->AddRigidBody(body, geometry, true);
 }
 
-void ChPreciceAdapterSph::AddCouplingBody(const std::string& name, const ChFramed& frame, const std::vector<ChVector3d> bce) {
+void ChPreciceAdapterSph::AddCouplingBody(const std::string& name, const ChFramed& frame, const std::vector<ChVector3d>& bce) {
     auto c_body = chrono_types::make_shared<CouplingBody>();
     c_body->index = (int)m_coupling_bodies.size();
     c_body->init_body_frame = frame;

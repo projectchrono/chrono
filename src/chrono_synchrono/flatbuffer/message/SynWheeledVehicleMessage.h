@@ -58,7 +58,7 @@ class SYN_API SynWheeledVehicleStateMessage : public SynMessage {
     ///@param t simulation time
     ///@param chassis vehicle's chassis pose
     ///@param wheels vector of the vehicle's wheel poses
-    void SetState(double t, SynPose chassis_pose, std::vector<SynPose> wheel_poses);
+    void SetState(double t, SynPose chassis_pose, const std::vector<SynPose>& wheel_poses);
 
     // -------------------------------------------------------------------------------
 

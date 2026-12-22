@@ -16,6 +16,7 @@
 #define CHLINKDISTANCE_H
 
 #include "chrono/physics/ChLink.h"
+#include "chrono/physics/ChLinkLimit.h"
 #include "chrono/solver/ChConstraintTwoBodies.h"
 
 namespace chrono {
@@ -23,6 +24,11 @@ namespace chrono {
 /// Fixed distance constraint between two points on two ChBodyFrame objects.
 /// The two points which are used to define the end points of the distance are assumed not to move respect to the two
 /// owner ChBody, and the amount of the distance is assumed not to change during the simulation.
+/// The link can also be unilateral, limiting the maximum distance (like a rope) or the minimum distance. The VI solvers
+/// (ChSolverVI: PSOR, APGD, BB, ADMM and the others) solve the unilateral constraint within each step. The linear
+/// solvers (ChSolverLS: the direct and the Krylov solvers) solve equalities only. With them, a unilateral link is either
+/// closed (the distance is held at the imposed value) or open for a whole step, as decided at the start of the step, in
+/// the same way as the stops of a joint limit (see ChLinkLimit).
 class ChApi ChLinkDistance : public ChLink {
   public:
     enum class Mode {
@@ -84,7 +90,7 @@ class ChApi ChLinkDistance : public ChLink {
     void SetEndPoint2Abs(const ChVector3d& mset) { m_pos2 = m_body2->TransformPointParentToLocal(mset); }
 
     /// Set the imposed distance.
-    void SetImposedDistance(const double mset) { distance = mset; }
+    void SetImposedDistance(const double mset);
 
     /// Get the imposed distance.
     double GetImposedDistance() const { return distance; };
@@ -94,7 +100,7 @@ class ChApi ChLinkDistance : public ChLink {
 
     /// Set link mode.
     /// The joint can act as bilateral or unilateral; in this latter case, it can either limit the maximum or minimum
-    /// distance; if in unilateral mode, a VI solver is required!
+    /// distance.
     void SetMode(Mode new_mode);
 
     /// Get link mode.
@@ -103,6 +109,12 @@ class ChApi ChLinkDistance : public ChLink {
     /// Get the constraint violation.
     virtual ChVectorDynamic<> GetConstraintViolation() const override { return C; }
 
+    /// Save the internal state of this link: the state of the constraint in a unilateral mode.
+    virtual void SaveInternalState(ChCheckpointWriter& writer) const override;
+
+    /// Load the internal state of this link, as saved by SaveInternalState.
+    virtual void LoadInternalState(ChCheckpointReader& reader) override;
+
     /// Method to allow serialization of transient data to archives.
     virtual void ArchiveOut(ChArchiveOut& archive_out) override;
 
@@ -110,7 +122,7 @@ class ChApi ChLinkDistance : public ChLink {
     virtual void ArchiveIn(ChArchiveIn& archive_in) override;
 
   private:
-    Mode mode;                 ///< current mode
+    Mode mode = Mode::BILATERAL;  ///< current mode
     double mode_sign;          ///< current mode
     double distance;           ///< imposed distance
     double curr_dist;          ///< current distance
@@ -119,7 +131,17 @@ class ChApi ChLinkDistance : public ChLink {
     ChConstraintTwoBodies Cx;  ///< the constraint object
     ChVectorN<double, 1> C;    ///< constraint violation
 
+    ChLinkLimit::Stop m_stop;  ///< state of the unilateral constraint (linear solvers only)
+    bool m_linear;             ///< the solver of the system is a linear solver
+    double m_decision_time;    ///< time of the last decision on the unilateral constraint (linear solvers only)
+
+    /// Return true if the unilateral constraint is open with a linear solver, its constraint row then being inert.
+    bool IsOpen() const { return m_linear && mode != Mode::BILATERAL && !m_stop.closed; }
+
     // Solver and integrator interface functions
+
+    /// Decide whether a unilateral constraint is closed in the step about to start (linear solvers only).
+    virtual void Setup() override;
 
     virtual void Update(double time, UpdateFlags update_flags) override;
 

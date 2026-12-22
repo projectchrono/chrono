@@ -21,7 +21,7 @@ CH_FACTORY_REGISTER(ChKRMBlock)
 
 ChKRMBlock::ChKRMBlock() : m_has_KR(true) {}
 
-ChKRMBlock::ChKRMBlock(std::vector<ChVariables*> variables) : m_has_KR(true) {
+ChKRMBlock::ChKRMBlock(const std::vector<ChVariables*>& variables) : m_has_KR(true) {
     SetVariables(variables);
 }
 
@@ -43,7 +43,7 @@ ChKRMBlock& ChKRMBlock::operator=(const ChKRMBlock& other) {
     return *this;
 }
 
-void ChKRMBlock::SetVariables(std::vector<ChVariables*> variables) {
+void ChKRMBlock::SetVariables(const std::vector<ChVariables*>& variables) {
     assert(variables.size() > 0);
 
     m_variables = variables;

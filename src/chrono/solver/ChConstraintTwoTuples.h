@@ -41,6 +41,9 @@ class ChApi ChConstraintTwoTuples : public ChConstraint {
     /// Access tuple b.
     ChConstraintTuple* TupleB() { return tuple_b; }
 
+    /// Return true if at least one of the variables of the two tuples is active.
+    virtual bool HasActiveVariables() const override { return (tuple_a && tuple_a->HasActiveVariables()) || (tuple_b && tuple_b->HasActiveVariables()); }
+
     /// Set the two tuples.
     void SetTuples(ChConstraintTuple* tupleA, ChConstraintTuple* tupleB);
 

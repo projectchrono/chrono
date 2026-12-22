@@ -44,8 +44,8 @@ Code-Level Implementation
 
 Vehicle-side API:
 
-- `CRMTerrain::SetActiveDomain(...)` and `CRMTerrain::SetActiveDomainDelay(...)`
-- implemented as wrappers in:
+- `CRMTerrain::SetActiveDomain(...)`, `CRMTerrain::SetFreeFlowDuration(...)`, and `CRMTerrain::EnableSettling(...)`
+- implemented in:
   - `src/chrono_vehicle/terrain/CRMTerrain.h`
   - `src/chrono_vehicle/terrain/CRMTerrain.cpp`
 
@@ -74,7 +74,7 @@ CRMTerrain terrain(*sysMBS, spacing);
 
 // ... register interacting FSI bodies first (wheels, shoes, tools, etc.)
 terrain.SetActiveDomain(ChVector3d(0.6, 0.6, 0.8));  // full box size
-terrain.SetActiveDomainDelay(1.0);                   // optional settling period
+terrain.EnableSettling();                            // optional initial soil settling phase
 ~~~
 
 Set neighbor-search frequency through SPH parameters:
@@ -98,7 +98,8 @@ Practical Tuning Guidance
 1. Start with `num_proximity_search_steps = 1`.
 2. Increase to `4`, then `10`, and compare force/sinkage/traction metrics for your case.
 3. Use active domains whenever soil disturbance is localized around moving bodies.
-4. Use `SetActiveDomainDelay(...)` if you run an initial settling phase.
+4. Use `EnableSettling(...)` for an initial settling phase, or `SetFreeFlowDuration(...)` for an initial phase of known
+   duration. Active domains are not used during these phases, so that all SPH particles can move.
 5. Keep active boxes large enough to contain the full interaction region.
 
 For broader SPH parameter guidance, see

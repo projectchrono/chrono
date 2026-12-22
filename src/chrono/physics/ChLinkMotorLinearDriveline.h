@@ -89,8 +89,8 @@ class ChApi ChLinkMotorLinearDriveline : public ChLinkMotorLinear {
     /// Default is VECT_Z, same dir of guide, i.e. useful when anchoring drives with screw transmission.
     ChVector3d GetInnerShaft2RotDirection() const { return shaft2_rotation_dir; }
 
-    /// Get the force between body 1 and inner shaft 1
-    /// Note: coincident with GetMotorForce() of this motor.
+    /// Get the force between body 1 and inner shaft 1, as applied to inner shaft 1.
+    /// Note: opposite to GetMotorForce() of this motor.
     double GetInnerForce1() const { return innerconstraint1lin->GetForceReactionOnShaft(); }
 
     /// Get the force between body 2 and inner translational shaft 2
@@ -100,8 +100,8 @@ class ChApi ChLinkMotorLinearDriveline : public ChLinkMotorLinear {
     /// inertia reaction of an internal rotation motor that is accelerating)
     double GetInnerTorque2() const { return innerconstraint2rot->GetTorqueReactionOnShaft(); }
 
-    /// Get the current actuator reaction torque [Nm]
-    virtual double GetMotorForce() const override { return GetInnerForce1(); }
+    /// Get the current actuator reaction force.
+    virtual double GetMotorForce() const override { return -GetInnerForce1(); }
 
     /// Initialize the generic mate, given the two bodies to be connected, and the absolute position of
     /// the mate (the two frames to connect on the bodies will be initially coincident to that frame).
