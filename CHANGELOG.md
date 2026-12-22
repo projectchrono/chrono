@@ -1114,8 +1114,6 @@ extended and made consistent:
   `ChOutput` and the visualization systems. Note that the default visualization type is now `NONE`,
   which disables run-time visualization altogether.
 - Thread counts can be set from an MBS YAML simulation file.
-- Kinematic revolute and prismatic joints accept motion `limits`, with an optional spring-damper
-  cushion before each limit. See `data/yaml/mbs/model_joint_limits.yaml`.
 - Generic functions for reading body geometry eliminate duplication across parsers, errors while
   opening a JSON file now throw, and a command line parsing error is rethrown rather than exiting.
 

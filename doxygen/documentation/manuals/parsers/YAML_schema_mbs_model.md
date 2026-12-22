@@ -159,10 +159,10 @@ Currently supported joint `type` are: `LOCK`, `REVOLUTE`, `SPHERICAL`, `PRISMATI
 | `body1` | Name of the first body to connect | string | -- | Yes | -- |
 | `body2` | Name of the second body to connect | string | -- | Yes | -- |
 | `location` | Joint location | array[3] | -- | Yes | -- |
-| `axis` | Axis of motion for revolute/prismatic/cylindrical joints | array[3] | -- | Yes | -- |
+| `axis` | Axis of motion for revolute/prismatic/cylindrical joints; for spherical joints, axis of the cone that limits the motion | array[3] | -- | Yes, except for spherical joints without `limits` | -- |
 | `axis1` | First axis for universal joints | array[3] | -- | Yes | -- |
 | `axis2` | Second axis for universal joints | array[3] | -- | Yes | -- |
-| `limits` | Motion limits for kinematic revolute/prismatic joints | object, see below | -- | No | no limits |
+| `limits` | Motion limits of a kinematic joint | object, see below | -- | No | no limits |
 | `bushing_data` | Bushing compliance data; if not present, the joint is kinematic | object | -- | No | no bushing |
 
 The `bushing_data` models compliance behavior along the joint's constrained degrees of freedom (i.e., relaxations of the rigid constraints for an ideal kinematic joint). 
@@ -195,27 +195,72 @@ bushing_data:
 
 If the `DOF` object is not present, the linear and rotational stiffness and damping in the direction of the unconstrained DOF of the bushing are all set to 0.0.
 
-The `limits` object restricts the motion of a kinematic `REVOLUTE` or `PRISMATIC` joint.
-The limited coordinate is the rotation or translation of `body1` relative to `body2`, about or along the joint `axis`, measured from the initial configuration. This is the same convention as for a motor between the two bodies.
+The `limits` object restricts the motion of a kinematic joint along its free directions. Its content depends on the joint type:
+
+| Joint type | Limited coordinate | Specification |
+|------------|--------------------|---------------|
+| `REVOLUTE` | Rotation about `axis` | `min` and/or `max` |
+| `PRISMATIC` | Translation along `axis` | `min` and/or `max` |
+| `CYLINDRICAL` | Translation along `axis` and rotation about `axis` | `translation` and/or `rotation`, each with `min` and/or `max` |
+| `POINT_LINE` | Translation along the line (the X axis of the model frame) | `min` and/or `max` |
+| `POINT_PLANE` | Translations in the plane (along the X and Y axes of the model frame) | `x` and/or `y`, each with `min` and/or `max` |
+| `SPHERICAL` | Angle between the directions of `axis` on the two bodies (cone angle) | `max` (compliant limit only) |
+
+Joints of type `LOCK` and `UNIVERSAL`, and joints with `bushing_data`, do not support limits.
+
+The limited coordinate describes the motion of `body1` relative to `body2`, measured from the initial configuration. This is the same convention as for a motor between the two bodies. The coordinate is 0 in the initial configuration, so the range must include 0 (`min` <= 0 <= `max`).
+
+Each of `min` and `max` is either a number, for a rigid limit, or an object with the following properties:
 
 | Property | Description | Type | Available Values | Required | Default | 
 |----------|-------------|------|------------------|----------|---------|
-| `min` | Lower limit (angle or displacement) | double | [-180, 180] degrees for a revolute joint | Yes | -- |
-| `max` | Upper limit (angle or displacement) | double | [-180, 180] degrees for a revolute joint | Yes | -- |
-| `cushion` | Width of the compliant zone inside each limit (angle or displacement) | double | at most half of the range | No | 0.0 |
-| `stiffness` | Stiffness in the compliant zone | double | -- | Yes, if `cushion` present | -- |
-| `damping` | Damping in the compliant zone | double | -- | No | 0.0 |
+| `value` | Limit value (angle or displacement) | double | [-180, 180] degrees for an angle | Yes | -- |
+| `cushion` | Width of the compliant zone before the limit (angle or displacement) | double | positive | No | no compliant zone |
+| `stiffness` | Stiffness in the compliant zone | double | positive | Yes, if `cushion` present | -- |
+| `damping` | Damping in the compliant zone | double | non-negative | No | 0.0 |
 
-The angles `min`, `max`, and `cushion` are in degrees or radians, depending on the model setting `angle_degrees`; rotational `stiffness` and `damping` are always per radian.
-The limits themselves are rigid. If a `cushion` is specified, a spring-damper opposes the motion in the last part of the range, before the rigid limit is reached. For example:
+The angles `value` and `cushion` are in degrees or radians, depending on the model setting `angle_degrees`; rotational `stiffness` and `damping` are always per radian.
+
+The limits are rigid. If a `cushion` is specified, a spring-damper opposes the motion in the last part of the range, before the rigid limit is reached. If both limits have a cushion, the two cushions cannot overlap. Joint limits can be used with all solvers, including the direct linear solvers.
+
+A joint can be limited at one end only. For a rotation, the other end is then free up to about one full turn.
+
+For example, a revolute joint with a rigid lower limit and a cushioned upper limit, and a cylindrical joint that can only extend:
 
 ```yaml
-limits:
-  min: -30
-  max: 60
-  cushion: 5
-  stiffness: 500
-  damping: 10
+- name: hinge
+  type: REVOLUTE
+  # ...
+  limits:
+    min: -30
+    max:
+      value: 60
+      cushion: 5
+      stiffness: 500
+      damping: 10
+
+- name: strut
+  type: CYLINDRICAL
+  # ...
+  limits:
+    translation:
+      min: 0
+      max: 0.4
+```
+
+The limit of a spherical joint is compliant only and requires a `cushion`: the spring-damper acts from the angle `value` - `cushion` on, and its torque keeps increasing beyond `value`. For example, a spherical joint with a cone of 40 degrees about the vertical direction, with a compliant zone that starts at 30 degrees:
+
+```yaml
+- name: ball_joint
+  type: SPHERICAL
+  # ...
+  axis: [0, 0, 1]
+  limits:
+    max:
+      value: 40
+      cushion: 10
+      stiffness: 1000
+      damping: 20
 ```
 
 

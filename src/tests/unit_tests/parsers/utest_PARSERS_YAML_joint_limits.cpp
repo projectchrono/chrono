@@ -100,13 +100,14 @@ TEST(ChParserMbsYAML, body_order) {
 
 // At rest, the spring of the cushion balances gravity
 TEST(ChParserMbsYAML, cushion) {
-    auto slider = Model("PRISMATIC", axis_Z, ", limits: {min: -0.1, max: 0.3, cushion: 0.05, stiffness: 1000, damping: 50}");
+    auto slider =
+        Model("PRISMATIC", axis_Z, ", limits: {min: {value: -0.1, cushion: 0.05, stiffness: 1000, damping: 50}, max: {value: 0.3, cushion: 0.05, stiffness: 1000, damping: 50}}");
     EXPECT_NEAR(SliderPosition(slider, -9.81), -0.05 - 9.81 / 1000, 1e-4);
     EXPECT_NEAR(SliderPosition(slider, +9.81), 0.25 + 9.81 / 1000, 1e-4);
 
     // The cushion angle is in degrees, the stiffness is per radian
     double stiffness = 500;
-    auto hinge = Model("REVOLUTE", axis_Y, ", limits: {min: -20, max: 50, cushion: 10, stiffness: 500, damping: 20}");
+    auto hinge = Model("REVOLUTE", axis_Y, ", limits: {min: -20, max: {value: 50, cushion: 10, stiffness: 500, damping: 20}}");
     double angle = HingeAngle(hinge, -9.81);
     EXPECT_GT(angle, 40);
     EXPECT_LT(angle, 50);
@@ -128,8 +129,8 @@ TEST(ChParserMbsYAML, invalid_limits) {
     EXPECT_ANY_THROW(load("PRISMATIC", ", limits: {min: 0.3, max: -0.1}"));
     EXPECT_ANY_THROW(load("REVOLUTE", ", limits: {min: -190, max: 20}"));
     EXPECT_ANY_THROW(load("CYLINDRICAL", ", limits: {min: -1, max: 1}"));
-    EXPECT_ANY_THROW(load("PRISMATIC", ", limits: {min: -1, max: 1, cushion: 1.5, stiffness: 10}"));
-    EXPECT_ANY_THROW(load("PRISMATIC", ", limits: {min: -1, max: 1, stiffness: 10}"));
+    EXPECT_ANY_THROW(load("PRISMATIC", ", limits: {min: -1, max: {value: 1, cushion: 2.5, stiffness: 10}}"));
+    EXPECT_ANY_THROW(load("PRISMATIC", ", limits: {min: -1, max: {value: 1, stiffness: 10}}"));
     EXPECT_ANY_THROW(load("REVOLUTE",
                           ", limits: {min: -1, max: 1}, "
                           "bushing_data: {stiffness_linear: 1, damping_linear: 1, stiffness_rotational: 1, damping_rotational: 1}"));
