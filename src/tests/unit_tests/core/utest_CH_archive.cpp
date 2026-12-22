@@ -391,6 +391,21 @@ TEST(ChArchiveXML, MissingVersionUsesLatestSentinel) {
     EXPECT_EQ(archive_in.VersionRead(), 99999);
 }
 
+TEST(ChArchiveXML, AutomaticNameWithFlags) {
+    std::stringstream buffer;
+    {
+        int value = 42;
+        ChArchiveOutXML archive_out(buffer);
+        archive_out << CHNVP(value, NVP_SHALLOW);
+    }
+    EXPECT_EQ(buffer.str(), "<value>42</value>\n");
+
+    int value = 0;
+    ChArchiveInXML archive_in(buffer);
+    archive_in >> CHNVP(value, NVP_SHALLOW);
+    EXPECT_EQ(value, 42);
+}
+
 const double ABS_ERR = 1e-5;
 enum class ArchiveType { BINARY, JSON, XML };
 const std::string out_dir = GetChronoTestOutputPath() + "/ch_archive/";
