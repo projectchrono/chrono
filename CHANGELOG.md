@@ -5,6 +5,9 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Changed\] Explicit integrators with lumped masses](#changed-explicit-integrators-with-lumped-masses)
+  - [\[Changed\] Serialization of enums and of tagged objects](#changed-serialization-of-enums-and-of-tagged-objects)
+  - [\[Fixed\] Stiffness and damping of solid and bar elements](#fixed-stiffness-and-damping-of-solid-and-bar-elements)
   - [\[Added\] Option to build without -march=native](#added-option-to-build-without--marchnative)
   - [\[Changed\] Vector arguments passed by const reference](#changed-vector-arguments-passed-by-const-reference)
   - [\[Fixed\] FSI-SPH solids that extend outside the active domains](#fixed-fsi-sph-solids-that-extend-outside-the-active-domains)
@@ -191,6 +194,57 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Changed] Explicit integrators with lumped masses
+
+Lumped masses and penalty constraints are now two separate settings. The mass lumping of the explicit integrators, which avoids the solution of a linear system, is selected by setting a `ChSolverLumped` solver in the system. The option of the integrator now only sets the penalty forces for the constraints: without a lumped-mass solver, a linear system is still solved. Code that called `SetDiagonalLumpingON()` needs both:
+
+```cpp
+integrator->SetConstraintsAsPenaltyON(Ck, Cr);
+sys.SetSolver(chrono_types::make_shared<ChSolverLumped>());
+```
+
+| Old name                                     | New name                                                  |
+| -------------------------------------------- | --------------------------------------------------------- |
+| ChTimestepperExplicit::SetDiagonalLumpingON  | rename: ChTimestepperExplicit::SetConstraintsAsPenaltyON  |
+| ChTimestepperExplicit::SetDiagonalLumpingOFF | rename: ChTimestepperExplicit::SetConstraintsAsPenaltyOFF |
+| ChLumpingParms                               | rename: ChConstrParms                                     |
+
+A class that overrides `StateSolve()` or `StateSolveA()` of an integrable object must update the type of the last argument to `ChConstrParms*`.
+
+The new `ChSolverLumpedPSOR` solver runs PSOR iterations with the lumped masses, so that it also accepts finite elements. With the new `ChTimestepperExplicitProjected`, which follows each step of an explicit integrator with a projection on the constraints, it supports joints and NSC contacts without penalty forces. See `demo_FEA_explicit_projected`.
+
+## [Changed] Serialization of enums and of tagged objects
+
+The macros that map an enum to the names written in an archive now take the name of the mapper, and the mapper is an object that can be used directly:
+
+```cpp
+CH_ENUM_MAPPER_BEGIN(MyEnum_mapper, MyEnum)  // was: CH_ENUM_MAPPER_BEGIN(MyEnum)
+CH_ENUM_VAL(VALUE_A)
+CH_ENUM_VAL(VALUE_B)
+CH_ENUM_MAPPER_END(MyEnum_mapper)            // was: CH_ENUM_MAPPER_END(MyEnum)
+
+archive_out << CHNVP(MyEnum_mapper(value), "value");  // was: MyEnum_mapper mapper; archive_out << CHNVP(mapper(value), "value");
+```
+
+The values passed to `CH_ENUM_VAL` must not be qualified with the name of the enum (`SPHERE`, not `Type::SPHERE`). The enums of the Chrono classes that had qualified values (for example the types of collision shapes, functions, geometries, link locks, solvers and integrators) are therefore written without the qualifier, and JSON and XML archives from earlier versions that contain these values no longer load. Binary archives store the enums as integers and are not affected.
+
+An archive can also identify objects by their tags, for models that are split over several processes or saved in parts:
+
+- `ChArchiveOut::SetUseGetTagAsID()` uses the value of `GetTag()`, where a class has this function, as the object ID in the archive, and `ExternalTags()` lists the tags of the objects to be saved only as references.
+- The `NVP_SHALLOW` and `NVP_SHALLOWCONTAINER` flags of `CHNVP` mark pointers and containers that are left out of an archive with `SetCutShallowPointers()` and `SetEmptyShallowContainers()`.
+- `ChArchiveSetUniqueTags` gives a unique tag to every object of a system, and `ChArchivePointerMap` collects the map between tags and objects (`chrono/serialization/ChArchiveUtils.h`).
+- `std::unordered_set` containers can be serialized.
+
+## [Fixed] Stiffness and damping of solid and bar elements
+
+Several errors in finite elements are fixed. Results change for the models that use them:
+
+- `ChElementHexaCorot_20`: the derivatives of the shape functions of the last four mid-edge nodes did not match the node numbering, which gave a wrong stiffness matrix.
+- `ChElementTetraCorot_10`: the mass-proportional part of the Rayleigh damping forces used the coefficient beta instead of alpha.
+- `ChElementTetraCorot_4`, `ChElementTetraCorot_10`, `ChElementHexaCorot_8` and `ChElementHexaCorot_20`: the damping matrix omitted the mass-proportional part of the Rayleigh damping when it was requested without the mass matrix.
+- `ChElementBar`: the geometric stiffness was divided by the initial length of the bar instead of its current length.
+- Constraints on the three nodes of a triangle (contacts on FEA meshes and `ChLinkNodeFace`): the product of the constraint Jacobian and a vector read the entries of the second node in place of those of the third, which affected the solvers that use this product, such as GMRES and MINRES.
 
 ## [Added] Option to build without -march=native
 
