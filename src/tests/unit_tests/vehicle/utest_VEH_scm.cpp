@@ -16,8 +16,8 @@
 // - with the GPU backend, CPU and GPU contact forces must agree with bulldozing
 //   enabled (regression for hit nodes with no pressure losing their hit level)
 // - initialization from a flat triangle mesh: every grid node gets the mesh's
-//   height (regression for grid nodes on shared triangle edges left at the base
-//   level by round-off)
+//   height (regressions for grid nodes on shared triangle edges left at the base
+//   level by round-off, and for the mesh's lowest z added twice)
 //
 // =============================================================================
 
@@ -180,4 +180,11 @@ TEST(SCMTerrain, mesh_edge_nodes) {
     auto range = FlatMeshHeightRange(0, -8, 32, -3, 3, 0.1, 0.04);
     EXPECT_NEAR(range.first, 0.0, 1e-9);
     EXPECT_NEAR(range.second, 0.0, 1e-9);
+}
+
+// A flat mesh at z = 2 m must give the terrain height 2 m (the mesh's lowest z was once added twice, giving 4 m).
+TEST(SCMTerrain, mesh_height_offset) {
+    auto range = FlatMeshHeightRange(2, 0, 4, 0, 2, 0.5, 0.1);
+    EXPECT_NEAR(range.first, 2.0, 1e-9);
+    EXPECT_NEAR(range.second, 2.0, 1e-9);
 }

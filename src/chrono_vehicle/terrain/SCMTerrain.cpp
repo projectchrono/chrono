@@ -684,7 +684,7 @@ void SCMLoader::Initialize(const ChTriangleMeshConnected& trimesh, double delta)
             for (int j = j_min; j <= j_max; j++) {
                 ChVector3d v(i * m_delta, j * m_delta, 0);
                 if (calcBarycentricCoordinates(v1, v2, v3, v, a1, a2, a3)) {
-                    m_heights(m_nx + i, m_ny + j) = static_cast<ScmReal>(minZ + a1 * v1.z() + a2 * v2.z() + a3 * v3.z());
+                    m_heights(m_nx + i, m_ny + j) = static_cast<ScmReal>(a1 * v1.z() + a2 * v2.z() + a3 * v3.z());
                     num_h_set++;
                 }
             }
