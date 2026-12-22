@@ -398,10 +398,6 @@ void Brick9_Force::Evaluate(ChVectorN<double, 33>& result, const double x, const
     Ny_d = Ny * m_element->m_d;
     Nz_d = Nz * m_element->m_d;
 
-    double detJ = Nx_d(0, 0) * Ny_d(0, 1) * Nz_d(0, 2) + Ny_d(0, 0) * Nz_d(0, 1) * Nx_d(0, 2) +
-                  Nz_d(0, 0) * Nx_d(0, 1) * Ny_d(0, 2) - Nx_d(0, 2) * Ny_d(0, 1) * Nz_d(0, 0) -
-                  Ny_d(0, 2) * Nz_d(0, 1) * Nx_d(0, 0) - Nz_d(0, 2) * Nx_d(0, 1) * Ny_d(0, 0);
-
     // Gradient of the current position vector with respect to the box coordinates of the element.  For the
     // rectangular box reference configuration assumed by this element, the gradient of the reference position vector
     // with respect to the box coordinates is a rotation, so DefF * DefF^T is the left Cauchy-Green deformation tensor.
@@ -1309,8 +1305,9 @@ void Brick9_Force::Evaluate(ChVectorN<double, 33>& result, const double x, const
             Stress(4) = 0.5 * (StressK(2, 0) + StressK(0, 2)) + Stress_damp(4);
             Stress(5) = 0.5 * (StressK(2, 1) + StressK(1, 2)) + Stress_damp(5);
 
-            // Obtain generalized elato-(plastic) forces
-            result = (detJ * m_element->m_GaussScaling) * strainD.transpose() * Stress;
+            // Obtain generalized elasto-(plastic) forces.  The Kirchhoff stress is integrated over the volume of the
+            // reference configuration.
+            result = (detJ0 * m_element->m_GaussScaling) * strainD.transpose() * Stress;
 
             m_element->m_InteCounter++;
         } break;
@@ -1382,10 +1379,6 @@ void Brick9_Jacobian::Evaluate(ChMatrixNM<double, 33, 33>& result, const double 
     Nx_d = Nx * m_element->m_d;
     Ny_d = Ny * m_element->m_d;
     Nz_d = Nz * m_element->m_d;
-
-    double detJ = Nx_d(0, 0) * Ny_d(0, 1) * Nz_d(0, 2) + Ny_d(0, 0) * Nz_d(0, 1) * Nx_d(0, 2) +
-                  Nz_d(0, 0) * Nx_d(0, 1) * Ny_d(0, 2) - Nx_d(0, 2) * Ny_d(0, 1) * Nz_d(0, 0) -
-                  Ny_d(0, 2) * Nz_d(0, 1) * Nx_d(0, 0) - Nz_d(0, 2) * Nx_d(0, 1) * Ny_d(0, 0);
 
     // Gradient of the current position vector with respect to the box coordinates of the element.  For the
     // rectangular box reference configuration assumed by this element, the gradient of the reference position vector
@@ -2603,7 +2596,9 @@ void Brick9_Jacobian::Evaluate(ChMatrixNM<double, 33, 33>& result, const double 
                 Gd(8, 3 * (ii) + 2) = Temp3;
             }
 
-            // Jacobian of internal forces (excluding the EAS contribution).
+            // Jacobian of internal forces (excluding the EAS contribution).  The material part uses the small-strain
+            // elasticity matrix E_eps (Dep after yielding), an approximation of the consistent tangent of the Hencky
+            // model, so the Jacobian is not the exact derivative of the internal force at finite strain.
             if (m_element->m_Plasticity && YieldFlagA == 1) {
                 m_KTE1 = strainD.transpose() * Dep * strainD;
             } else {
@@ -2613,7 +2608,7 @@ void Brick9_Jacobian::Evaluate(ChMatrixNM<double, 33, 33>& result, const double 
             m_KTE2 = Gd.transpose() * Sigm * Gd;
 
             result = m_KTE1 * (m_Kfactor + m_Rfactor * m_element->m_Alpha) + m_KTE2 * m_Kfactor;
-            result *= detJ * m_element->m_GaussScaling;
+            result *= detJ0 * m_element->m_GaussScaling;
 
             m_element->m_InteCounter++;
         } break;

@@ -31,6 +31,8 @@
 //   at a small deformation, in several orientations of the element;
 // - that the geometric part of the stiffness matrix is consistent with the
 //   generalized internal force under an infinitesimal rigid rotation;
+// - that the nodal forces of the element under a uniaxial stretch match the
+//   closed-form solution, in several orientations of the element;
 // and, for the Green-Lagrange formulation, that the stiffness matrix matches
 // central finite differences of the generalized internal force in several
 // orientations of the element. A last test checks that the element warns about
@@ -354,6 +356,49 @@ TEST(ANCFhexa_3813_9_Orientation, SmallDeformation) {
         double error = (h.Fi - gl.Fi).lpNorm<Eigen::Infinity>() / gl.Fi.lpNorm<Eigen::Infinity>();
         EXPECT_LT(error, 1e-4) << "element " << orientation.name;
     }
+}
+
+// Uniaxial stretch of the element along its first box axis, with the deformation gradient diag(s, 1, 1) in the box
+// axes (no damping). The nodal forces on the face at the end of the first box axis add up to the first Piola-Kirchhoff
+// stress P_11 times the area of that face in the reference configuration, with P_11 = s (lambda + 2 mu) (s^2 - 1) / 2
+// for the Green-Lagrange formulation (second Piola-Kirchhoff stress from the Green-Lagrange strain) and
+// P_11 = (lambda + 2 mu) ln(s) / s for the Hencky formulation (Kirchhoff stress from the logarithmic strain).
+static void CheckUniaxialStretch(StrainFormulation strain) {
+    double s = 1.1;                                                         // stretch
+    double lambda = young * poisson / ((1 + poisson) * (1 - 2 * poisson));  // Pa
+    double mu = young / (2 * (1 + poisson));                                // Pa
+    // First Piola-Kirchhoff stress P_11 (Pa) and the axial force on the face (N)
+    double P11 = (strain == StrainFormulation::GreenLagrange) ? s * (lambda + 2 * mu) * (s * s - 1) / 2
+                                                                : (lambda + 2 * mu) * std::log(s) / s;
+    double expected = P11 * len_y * len_z;
+
+    Coords q = ReferenceCoords();
+    for (int i = 0; i < 8; i++)
+        q[i].x() *= s;
+    Coords zero(NUM_VECTORS, VNULL);
+
+    for (const auto& orientation : GetOrientations()) {
+        ChMatrix33<> R = orientation.R;
+        SingleElement single(Rotate(R, ReferenceCoords()), strain, 0);
+        ElementResponse response = EvaluateElement(single, Rotate(R, q), zero);
+        ASSERT_TRUE(IsFinite(response));
+
+        // Sum of the forces that the element applies to the nodes of the face at the end of the first box axis. The
+        // stretched element pulls these nodes back, against the first box axis.
+        ChVector3d face_force = VNULL;
+        for (int i : {1, 2, 5, 6})
+            face_force += ChVector3d(response.Fi.segment(3 * i, 3));
+        double axial_force = -face_force.Dot(R * ChVector3d(1, 0, 0));
+        EXPECT_NEAR(axial_force / expected, 1, 1e-10) << FormulationName(strain) << ", element " << orientation.name;
+    }
+}
+
+TEST(ANCFhexa_3813_9_Orientation, UniaxialStretch_GreenLagrange) {
+    CheckUniaxialStretch(StrainFormulation::GreenLagrange);
+}
+
+TEST(ANCFhexa_3813_9_Orientation, UniaxialStretch_Hencky) {
+    CheckUniaxialStretch(StrainFormulation::Hencky);
 }
 
 // The stiffness matrix of the Green-Lagrange formulation matches central finite differences of the generalized
