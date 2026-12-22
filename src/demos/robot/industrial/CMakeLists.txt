@@ -1,15 +1,17 @@
 # Test programs for Industrial simulation
 # ------------------------------------------------------------------------------
 
-if(NOT CH_ENABLE_MODULE_IRRLICHT)
-  return()
+set(DEMOS "")
+
+if(CH_ENABLE_MODULE_IRRLICHT)
+  list(APPEND DEMOS demo_ROBOT_Industrial)
+  set(demo_ROBOT_Industrial_LIBS Chrono_irrlicht)
 endif()
 
-# ------------------------------------------------------------------------------
-
-set(DEMOS
-    demo_ROBOT_Industrial
-)
+if(CH_ENABLE_MODULE_VSG)
+  list(APPEND DEMOS demo_ROBOT_Industrial_SCARA)
+  set(demo_ROBOT_Industrial_SCARA_LIBS Chrono_vsg)
+endif()
 
 # ------------------------------------------------------------------------------
 # Add all executables
@@ -30,7 +32,7 @@ foreach(PROGRAM ${DEMOS})
 
     target_link_libraries(${PROGRAM}
                           Chrono_core
-                          Chrono_irrlicht
+                          ${${PROGRAM}_LIBS}
                           ChronoModels_robot)
 
     install(TARGETS ${PROGRAM} CONFIGURATIONS Release DESTINATION ${CH_INSTALL_DEMO})
