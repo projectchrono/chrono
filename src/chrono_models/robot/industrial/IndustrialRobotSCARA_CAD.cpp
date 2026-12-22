@@ -145,10 +145,7 @@ void IndustrialRobotSCARA_CAD::SetupLinks() {
 
     // Link forearm-screw (translational)
     m_link_forearm_screw_transl = chrono_types::make_shared<ChLinkMotorLinearPosition>();
-    m_link_forearm_screw_transl->Initialize(
-        m_screw, m_forearm,
-        ChFrame<>(m_marker_forearm_screw->GetAbsFrame().GetPos(),
-                  m_marker_forearm_screw->GetAbsFrame().GetRot() * Q_ROTATE_X_TO_Z));
+    m_link_forearm_screw_transl->Initialize(m_screw, m_forearm, m_marker_forearm_screw->GetAbsFrame());
     m_link_forearm_screw_transl->SetMotorFunction(m_motfunlist[3]);
     // std::dynamic_pointer_cast<ChLinkMotorLinearPosition>(m_link_forearm_screw_transl)->SetGuideConstraint(ChLinkMotorLinearPosition::GuideConstraint::FREE);
     m_sys->Add(m_link_forearm_screw_transl);

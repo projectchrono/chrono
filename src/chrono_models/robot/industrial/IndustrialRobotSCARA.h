@@ -88,6 +88,11 @@ class CH_MODELS_API IndustrialRobotSCARA : public IndustrialRobot {
     virtual void SetupMarkers();
     virtual void SetupLinks();
 
+    /// Switch off the guide constraints of the motors and create the passive links that replace them.
+    /// The rotational and the translational motor of the screw act between the same two bodies, so a single cylindrical
+    /// joint replaces the guides of both.
+    virtual void CreatePassiveLinks() override;
+
     std::array<double, 5> m_lengths = {0, 0, 0, 0, 0};  ///< robot arm lengths (H, L1, L2, D, L3)
     std::shared_ptr<ChBody> m_biceps, m_forearm, m_screw;
     std::shared_ptr<ChMarker> m_marker_ground_base, m_marker_base_biceps, m_marker_biceps_forearm,

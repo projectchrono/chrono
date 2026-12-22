@@ -18,6 +18,7 @@
 
 #include "IndustrialRobotSCARA.h"
 
+#include "chrono/physics/ChLinkMate.h"
 #include "chrono/physics/ChLinkMotorRotationAngle.h"
 #include "chrono/physics/ChLinkMotorLinearPosition.h"
 
@@ -153,8 +154,7 @@ void IndustrialRobotSCARA::SetupLinks() {
 
     // Link forearm-screw (translational)
     m_link_forearm_screw_transl = chrono_types::make_shared<ChLinkMotorLinearPosition>();
-    m_link_forearm_screw_transl->Initialize(
-        m_screw, m_forearm, ChFrame<>(m_joint_frames[2].GetPos(), m_joint_frames[2].GetRot() * Q_ROTATE_X_TO_Z));
+    m_link_forearm_screw_transl->Initialize(m_screw, m_forearm, ChFrame<>(m_joint_frames[2]));
     m_link_forearm_screw_transl->SetMotorFunction(m_motfunlist[3]);
     m_sys->Add(m_link_forearm_screw_transl);
 
@@ -166,6 +166,27 @@ void IndustrialRobotSCARA::SetupLinks() {
     m_motorlist = {m_link_base_biceps, m_link_biceps_forearm, m_link_forearm_screw_rot, m_link_forearm_screw_transl};
 
     CreatePassiveLinks();
+}
+
+void IndustrialRobotSCARA::CreatePassiveLinks() {
+    m_link_base_biceps->SetSpindleConstraint(ChLinkMotorRotation::SpindleConstraint::FREE);
+    auto revolute_biceps = chrono_types::make_shared<ChLinkMateRevolute>();
+    revolute_biceps->SetName(m_link_base_biceps->GetName() + "_passive");
+    revolute_biceps->Initialize(m_biceps, m_base, m_link_base_biceps->GetFrame2Abs());
+    m_sys->Add(revolute_biceps);
+
+    m_link_biceps_forearm->SetSpindleConstraint(ChLinkMotorRotation::SpindleConstraint::FREE);
+    auto revolute_forearm = chrono_types::make_shared<ChLinkMateRevolute>();
+    revolute_forearm->SetName(m_link_biceps_forearm->GetName() + "_passive");
+    revolute_forearm->Initialize(m_forearm, m_biceps, m_link_biceps_forearm->GetFrame2Abs());
+    m_sys->Add(revolute_forearm);
+
+    m_link_forearm_screw_rot->SetSpindleConstraint(ChLinkMotorRotation::SpindleConstraint::FREE);
+    m_link_forearm_screw_transl->SetGuideConstraint(ChLinkMotorLinear::GuideConstraint::FREE);
+    auto cylindrical_screw = chrono_types::make_shared<ChLinkMateCylindrical>();
+    cylindrical_screw->SetName(m_link_forearm_screw_transl->GetName() + "_passive");
+    cylindrical_screw->Initialize(m_screw, m_forearm, m_link_forearm_screw_transl->GetFrame2Abs());
+    m_sys->Add(cylindrical_screw);
 }
 
 ChVectorDynamic<> IndustrialRobotSCARA::GetMotorsPos(bool wrap_angles) const {

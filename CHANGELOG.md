@@ -5,6 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Fixed\] Screw of the SCARA industrial robot](#fixed-screw-of-the-scara-industrial-robot)
   - [\[Fixed\] Joint limits and prismatic motors in the URDF parser](#fixed-joint-limits-and-prismatic-motors-in-the-urdf-parser)
   - [\[Fixed\] Unilateral distance constraints with linear solvers](#fixed-unilateral-distance-constraints-with-linear-solvers)
   - [\[Fixed\] Joint limits with linear solvers](#fixed-joint-limits-with-linear-solvers)
@@ -197,6 +198,10 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Fixed] Screw of the SCARA industrial robot
+
+The screw of the SCARA robot models (`IndustrialRobotSCARA` and `IndustrialRobotSCARA_CAD`) now moves vertically and rotates as commanded; a positive setpoint of the fourth motor raises it. Its translational motor acted along a horizontal axis, and the passive joints between the forearm and the screw opposed both of its motors, so that the screw followed only part of a commanded translation or rotation.
 
 ## [Fixed] Joint limits and prismatic motors in the URDF parser
 
