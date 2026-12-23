@@ -135,6 +135,14 @@ class CH_FSI_API ChSphVisualizationVSG : public vsg3d::ChVisualSystemVSGPlugin {
     /// Enable/disable rendering of fluid SPH particles (default: true).
     void EnableFluidMarkers(bool val) { m_sph_markers = val; }
 
+    /// Set the amplitude of random display offsets of the SPH particles, as a fraction of the initial spacing (default: 0).
+    /// SPH particles created on a regular grid result in moire patterns when they are rendered from a distance. These patterns
+    /// disappear if each particle is displayed with a small random offset (recommended value: 0.25). The offsets are
+    /// horizontal (normal to the gravitational acceleration), do not change during the simulation, and only affect rendering:
+    /// particle colors and visibility are based on the actual particle positions.
+    /// This function must be called before the first call to Render().
+    void SetFluidMarkersDisplayOffset(double amplitude) { m_offset_amplitude = amplitude; }
+
     /// Enable/disable rendering of rigid-body BCE markers (default: true).
     void EnableRigidBodyMarkers(bool val) { m_rigid_bce_markers = val; }
 
@@ -240,6 +248,8 @@ class CH_FSI_API ChSphVisualizationVSG : public vsg3d::ChVisualSystemVSGPlugin {
     ColorMode DetermineColorMode() const;
     bool IsColormapSupported() const;
 
+    void ApplyDisplayOffsets(size_t num_particles);
+
     void BindComputationalDomain();
     void BindActiveBox(const std::shared_ptr<ChBody>& obj, const  ChAABB& aabb, int tag);
 
@@ -280,6 +290,10 @@ class CH_FSI_API ChSphVisualizationVSG : public vsg3d::ChVisualSystemVSGPlugin {
     std::vector<Real3> m_acc;   ///< SPH and BCE positions
     std::vector<Real3> m_frc;   ///< SPH and BCE positions
     std::vector<Real3> m_prop;  ///< SPH properties (density, pressure, viscosity)
+
+    double m_offset_amplitude;         ///< amplitude of display offsets for SPH particles (fraction of initial spacing)
+    std::vector<Real3> m_sph_offsets;  ///< display offsets for SPH particles
+    std::vector<Real3> m_sph_pos;      ///< positions at which SPH particles are displayed (if using display offsets)
 
     int m_sph_cloud_index;  ///< cache of the SPH cloud slot inside the VSG visual system
 

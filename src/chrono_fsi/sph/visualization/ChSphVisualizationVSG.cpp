@@ -13,6 +13,7 @@
 // =============================================================================
 
 #include <algorithm>
+#include <random>
 
 #include "chrono/assets/ChVisualShapeSphere.h"
 #include "chrono/assets/ChVisualShapeBox.h"
@@ -190,6 +191,7 @@ ChSphVisualizationVSG::ChSphVisualizationVSG(ChFsiSystemSPH* sysFSI)
       m_colormap_type(ChColormap::Type::JET),
       m_write_images(false),
       m_image_dir("."),
+      m_offset_amplitude(0),
       m_sph_cloud_index(-1),  // start with invalid cache so we rescan once the VSG clouds are bound
       m_use_markers_frame(false) {
     m_sysMBS = new ChSystemSMC("FSI_internal_system");
@@ -210,6 +212,7 @@ ChSphVisualizationVSG::ChSphVisualizationVSG(ChFsiFluidSystemSPH* sysSPH)
       m_colormap_type(ChColormap::Type::JET),
       m_write_images(false),
       m_image_dir("."),
+      m_offset_amplitude(0),
       m_sph_cloud_index(-1),  // ensure the SPH cloud lookup is re-validated on the first query
       m_use_markers_frame(false) {
     m_sysMBS = new ChSystemSMC("FSI_internal_system");
@@ -756,6 +759,29 @@ void ChSphVisualizationVSG::UpdateGpuColormapBuffer() {
     m_gpu_color.colormapDirty = false;
 }
 
+void ChSphVisualizationVSG::ApplyDisplayOffsets(size_t num_particles) {
+    // Generate the offsets once, so that they are the same in all frames
+    if (m_sph_offsets.size() != num_particles) {
+        double amplitude = m_offset_amplitude * m_sysSPH->GetInitialSpacing();
+        // Horizontal directions: normal to the gravitational acceleration (if any)
+        ChVector3d gravity = m_sysSPH->GetGravitationalAcceleration();
+        ChMatrix33<> axes;
+        axes.SetFromAxisZ(gravity.IsNull() ? VECT_Z : -gravity);
+        std::mt19937 generator(0);
+        std::uniform_real_distribution<double> distribution(-amplitude, amplitude);
+        m_sph_offsets.resize(num_particles);
+        for (auto& offset : m_sph_offsets) {
+            double u = distribution(generator);
+            double v = distribution(generator);
+            offset = ToReal3(u * axes.GetAxisX() + v * axes.GetAxisY());
+        }
+    }
+
+    m_sph_pos.resize(num_particles);
+    for (size_t i = 0; i < num_particles; i++)
+        m_sph_pos[i] = m_pos[i] + m_sph_offsets[i];
+}
+
 void ChSphVisualizationVSG::OnRender() {
     const size_t num_fluid_particles = m_sysSPH->GetNumFluidMarkers();
 
@@ -813,33 +839,38 @@ void ChSphVisualizationVSG::OnRender() {
     size_t p = 0;
 
     // Utility to push a contiguous block of positions into a target cloud without per-particle loops
-    auto bulkWritePositions = [&](const std::shared_ptr<ChParticleCloud>& cloud, size_t offset, size_t count) {
+    auto bulkWritePositions = [](const std::shared_ptr<ChParticleCloud>& cloud, const std::vector<Real3>& pos, size_t offset, size_t count) {
         if (!cloud || count == 0)
             return;
 #if defined(CHRONO_SPH_USE_DOUBLE)
-        cloud->SetParticlePositions(reinterpret_cast<const double*>(m_pos.data() + offset), count);
+        cloud->SetParticlePositions(reinterpret_cast<const double*>(pos.data() + offset), count);
 #else
-        cloud->SetParticlePositions(reinterpret_cast<const float*>(m_pos.data() + offset), count);
+        cloud->SetParticlePositions(reinterpret_cast<const float*>(pos.data() + offset), count);
 #endif
     };
 
     if (m_sph_markers) {
-        bulkWritePositions(m_sph_cloud, p, m_sysSPH->GetNumFluidMarkers());
+        if (m_offset_amplitude > 0) {
+            ApplyDisplayOffsets(num_fluid_particles);
+            bulkWritePositions(m_sph_cloud, m_sph_pos, 0, num_fluid_particles);
+        } else {
+            bulkWritePositions(m_sph_cloud, m_pos, p, num_fluid_particles);
+        }
     }
     p += m_sysSPH->GetNumFluidMarkers();
 
     if (m_bndry_bce_markers) {
-        bulkWritePositions(m_bndry_bce_cloud, p, m_sysSPH->GetNumBoundaryMarkers());
+        bulkWritePositions(m_bndry_bce_cloud, m_pos, p, m_sysSPH->GetNumBoundaryMarkers());
     }
     p += m_sysSPH->GetNumBoundaryMarkers();
 
     if (m_rigid_bce_markers) {
-        bulkWritePositions(m_rigid_bce_cloud, p, m_sysSPH->GetNumRigidBodyMarkers());
+        bulkWritePositions(m_rigid_bce_cloud, m_pos, p, m_sysSPH->GetNumRigidBodyMarkers());
     }
     p += m_sysSPH->GetNumRigidBodyMarkers();
 
     if (m_flex_bce_markers) {
-        bulkWritePositions(m_flex_bce_cloud, p, m_sysSPH->GetNumFleaMeshMarkers());
+        bulkWritePositions(m_flex_bce_cloud, m_pos, p, m_sysSPH->GetNumFleaMeshMarkers());
     }
 
     // Update positions of all active boxes.
