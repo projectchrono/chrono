@@ -30,6 +30,10 @@ class ChApi ChColormap {
   public:
     /// Colormap type.
     /// Data obtained from https://www.kennethmoreland.com/color-advice/
+    /// The REGOLITH colormap is intended for coloring granular soil by height. It is dark at the top of the range and
+    /// changes quickly to light colors just below 2/3 of the range, to make ruts clearly visible. With z0 the height of
+    /// the undisturbed soil surface (for soil modeled with particles, of the top layer of particles), use a range
+    /// [z0 - 2 * h, z0 + h], where h is larger than the height of the raised soil.
     enum class Type { BLACK_BODY, BLUE, BROWN, COPPER, FAST, INFERNO, JET, KINDLMANN, PLASMA, RED_BLUE, REGOLITH, VIRIDIS };
 
     /// Names of colormap definition files.
