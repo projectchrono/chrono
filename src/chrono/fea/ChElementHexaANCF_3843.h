@@ -135,6 +135,8 @@ class ChApi ChElementHexaANCF_3843 : public ChElementANCF,
     void SetDimensions(double lenX, double lenY, double lenZ);
 
     /// Specify the element material.
+    /// The directions x, y and z of an orthotropic material are the global X, Y and Z axes, whatever the orientation of
+    /// the reference configuration of the element (see ChMaterialHexaANCF).
     void SetMaterial(std::shared_ptr<ChMaterialHexaANCF> brick_mat);
 
     /// Return the material.
