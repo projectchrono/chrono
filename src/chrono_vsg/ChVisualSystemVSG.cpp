@@ -294,6 +294,7 @@ ChVisualSystemVSG::ChVisualSystemVSG(int num_divs)
       m_skysphere_path("vsg/textures/vsg_skydome.jpg"),
       m_skybox_path("vsg/textures/vsg_skybox.ktx"),
       //
+      m_num_samples(1),
       m_use_shadows(false),
       m_use_fullscreen(false),
       //
@@ -539,6 +540,14 @@ void ChVisualSystemVSG::SetWindowSize(int width, int height) {
     m_windows_height = height;
 }
 
+void ChVisualSystemVSG::SetAntialiasingSamples(int num_samples) {
+    if (m_initialized) {
+        cerr << "Function ChVisualSystemVSG::SetAntialiasingSamples can only be called before initialization!" << endl;
+        return;
+    }
+    m_num_samples = num_samples;
+}
+
 void ChVisualSystemVSG::SetWindowPosition(const ChVector2i& pos) {
     if (m_initialized) {
         cerr << "Function ChVisualSystemVSG::SetWindowPosition can only be called before initialization!" << endl;
@@ -695,6 +704,10 @@ void ChVisualSystemVSG::Initialize() {
     windowTraits->swapchainPreferences.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
     windowTraits->swapchainPreferences.presentMode = VK_PRESENT_MODE_IMMEDIATE_KHR;
     windowTraits->depthImageUsage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+    // Request all sample counts (powers of 2) up to the specified one; VSG uses the largest one supported by the GPU
+    windowTraits->samples = VK_SAMPLE_COUNT_1_BIT;
+    for (int samples = 2; samples <= std::min(m_num_samples, 64); samples *= 2)
+        windowTraits->samples |= samples;
     windowTraits->fullscreen = m_use_fullscreen;
     windowTraits->screenNum = m_screen_num;
 

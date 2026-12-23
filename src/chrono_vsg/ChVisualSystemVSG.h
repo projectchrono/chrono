@@ -302,6 +302,12 @@ class CH_VSG_API ChVisualSystemVSG : virtual public ChVisualSystem {
     /// A value of 0 indicates rendering at every simulation frame.
     void SetTargetRenderFPS(double fps) { m_target_render_fps = fps; }
 
+    /// Set the number of samples per pixel for multisample antialiasing (default: 1, i.e., no antialiasing).
+    /// Typical values are 2, 4, and 8. If the GPU does not support the specified number of samples, the largest supported
+    /// number below it is used.
+    /// This function must be called before Initialize().
+    void SetAntialiasingSamples(int num_samples);
+
     /// Enable/disable rendering of shadows (default: false).
     /// This function must be called before Initialize().
     void EnableShadows(bool val = true) { m_use_shadows = val; }
@@ -454,6 +460,7 @@ class CH_VSG_API ChVisualSystemVSG : virtual public ChVisualSystem {
 
     int m_screen_num = -1;
     bool m_use_fullscreen;
+    int m_num_samples;  ///< number of samples per pixel for antialiasing
     bool m_use_shadows;
 
     vsg::ref_ptr<vsg::Window> m_window;
