@@ -50,6 +50,8 @@ class ChMainGuiVSG : public vsg::Inherit<vsg::Command, ChMainGuiVSG> {
 
         for (const auto& cmap_files : ChColormap::GetFilenames()) {
             auto texData = vsg::read_cast<vsg::Data>(cmap_files.second.img_file, options);
+            if (texData)  // colormap image, authored in sRGB
+                texData->properties.format = vsg::uNorm_to_sRGB(texData->properties.format);
             auto texture = vsgImGui::Texture::create_if(texData, texData);
             m_app->m_colormap_textures[cmap_files.first] = texture;
         }
