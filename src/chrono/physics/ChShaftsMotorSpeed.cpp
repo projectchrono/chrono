@@ -30,6 +30,9 @@ ChShaftsMotorSpeed::ChShaftsMotorSpeed() : motor_load(0) {
     aux_dt = 0;  // used for integrating speed, = pos
     aux_dtdt = 0;
 
+    m_mass_factor = 1;
+    m_aux_factor = 0;
+
     avoid_drift = true;
 }
 
@@ -42,6 +45,8 @@ ChShaftsMotorSpeed::ChShaftsMotorSpeed(const ChShaftsMotorSpeed& other) : ChShaf
 
     aux_dt = other.aux_dt;
     aux_dtdt = other.aux_dtdt;
+    m_mass_factor = other.m_mass_factor;
+    m_aux_factor = other.m_aux_factor;
 
     avoid_drift = other.avoid_drift;
 }
@@ -87,6 +92,7 @@ void ChShaftsMotorSpeed::IntStateScatter(const unsigned int off_x,  // offset in
 ) {
     // aux = x(off_x);
     aux_dt = v(off_v);
+    m_aux_factor = 0;
 
     Update(T, update_flags);
 }
@@ -121,6 +127,9 @@ void ChShaftsMotorSpeed::IntLoadResidual_Mv(const unsigned int off,      // offs
                                             const double c               // a scaling factor
 ) {
     R(off) += c * 1.0 * w(off);
+
+    // Integrators load this term with the factor of the mass matrix in the system matrix, up to its sign
+    m_mass_factor = std::abs(c);
 }
 
 void ChShaftsMotorSpeed::IntLoadLumpedMass_Md(const unsigned int off,
@@ -162,6 +171,12 @@ void ChShaftsMotorSpeed::IntLoadConstraint_C(const unsigned int off_L,  // offse
         res = std::min(std::max(res, -recovery_clamp), recovery_clamp);
     }
     Qc(off_L) += res;
+
+    // The constraint depends on the auxiliary state, but its Jacobian does not include that state. Integrators that iterate
+    // on increments (c_vel nonzero) evaluate the constraint before the solve that updates the auxiliary state; keep the
+    // scaled derivative of the constraint, to add the effect of that update in IntToDescriptor. The solution increment is
+    // scaled such that it changes the velocity-level states, here the auxiliary state, by 1/c_vel.
+    m_aux_factor = (c_vel != 0) ? -c / c_vel : 0;
 }
 
 void ChShaftsMotorSpeed::IntLoadConstraint_Ct(const unsigned int off_L,  // offset in Qc residual
@@ -185,6 +200,11 @@ void ChShaftsMotorSpeed::IntToDescriptor(const unsigned int off_v,  // offset in
 
     variable.State()(0, 0) = v(off_v);
     variable.Force()(0, 0) = R(off_v);
+
+    // Evaluate the constraint at the auxiliary state that results from this solve. The equation of the auxiliary state is
+    // decoupled from the others, so its increment is known in advance.
+    if (m_aux_factor != 0)
+        constraint.SetRightHandSide(constraint.GetRightHandSide() + m_aux_factor * R(off_v) / m_mass_factor);
 }
 
 void ChShaftsMotorSpeed::IntFromDescriptor(const unsigned int off_v,  // offset in v

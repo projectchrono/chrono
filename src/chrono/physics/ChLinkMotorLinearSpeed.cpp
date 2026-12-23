@@ -34,6 +34,9 @@ ChLinkMotorLinearSpeed::ChLinkMotorLinearSpeed() {
     aux_dtdt = 0;
 
     avoid_position_drift = true;
+
+    m_mass_factor = 1;
+    m_aux_factor = 0;
 }
 
 ChLinkMotorLinearSpeed::ChLinkMotorLinearSpeed(const ChLinkMotorLinearSpeed& other) : ChLinkMotorLinear(other) {
@@ -42,6 +45,8 @@ ChLinkMotorLinearSpeed::ChLinkMotorLinearSpeed(const ChLinkMotorLinearSpeed& oth
     aux_dt = other.aux_dt;
     aux_dtdt = other.aux_dtdt;
     avoid_position_drift = other.avoid_position_drift;
+    m_mass_factor = other.m_mass_factor;
+    m_aux_factor = other.m_aux_factor;
 }
 
 ChLinkMotorLinearSpeed::~ChLinkMotorLinearSpeed() {}
@@ -66,6 +71,12 @@ void ChLinkMotorLinearSpeed::IntLoadConstraint_C(const unsigned int off_L, ChVec
     if (!avoid_position_drift && mask.GetConstraint(m_actuated_idx).IsActive()) {
         Qc(off_L + m_actuated_idx) += c_vel * (GetMotorPosDt() - m_func->GetVal(GetChTime()));
     }
+
+    // The constraint depends on the auxiliary state, but its Jacobian does not include that state. Integrators that iterate
+    // on increments (c_vel nonzero) evaluate the constraint before the solve that updates the auxiliary state; keep the
+    // scaled derivative of the constraint, to add the effect of that update in IntToDescriptor. The solution increment is
+    // scaled such that it changes the velocity-level states, here the auxiliary state, by 1/c_vel.
+    m_aux_factor = (avoid_position_drift && c_vel != 0) ? -c / c_vel : 0;
 }
 
 void ChLinkMotorLinearSpeed::IntLoadConstraint_Ct(const unsigned int off_L, ChVectorDynamic<>& Qc, const double c, const double c_vel) {
@@ -108,6 +119,7 @@ void ChLinkMotorLinearSpeed::IntStateScatter(const unsigned int off_x,  // offse
 ) {
     // aux = x(off_x);
     aux_dt = v(off_v);
+    m_aux_factor = 0;
 
     Update(T, update_flags);
 }
@@ -134,6 +146,9 @@ void ChLinkMotorLinearSpeed::IntLoadResidual_Mv(const unsigned int off,      // 
                                                 const double c               // a scaling factor
 ) {
     R(off) += c * 1.0 * w(off);
+
+    // Integrators load this term with the factor of the mass matrix in the system matrix, up to its sign
+    m_mass_factor = std::abs(c);
 }
 
 void ChLinkMotorLinearSpeed::IntLoadLumpedMass_Md(const unsigned int off, ChVectorDynamic<>& Md, double& err, const double c) {
@@ -151,6 +166,13 @@ void ChLinkMotorLinearSpeed::IntToDescriptor(const unsigned int off_v,  // offse
 
     variable.State()(0, 0) = v(off_v);
     variable.Force()(0, 0) = R(off_v);
+
+    // Evaluate the constraint at the auxiliary state that results from this solve. The equation of the auxiliary state is
+    // decoupled from the others, so its increment is known in advance.
+    if (m_aux_factor != 0 && mask.GetConstraint(m_actuated_idx).IsActive()) {
+        auto& constraint = mask.GetConstraint(m_actuated_idx);
+        constraint.SetRightHandSide(constraint.GetRightHandSide() + m_aux_factor * R(off_v) / m_mass_factor);
+    }
 }
 
 void ChLinkMotorLinearSpeed::IntFromDescriptor(const unsigned int off_v,  // offset in v

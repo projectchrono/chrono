@@ -70,6 +70,10 @@ class ChApi ChLinkMotorRotationSpeed : public ChLinkMotorRotation {
 
     bool avoid_angle_drift;
 
+    // Newton-based integrators: change of the constraint violation due to the update of the auxiliary state in a solve
+    double m_mass_factor;  // factor of the mass matrix in the system matrix
+    double m_aux_factor;   // scaled derivative of the constraint with respect to the auxiliary state (0: not used)
+
     virtual void Update(double time, UpdateFlags update_flags) override;
 
     virtual unsigned int GetNumCoordsPosLevel() override { return 1; }

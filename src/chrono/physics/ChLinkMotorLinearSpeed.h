@@ -81,6 +81,10 @@ class ChApi ChLinkMotorLinearSpeed : public ChLinkMotorLinear {
 
     bool avoid_position_drift;
 
+    // Newton-based integrators: change of the constraint violation due to the update of the auxiliary state in a solve
+    double m_mass_factor;  // factor of the mass matrix in the system matrix
+    double m_aux_factor;   // scaled derivative of the constraint with respect to the auxiliary state (0: not used)
+
     virtual void Update(double time, UpdateFlags update_flags) override;
 
     virtual void IntStateGather(const unsigned int off_x, ChState& x, const unsigned int off_v, ChStateDelta& v, double& T) override;
