@@ -963,12 +963,18 @@ void ChElementShellANCF_3443::PrecomputeInternalForceMatricesWeightsPreInt() {
 
     m_O1.resize(NSF * NSF, NSF * NSF);
     m_O2.resize(NSF * NSF, NSF * NSF);
-    m_K3Compact.resize(NSF, NSF);
     m_K13Compact.resize(NSF, NSF);
 
     m_K13Compact.setZero();
-    m_K3Compact.setZero();
     m_O1.setZero();
+
+    // Products of the nodal coordinates in the reference configuration, with the nodal positions measured from the
+    // position of the first node, and calculated in the same way as PI1 in ComputeInternalForcesContIntPreInt
+    Matrix3xN ebar0 = m_ebar0;
+    for (unsigned int i = 0; i < 4; i++)
+        ebar0.col(4 * i) -= m_ebar0.col(0);
+    MatrixNxN PI1_0 = 0.5 * ebar0.transpose() * ebar0;
+    m_PI1_0 = PI1_0;
 
     for (size_t kl = 0; kl < m_numLayers; kl++) {
         double thickness = m_layers[kl].GetThickness();
@@ -982,46 +988,6 @@ void ChElementShellANCF_3443::PrecomputeInternalForceMatricesWeightsPreInt() {
 
         ChMatrixNM<double, 6, 6> D = m_layers[kl].GetMaterial()->Get_E_eps();
         RotateReorderStiffnessMatrix(D, m_layers[kl].GetFiberAngle());
-
-        // =============================================================================
-        // Pull the required entries from the 4th order stiffness tensor that are needed for K3.  Note that D is written
-        // in Voigt notation rather than a 4th other tensor so the correct entries from that matrix need to be pulled.
-        // D11 = slice (matrix) of the 4th order tensor with last two subscripts = 1)
-        // D22 = slice (matrix) of the 4th order tensor with last two subscripts = 2)
-        // D33 = slice (matrix) of the 4th order tensor with last two subscripts = 3)
-        // =============================================================================
-        ChMatrixNM<double, 3, 3> D11;
-        ChMatrixNM<double, 3, 3> D22;
-        ChMatrixNM<double, 3, 3> D33;
-        D11(0, 0) = D(0, 0);
-        D11(1, 1) = D(1, 0);
-        D11(2, 2) = D(2, 0);
-        D11(1, 0) = D(5, 0);
-        D11(0, 1) = D(5, 0);
-        D11(2, 0) = D(4, 0);
-        D11(0, 2) = D(4, 0);
-        D11(2, 1) = D(3, 0);
-        D11(1, 2) = D(3, 0);
-
-        D22(0, 0) = D(0, 1);
-        D22(1, 1) = D(1, 1);
-        D22(2, 2) = D(2, 1);
-        D22(1, 0) = D(5, 1);
-        D22(0, 1) = D(5, 1);
-        D22(2, 0) = D(4, 1);
-        D22(0, 2) = D(4, 1);
-        D22(2, 1) = D(3, 1);
-        D22(1, 2) = D(3, 1);
-
-        D33(0, 0) = D(0, 2);
-        D33(1, 1) = D(1, 2);
-        D33(2, 2) = D(2, 2);
-        D33(1, 0) = D(5, 2);
-        D33(0, 1) = D(5, 2);
-        D33(2, 0) = D(4, 2);
-        D33(0, 2) = D(4, 2);
-        D33(2, 1) = D(3, 2);
-        D33(1, 2) = D(3, 2);
 
         // Setup the stiffness tensor in block matrix form to make it easier to iterate through all 4 subscripts
         ChMatrixNM<double, 9, 9> D_block;
@@ -1060,10 +1026,6 @@ void ChElementShellANCF_3443::PrecomputeInternalForceMatricesWeightsPreInt() {
                     // and take the derivatives along the axes of the local shell frame
                     MatrixNx3c Sxi_D_0xi = Sxi_D * J_0xi.inverse() * A_0;
                     double GQWeight_det_J_0xi = -J_0xi.determinant() * GQ_weight;
-
-                    m_K3Compact += GQWeight_det_J_0xi * 0.5 *
-                                   (Sxi_D_0xi * D11 * Sxi_D_0xi.transpose() + Sxi_D_0xi * D22 * Sxi_D_0xi.transpose() +
-                                    Sxi_D_0xi * D33 * Sxi_D_0xi.transpose());
 
                     MatrixNxN scale;
                     for (unsigned int n = 0; n < 3; n++) {
@@ -1516,6 +1478,14 @@ void ChElementShellANCF_3443::ComputeInternalForcesContIntPreInt(ChVectorDynamic
     // reshaped into vector format (through a simple reinterpretation of the data)
     MatrixNxN PI1_matrix = 0.5 * ebar.transpose() * ebar;
 
+    // Subtract the products of the reference configuration before the multiplication by O1 below.  They stand for the
+    // identity matrix in the Green-Lagrange strain, because the right Cauchy-Green tensor of the reference
+    // configuration is the identity matrix at every integration point.  Subtracting their contribution (K3) after that
+    // multiplication gives the same result in exact arithmetic, but as the difference of two nearly equal matrices.
+    // The round-off error of that difference grows with the aspect ratio of the element and results in large
+    // displacement errors for thin plates.
+    PI1_matrix -= m_PI1_0;
+
     // If damping is enabled adjust PI1 to account for the extra terms.  This is the only modification required to
     // include damping in the generalized internal force calculation
     if (m_damping_enabled) {
@@ -1528,14 +1498,14 @@ void ChElementShellANCF_3443::ComputeInternalForcesContIntPreInt(ChVectorDynamic
     Eigen::Map<ChVectorN<double, NSF * NSF>> PI1(PI1_matrix.data(), PI1_matrix.size());
     Eigen::Map<ChVectorN<double, NSF * NSF>> K1_vec(K1_matrix.data(), K1_matrix.size());
 
-    // Calculate the matrix K1 in mapped vector form and the resulting matrix will be in the correct form to combine
-    // with K3
+    // Calculate the matrix K1 in mapped vector form.  Because of the subtraction above, it is already combined with the
+    // contribution of the reference configuration (K3)
     K1_vec.noalias() = m_O1 * PI1;
 
-    // Store the combined sum of K1 and K3 since it will be used again in the Jacobian calculation
-    m_K13Compact.noalias() = K1_matrix - m_K3Compact;
+    // Store this combined matrix since it will be used again in the Jacobian calculation
+    m_K13Compact = K1_matrix;
 
-    // Multiply the combined K1 and K3 matrix by the nodal coordinates in compact form and then remap it into the
+    // Multiply this combined matrix by the nodal coordinates in compact form and then remap it into the
     // required vector order that is the generalized internal force vector
     MatrixNx3 QiCompactLiu = m_K13Compact * ebar.transpose();
     Eigen::Map<Vector3N> QiReshapedLiu(QiCompactLiu.data(), QiCompactLiu.size());

@@ -199,6 +199,8 @@ class ChApi ChElementShellANCF_3443 : public ChElementANCF,
     /// Set the calculation method to use for the generalized internal force and its Jacobian calculations.  This should
     /// be set prior to the start of the simulation since can be a significant amount of pre-calculation overhead
     /// required.
+    /// Both methods calculate the same internal force, but the round-off error of PreInt is larger and grows with the
+    /// aspect ratio of the element (longest side over shortest side); for very thin elements, prefer ContInt.
     void SetIntFrcCalcMethod(IntFrcMethod method);
 
     /// Return the type of calculation method currently set for the generalized internal force and its Jacobian
@@ -533,8 +535,8 @@ class ChApi ChElementShellANCF_3443 : public ChElementANCF,
                                   ///< "Pre-Integration" style method internal force calculation
     ChMatrixDynamic_col<> m_O2;   ///< Precomputed Matrix combined with the nodal coordinates used for the
                                   ///< "Pre-Integration" style method Jacobian calculation
-    ChMatrixDynamic_col<> m_K3Compact;  ///< Precomputed Matrix combined with the nodal coordinates used for the
-                                        ///< "Pre-Integration" style method internal force calculation
+    ChMatrixDynamic_col<> m_PI1_0;  ///< Products of the nodal coordinates in the reference configuration, used
+                                    ///< for the "Pre-Integration" style method internal force calculation
     ChMatrixDynamic_col<>
         m_K13Compact;  ///< Saved results from the generalized internal force calculation that are reused for the
                        ///< Jacobian calculations for the "Pre-Integration" style method
