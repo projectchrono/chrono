@@ -12,6 +12,12 @@ set(DEMOS ${DEMOS}
     demo_VEH_SCMTerrain_TrackedVehicle
 )
 
+if(CH_ENABLE_MODULE_FEA)
+    set(DEMOS ${DEMOS}
+        demo_VEH_SCMTerrain_FlexibleFrame
+    )
+endif()
+
 if(CH_ENABLE_MODULE_FSI_SPH)
     set(DEMOS ${DEMOS}
         demo_VEH_CRMTerrain_WheeledVehicle

@@ -613,7 +613,10 @@ bool calcBarycentricCoordinates(const ChVector3d& v1, const ChVector3d& v2, cons
     a2 = ((v3.y() - v1.y()) * (v.x() - v3.x()) + (v1.x() - v3.x()) * (v.y() - v3.y())) / denom;
     a3 = 1 - a1 - a2;
 
-    return (0 <= a1) && (a1 <= 1) && (0 <= a2) && (a2 <= 1) && (0 <= a3) && (a3 <= 1);
+    // Accept points on the triangle's edges within round-off: a grid node on an edge shared by two triangles may
+    // otherwise test outside both by round-off and keep the base level (by default 1000 below the mesh's lowest point).
+    const double tol = 1e-9;
+    return (-tol <= a1) && (a1 <= 1 + tol) && (-tol <= a2) && (a2 <= 1 + tol) && (-tol <= a3) && (a3 <= 1 + tol);
 }
 
 void SCMLoader::Initialize(const std::string& mesh_file, double delta) {
@@ -681,7 +684,7 @@ void SCMLoader::Initialize(const ChTriangleMeshConnected& trimesh, double delta)
             for (int j = j_min; j <= j_max; j++) {
                 ChVector3d v(i * m_delta, j * m_delta, 0);
                 if (calcBarycentricCoordinates(v1, v2, v3, v, a1, a2, a3)) {
-                    m_heights(m_nx + i, m_ny + j) = static_cast<ScmReal>(minZ + a1 * v1.z() + a2 * v2.z() + a3 * v3.z());
+                    m_heights(m_nx + i, m_ny + j) = static_cast<ScmReal>(a1 * v1.z() + a2 * v2.z() + a3 * v3.z());
                     num_h_set++;
                 }
             }

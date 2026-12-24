@@ -15,11 +15,15 @@
 //   in builds without OpenMP, which indexed past the per-thread hit maps)
 // - with the GPU backend, CPU and GPU contact forces must agree with bulldozing
 //   enabled (regression for hit nodes with no pressure losing their hit level)
+// - initialization from a flat triangle mesh: every grid node gets the mesh's
+//   height (regressions for grid nodes on shared triangle edges left at the base
+//   level by round-off, and for the mesh's lowest z added twice)
 //
 // =============================================================================
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -127,4 +131,60 @@ TEST(SCMTerrain, gpu_forces_match_cpu) {
 
     EXPECT_EQ(cpu.num_nodes, gpu.num_nodes);
     EXPECT_NEAR(cpu.level_sum, gpu.level_sum, 1e-6 * std::max(1.0, std::abs(cpu.level_sum)));
+}
+
+// Lowest and highest initial height over all grid nodes of an SCM patch initialized from a flat mesh at height z, made
+// of two triangles per square of the given spacing over [x0, x1] x [y0, y1], with grid spacing delta. The grid follows
+// SCMLoader::Initialize: it spans the mesh's x and y ranges less delta on each side, centered on the mesh, with the
+// spacing adjusted to divide the x range evenly. GetInitHeight returns the height of the grid node nearest to a point
+// (clamped to the grid); probing at half the grid spacing, one probe beyond each edge, reaches every node even if the
+// spacing computed here differs from SCM's by round-off.
+static std::pair<double, double> FlatMeshHeightRange(double z, double x0, double x1, double y0, double y1, double spacing, double delta) {
+    ChSystemSMC system;
+    system.SetCollisionSystemType(ChCollisionSystem::Type::BULLET);  // SCMTerrain requires a collision system
+    ChTriangleMeshConnected mesh;
+    int nx = static_cast<int>(std::lround((x1 - x0) / spacing));
+    int ny = static_cast<int>(std::lround((y1 - y0) / spacing));
+    auto vertex = [&](int i, int j) { return ChVector3d(x0 + i * spacing, y0 + j * spacing, z); };
+    for (int i = 0; i < nx; i++) {
+        for (int j = 0; j < ny; j++) {
+            mesh.AddTriangle(vertex(i, j), vertex(i + 1, j), vertex(i + 1, j + 1));
+            mesh.AddTriangle(vertex(i, j), vertex(i + 1, j + 1), vertex(i, j + 1));
+        }
+    }
+
+    ChVector3d center((x0 + x1) / 2, (y0 + y1) / 2, 0);
+    SCMTerrain terrain(&system, false);
+    terrain.SetReferenceFrame(ChCoordsys<>(center, QUNIT));  // SCM centers the mesh in x and y in its reference frame
+    terrain.Initialize(mesh, delta);
+
+    double size_x = (x1 - x0) - 2 * delta, size_y = (y1 - y0) - 2 * delta;
+    int half_x = static_cast<int>(std::ceil(size_x / 2 / delta));
+    int half_y = static_cast<int>(std::ceil(size_y / 2 / delta));
+    double grid = size_x / (2.0 * half_x);
+    double lo = 1e30, hi = -1e30;
+    for (int i = -2 * half_x - 1; i <= 2 * half_x + 1; i++) {
+        for (int j = -2 * half_y - 1; j <= 2 * half_y + 1; j++) {
+            double height = terrain.GetInitHeight(center + ChVector3d(i * grid / 2, j * grid / 2, z + 1));
+            lo = std::min(lo, height);
+            hi = std::max(hi, height);
+        }
+    }
+    return {lo, hi};
+}
+
+// A 40 m x 6 m mesh with 0.1 m squares and a 0.04 m grid: two of its 148,851 grid nodes lie on shared triangle edges and
+// failed the inside test of both triangles by round-off, keeping the base level (1000 m below the mesh), with MSVC on
+// Windows and with GCC on Linux.
+TEST(SCMTerrain, mesh_edge_nodes) {
+    auto range = FlatMeshHeightRange(0, -8, 32, -3, 3, 0.1, 0.04);
+    EXPECT_NEAR(range.first, 0.0, 1e-9);
+    EXPECT_NEAR(range.second, 0.0, 1e-9);
+}
+
+// A flat mesh at z = 2 m must give the terrain height 2 m (the mesh's lowest z was once added twice, giving 4 m).
+TEST(SCMTerrain, mesh_height_offset) {
+    auto range = FlatMeshHeightRange(2, 0, 4, 0, 2, 0.5, 0.1);
+    EXPECT_NEAR(range.first, 2.0, 1e-9);
+    EXPECT_NEAR(range.second, 2.0, 1e-9);
 }
