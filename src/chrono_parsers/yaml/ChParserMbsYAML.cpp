@@ -773,6 +773,68 @@ static std::shared_ptr<fea::ChBeamSectionEulerSimple> ReadBeamSectionProperties(
     return section;
 }
 
+// Interpolate between the sections at the start (eta = 0) and at the end (eta = 1) of a tapered beam.
+// The material properties and the dimensions of the cross-section vary linearly. For sections defined by their area
+// properties, assume that these properties vary like those of a section with linearly varying dimensions.
+// The two sections are given by their YAML specifications, which define the cross-section in the same way.
+static std::shared_ptr<fea::ChBeamSectionEulerSimple> InterpolateBeamSections(const YAML::Node& a,
+                                                                              const std::string& name_a,
+                                                                              const YAML::Node& b,
+                                                                              const std::string& name_b,
+                                                                              double eta) {
+    auto section_a = ReadBeamSectionProperties(a, name_a, true);
+    auto section_b = ReadBeamSectionProperties(b, name_b, true);
+    auto linear = [eta](double val_a, double val_b) { return (1 - eta) * val_a + eta * val_b; };
+    auto power = [&linear](double val_a, double val_b, int n) { return std::pow(linear(std::pow(val_a, 1.0 / n), std::pow(val_b, 1.0 / n)), n); };
+
+    auto section = chrono_types::make_shared<fea::ChBeamSectionEulerSimple>();
+    section->SetYoungModulus(linear(section_a->GetYoungModulus(), section_b->GetYoungModulus()));
+    section->SetShearModulus(linear(section_a->GetShearModulus(), section_b->GetShearModulus()));
+    section->SetDensity(linear(section_a->GetDensity(), section_b->GetDensity()));
+    section->SetRayleighDamping(linear(section_a->GetRayleighDampingBeta(), section_b->GetRayleighDampingBeta()));
+
+    if (a["diameter"]) {
+        section->SetAsCircularSection(linear(a["diameter"].as<double>(), b["diameter"].as<double>()));
+    } else if (a["dimensions"]) {
+        auto dims_a = ReadVector2(a["dimensions"]);
+        auto dims_b = ReadVector2(b["dimensions"]);
+        section->SetAsRectangularSection(linear(dims_a.x(), dims_b.x()), linear(dims_a.y(), dims_b.y()));
+    } else {
+        auto area = power(section_a->GetArea(), section_b->GetArea(), 2);
+        auto Iyy = power(section_a->GetIyy(), section_b->GetIyy(), 4);
+        auto Izz = power(section_a->GetIzz(), section_b->GetIzz(), 4);
+        section->SetArea(area);
+        section->SetIyy(Iyy);
+        section->SetIzz(Izz);
+        section->SetJ(power(section_a->GetJ(), section_b->GetJ(), 4));
+        section->SetKsy(linear(section_a->GetKsy(), section_b->GetKsy()));
+        section->SetKsz(linear(section_a->GetKsz(), section_b->GetKsz()));
+        section->SetDrawThickness(std::sqrt(12 * Izz / area), std::sqrt(12 * Iyy / area));
+    }
+
+    return section;
+}
+
+// Create the section of a Timoshenko beam with the given properties.
+static std::shared_ptr<fea::ChBeamSectionTimoshenkoAdvancedGeneric> CreateTimoshenkoSection(fea::ChBeamSectionEulerSimple& props) {
+    auto E = props.GetYoungModulus();
+    auto GA = props.GetShearModulus() * props.GetArea();
+    // This element multiplies the stiffness matrix by the square of the damping coefficients
+    fea::DampingCoefficients damping;
+    damping.bx = damping.by = damping.bz = damping.bt = std::sqrt(props.GetRayleighDampingBeta());
+    damping.alpha = 0;
+    auto section = chrono_types::make_shared<fea::ChBeamSectionTimoshenkoAdvancedGeneric>(  //
+        E * props.GetArea(), props.GetShearModulus() * props.GetJ(),                        // axial and torsion rigidity
+        E * props.GetIyy(), E * props.GetIzz(),                                             // bending rigidities
+        props.GetKsy() * GA, props.GetKsz() * GA,                                           // shear rigidities
+        damping,                                                                            // damping coefficients
+        0, 0, 0, 0, 0,                                                                      // section rotation, elastic center, shear center
+        props.GetDensity() * props.GetArea(),                                               // mass per unit length
+        props.GetDensity() * props.GetIyy(), props.GetDensity() * props.GetIzz());          // inertias per unit length
+    section->SetDrawShape(props.GetDrawShape());
+    return section;
+}
+
 // Return true if a beam section can be used with beam elements of the given type.
 template <typename BeamType>
 static bool CheckBeamSection(BeamType type, std::shared_ptr<fea::ChBeamSection> section) {
@@ -794,6 +856,9 @@ void ChParserMbsYAML::LoadFEABeams(const YAML::Node& fea) {
     // Maps from a material or beam section name to the index in the corresponding array
     MaterialsMap materials_map;
     SectionsMap sections_map;
+
+    // YAML specifications of the Timoshenko beam sections, used for tapered beams
+    std::unordered_map<std::string, YAML::Node> timoshenko_specs;
 
     // Read beam sections
     if (fea["beam_sections"]) {
@@ -844,23 +909,8 @@ void ChParserMbsYAML::LoadFEABeams(const YAML::Node& fea) {
                     break;
                 }
                 case FEABeamSectionType::TIMOSHENKO: {
-                    auto props = ReadBeamSectionProperties(sections[i], section_name, true);
-                    auto E = props->GetYoungModulus();
-                    auto GA = props->GetShearModulus() * props->GetArea();
-                    // This element multiplies the stiffness matrix by the square of the damping coefficients
-                    fea::DampingCoefficients damping;
-                    damping.bx = damping.by = damping.bz = damping.bt = std::sqrt(props->GetRayleighDampingBeta());
-                    damping.alpha = 0;
-                    auto section_timoshenko = chrono_types::make_shared<fea::ChBeamSectionTimoshenkoAdvancedGeneric>(
-                        E * props->GetArea(), props->GetShearModulus() * props->GetJ(),                 // axial and torsion rigidity
-                        E * props->GetIyy(), E * props->GetIzz(),                                       // bending rigidities
-                        props->GetKsy() * GA, props->GetKsz() * GA,                                     // shear rigidities
-                        damping,                                                                        // damping coefficients
-                        0, 0, 0, 0, 0,                                                                  // section rotation, elastic center, shear center
-                        props->GetDensity() * props->GetArea(),                                         // mass per unit length
-                        props->GetDensity() * props->GetIyy(), props->GetDensity() * props->GetIzz());  // inertias per unit length
-                    section_timoshenko->SetDrawShape(props->GetDrawShape());
-                    section = section_timoshenko;
+                    section = CreateTimoshenkoSection(*ReadBeamSectionProperties(sections[i], section_name, true));
+                    timoshenko_specs.insert({section_name, sections[i]});
                     break;
                 }
             }
@@ -961,6 +1011,26 @@ void ChParserMbsYAML::LoadFEABeams(const YAML::Node& fea) {
                 if (beams[i]["struct_damping"])
                     beam.struct_damping = beams[i]["struct_damping"].as<double>();
                 break;
+            }
+        }
+
+        // For a tapered beam, create the sections at the beam nodes
+        if (beams[i]["section_end"]) {
+            if (beam.type != FEABeamType::TIMOSHENKO)
+                FEABeamError(name, "'section_end' (tapered beam) is available only for beams of type TIMOSHENKO");
+            auto start_name = beams[i]["section"].as<std::string>();
+            auto end_name = beams[i]["section_end"].as<std::string>();
+            if (!CheckBeamSection(beam.type, m_beam_sections[FindBeamSection(end_name, sections_map)]))
+                FEABeamError(name, "the type of section '" + end_name + "' does not match the beam type");
+            const auto& start_spec = timoshenko_specs.at(start_name);
+            const auto& end_spec = timoshenko_specs.at(end_name);
+            for (const auto& key : {"diameter", "dimensions", "area"}) {
+                if ((start_spec[key] ? true : false) != (end_spec[key] ? true : false))
+                    FEABeamError(name, "the sections of a tapered beam must be defined in the same way ('diameter', 'dimensions', or 'area')");
+            }
+            for (int j = 0; j <= beam.num_elements; j++) {
+                auto props = InterpolateBeamSections(start_spec, start_name, end_spec, end_name, (double)j / beam.num_elements);
+                beam.node_sections.push_back(CreateTimoshenkoSection(*props));
             }
         }
 
@@ -1811,18 +1881,27 @@ int ChParserMbsYAML::Populate(ChSystem& sys, const ChFramed& model_frame, const 
             }
             case FEABeamType::TIMOSHENKO: {
                 // The tapered section caches data that depends on the element length, so it cannot be shared between beams
-                auto section = std::static_pointer_cast<fea::ChBeamSectionTimoshenkoAdvancedGeneric>(item.second.section);
-                auto tapered_section = chrono_types::make_shared<fea::ChBeamSectionTaperedTimoshenkoAdvancedGeneric>();
-                tapered_section->SetSectionA(section);
-                tapered_section->SetSectionB(section);
+                auto create_tapered_section = [](std::shared_ptr<fea::ChBeamSection> section_a, std::shared_ptr<fea::ChBeamSection> section_b) {
+                    auto tapered_section = chrono_types::make_shared<fea::ChBeamSectionTaperedTimoshenkoAdvancedGeneric>();
+                    tapered_section->SetSectionA(std::static_pointer_cast<fea::ChBeamSectionTimoshenkoAdvancedGeneric>(section_a));
+                    tapered_section->SetSectionB(std::static_pointer_cast<fea::ChBeamSectionTimoshenkoAdvancedGeneric>(section_b));
+                    return tapered_section;
+                };
                 fea::ChBuilderBeamTaperedTimoshenko builder;
-                builder.BuildBeam(mesh,                      // container FEA mesh
-                                  tapered_section,           // beam section (uniform along the beam)
-                                  item.second.num_elements,  // number of beam elements
-                                  start,                     // point A (start of beam)
-                                  end,                       // point B (end of beam)
-                                  up                         // beam up direction
+                builder.BuildBeam(mesh,                                                              // container FEA mesh
+                                  create_tapered_section(item.second.section, item.second.section),  // beam section (uniform along the beam)
+                                  item.second.num_elements,                                          // number of beam elements
+                                  start,                                                             // point A (start of beam)
+                                  end,                                                               // point B (end of beam)
+                                  up                                                                 // beam up direction
                 );
+                // For a tapered beam, each element has its own sections
+                const auto& node_sections = item.second.node_sections;
+                if (!node_sections.empty()) {
+                    auto& elements = builder.GetLastBeamElements();
+                    for (size_t i = 0; i < elements.size(); i++)
+                        elements[i]->SetTaperedSection(create_tapered_section(node_sections[i], node_sections[i + 1]));
+                }
                 break;
             }
         }
@@ -2494,6 +2573,8 @@ void ChParserMbsYAML::FEABeamParams::PrintInfo(const std::string& name) const {
     if (type != FEABeamType::ANCF_CABLE)
         cout << "     up:           " << up << endl;
     cout << "     num elements: " << num_elements << endl;
+    if (type == FEABeamType::TIMOSHENKO)
+        cout << "     tapered?      " << std::boolalpha << !node_sections.empty() << endl;
     if (type == FEABeamType::IGA)
         cout << "     spline order: " << spline_order << endl;
     if (!velocity_body.empty()) {

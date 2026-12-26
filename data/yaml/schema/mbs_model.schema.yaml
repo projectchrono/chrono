@@ -999,6 +999,12 @@ model:
                 description: |
                   Name of a beam section defined in `beam_sections`.
                   Required for the EULER, ANCF_CABLE, IGA, and TIMOSHENKO types.
+              section_end:
+                type: string
+                description: |
+                  Name of the section at `end_point`, for a tapered beam; `section` is then the section
+                  at `start_point`. Available only for the TIMOSHENKO type. Both sections must be defined
+                  in the same way (`diameter`, `dimensions`, or area properties).
               material:
                 type: string
                 description: |

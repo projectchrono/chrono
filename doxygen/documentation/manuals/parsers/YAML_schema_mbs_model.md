@@ -485,7 +485,8 @@ Each beam type requires a section of the corresponding type:
 | `IGA` | `COSSERAT` |
 | `TIMOSHENKO` | `TIMOSHENKO` |
 
-All sections are homogeneous and constant along the beam, with the elastic, shear, and mass centers on the beam centerline.
+All sections are homogeneous, with the elastic, shear, and mass centers on the beam centerline. The section is constant along
+the beam, except for a tapered `TIMOSHENKO` beam (see below).
 The cross-section of an `EULER_SIMPLE`, `COSSERAT`, or `TIMOSHENKO` section is given by exactly one of `diameter`,
 `dimensions`, or `area` (together with the other area properties). The torsion constant and the shear coefficients of
 circular and rectangular sections are calculated. The Y axis of the section is the `up` direction of the beam.
@@ -518,6 +519,7 @@ referenced by name from the FEA constraints.
 | `start_point` | Location of the first beam node | array[3] | -- | Yes | -- |
 | `end_point` | Location of the last beam node | array[3] | -- | Yes | -- |
 | `section` | Name of a section defined in `beam_sections` | string | -- | Yes, for `EULER`, `ANCF_CABLE`, `IGA`, `TIMOSHENKO` | -- |
+| `section_end` | Name of the section at `end_point`, for a tapered beam (`TIMOSHENKO`) | string | -- | No | uniform beam |
 | `material` | Name of a material defined in `materials` | string | -- | Yes, for `ANCF_3243`, `ANCF_3333` | -- |
 | `section_dimensions` | Dimensions of the rectangular cross-section, along its Y and Z axes | array[2] | -- | Yes, for `ANCF_3243`, `ANCF_3333` | -- |
 | `up` | Direction of the Y axis of the cross-section; must not be parallel to the beam | array[3] | -- | Yes, except for `ANCF_CABLE` | -- |
@@ -528,6 +530,13 @@ referenced by name from the FEA constraints.
 | `initial_angular_velocity` | Initial angular velocity of the beam, in radians per unit of time | array[3] | -- | No | [0, 0, 0] |
 | `visualization` | Visualization settings for this beam mesh | object | -- | No | no visualization |
 | `output_nodes` | Beam nodes included in the simulation output | string or array[int] | `all` or a list of node indices | No | no output |
+
+A `TIMOSHENKO` beam is tapered if `section_end` is specified: `section` is then the section at `start_point`, and
+`section_end` the section at `end_point`. Both must define the cross-section in the same way, with `diameter`, `dimensions`, or
+the area properties. The dimensions and the material properties vary linearly along the beam. If the area properties are given,
+they vary like those of a section with linearly varying dimensions: the square root of the area and the fourth roots of
+`Iyy`, `Izz`, and `J` vary linearly. Each element uses the average stiffness between its two nodes, so the number of elements
+affects the accuracy.
 
 The initial velocities of the beam nodes are those of a rigid motion of the undeformed beam. This motion is either that of a
 body, at the initial velocities of the body (`initial_velocity_body`), or specified by the linear velocity of the first beam

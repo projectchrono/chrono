@@ -481,6 +481,7 @@ class ChApiParsers ChParserMbsYAML : public ChParserYAML {
         std::vector<std::shared_ptr<fea::ChMesh>> mesh;  ///< underlying Chrono FEA meshes (one per instance)
 
         std::shared_ptr<fea::ChBeamSection> section;   ///< beam section (if used by the FEA element type)
+        std::vector<std::shared_ptr<fea::ChBeamSection>> node_sections;  ///< sections at the beam nodes (for a tapered beam)
         std::shared_ptr<fea::ChMaterialFEA> material;  ///< beam material (if used by the FEA element type)
     };
 
