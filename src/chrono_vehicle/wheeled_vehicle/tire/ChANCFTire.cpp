@@ -272,7 +272,8 @@ std::vector<std::shared_ptr<fea::ChNodeFEAbase>> ChANCFTire::CreateMeshANCF8(con
     }
 
     // Create the ANCF shell elements
-    // The node numbering is in ccw fashion as in the following scheme:
+    // The nodes of an element are named in ccw fashion as in the following scheme, with u across the tire profile and
+    // v around the circumference:
     //         v
     //         ^
     // D o-----G-----o C
@@ -280,6 +281,10 @@ std::vector<std::shared_ptr<fea::ChNodeFEAbase>> ChANCFTire::CreateMeshANCF8(con
     // --H-----+-----F-> u
     //   |     |     |
     // A o-----E-----o B
+    //
+    // They are passed to the element in the order (D, A, B, C, H, E, F, G), so that the first element axis, from the
+    // first node to the second, runs around the circumference, as in the mesh of 4-node elements. The fiber angles of
+    // the layers are measured from this axis, and the element length along it is the circumferential length.
     //
     // Simultaneously collect nodes connected to the rim.
 
@@ -326,7 +331,7 @@ std::vector<std::shared_ptr<fea::ChNodeFEAbase>> ChANCFTire::CreateMeshANCF8(con
 
             // Create the element and set its nodes.
             auto element = chrono_types::make_shared<ChElementShellANCF_3833>();
-            element->SetNodes(nodeA, nodeB, nodeC, nodeD, nodeE, nodeF, nodeG, nodeH);
+            element->SetNodes(nodeD, nodeA, nodeB, nodeC, nodeH, nodeE, nodeF, nodeG);
 
             // Element dimensions
             double len_circumference = (nodeG->GetPos() - nodeE->GetPos()).Length();
