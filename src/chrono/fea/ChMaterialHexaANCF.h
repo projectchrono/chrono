@@ -36,6 +36,9 @@ class ChApi ChMaterialHexaANCF : public ChMaterialFEA {
     );
 
     /// Construct a (possibly) orthotropic material.
+    /// ChElementHexaANCF_3843 evaluates the material law with strain components along the axes of the global frame, so
+    /// the directions x, y and z of the material are the global X, Y and Z axes, whatever the orientation of the
+    /// reference configuration of the element.
     ChMaterialHexaANCF(double rho,            ///< material density
                        const ChVector3d& E,   ///< elasticity moduli (E_x, E_y, E_z)
                        const ChVector3d& nu,  ///< Poisson ratios (nu_xy, nu_xz, nu_yz)
