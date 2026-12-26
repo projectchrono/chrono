@@ -5,6 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Fixed\] ANCF brick element 3813_9 and FEA terrain](#fixed-ancf-brick-element-3813_9-and-fea-terrain)
   - [\[Fixed\] Composite ANCF shells 3443 and 3833 and 8-node ANCF tires](#fixed-composite-ancf-shells-3443-and-3833-and-8-node-ancf-tires)
   - [\[Fixed\] Stiffness of the ANCF 3243 and 3333 beam elements](#fixed-stiffness-of-the-ancf-3243-and-3333-beam-elements)
   - [\[Fixed\] Structural damping of the IGA beam element](#fixed-structural-damping-of-the-iga-beam-element)
@@ -205,6 +206,16 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Fixed] ANCF brick element 3813_9 and FEA terrain
+
+Several defects of `ChElementHexaANCF_3813_9` (issue #922) and of the vehicle terrain `FEATerrain`, which uses this element, were fixed. Results of models with the Hencky strain formulation, including all models with an `FEATerrain`, change.
+
+- With the Hencky formulation, the internal forces depended on the orientation of the element in the global frame. Elements with their edges along the global axes did not have this error; other elements gave wrong results or diverged.
+- With the Hencky formulation, the internal forces were also multiplied by the local volume ratio: they were too large in expansion and too small in compression, for any orientation of the element. The difference is small for small strains and grows with the change in volume.
+- With both formulations, the geometric part of the stiffness matrix was not consistent with the stresses. This affects the convergence of the Newton iterations, but not the converged results. The default Green-Lagrange formulation is otherwise unchanged.
+- The reference configuration of the element must be a rectangular box, in any orientation, with the dimensions given in `SetDimensions()`. The element now prints a warning if this is not the case, since its strains and stresses are then not correct.
+- `FEATerrain` fixed the wrong nodes on two of its sides, or crashed, if the numbers of divisions in the x and y directions were different. In addition, the off-diagonal entries of its initial plastic strain tensor were not initialized. If your code calls `SetCCPInitial()`, make sure that it sets all entries of the tensor; see `demo_FEA_hexaANCF_3813_9`.
 
 ## [Fixed] Composite ANCF shells 3443 and 3833 and 8-node ANCF tires
 
