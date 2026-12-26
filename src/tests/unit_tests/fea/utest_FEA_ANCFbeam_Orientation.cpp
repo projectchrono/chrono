@@ -87,18 +87,12 @@ struct Beam<ChElementBeamANCF_3243> {
     static std::vector<double> SectionWeights(double xi) { return {0.5 * (1 - xi), 0.5 * (1 + xi)}; }
 
     static std::shared_ptr<NodeType> MakeNode(const ChVector3d& r, const ChFrame<>& frame) {
-        return chrono_types::make_shared<NodeType>(r, frame.GetRotMat().GetAxisX(), frame.GetRotMat().GetAxisY(),
-                                                   frame.GetRotMat().GetAxisZ());
+        return chrono_types::make_shared<NodeType>(r, frame.GetRotMat().GetAxisX(), frame.GetRotMat().GetAxisY(), frame.GetRotMat().GetAxisZ());
     }
 
-    static void SetNodes(std::shared_ptr<ChElementBeamANCF_3243> element,
-                         const std::vector<std::shared_ptr<NodeType>>& nodes) {
-        element->SetNodes(nodes[0], nodes[1]);
-    }
+    static void SetNodes(std::shared_ptr<ChElementBeamANCF_3243> element, const std::vector<std::shared_ptr<NodeType>>& nodes) { element->SetNodes(nodes[0], nodes[1]); }
 
-    static Coords GetCoords(const NodeType& node) {
-        return {node.GetPos(), node.GetSlope1(), node.GetSlope2(), node.GetSlope3()};
-    }
+    static Coords GetCoords(const NodeType& node) { return {node.GetPos(), node.GetSlope1(), node.GetSlope2(), node.GetSlope3()}; }
 
     static void SetCoords(NodeType& node, const ChVector3d* q) {
         node.SetPos(q[0]);
@@ -131,18 +125,13 @@ struct Beam<ChElementBeamANCF_3333> {
 
     // Weights of the nodal gradients r_y in the gradient r_y on the beam axis at the normalized coordinate xi
     // (quadratic interpolation).
-    static std::vector<double> SectionWeights(double xi) {
-        return {0.5 * xi * (xi - 1), 0.5 * xi * (xi + 1), 1 - xi * xi};
-    }
+    static std::vector<double> SectionWeights(double xi) { return {0.5 * xi * (xi - 1), 0.5 * xi * (xi + 1), 1 - xi * xi}; }
 
     static std::shared_ptr<NodeType> MakeNode(const ChVector3d& r, const ChFrame<>& frame) {
         return chrono_types::make_shared<NodeType>(r, frame.GetRotMat().GetAxisY(), frame.GetRotMat().GetAxisZ());
     }
 
-    static void SetNodes(std::shared_ptr<ChElementBeamANCF_3333> element,
-                         const std::vector<std::shared_ptr<NodeType>>& nodes) {
-        element->SetNodes(nodes[0], nodes[1], nodes[2]);
-    }
+    static void SetNodes(std::shared_ptr<ChElementBeamANCF_3333> element, const std::vector<std::shared_ptr<NodeType>>& nodes) { element->SetNodes(nodes[0], nodes[1], nodes[2]); }
 
     static Coords GetCoords(const NodeType& node) { return {node.GetPos(), node.GetSlope1(), node.GetSlope2()}; }
 
@@ -177,10 +166,8 @@ static std::vector<Orientation> GetOrientations() {
         {"rotated 45 deg about global Z", ChMatrix33<>(QuatFromAngleZ(45 * CH_DEG_TO_RAD))},
         {"rotated 45 deg about global Y", ChMatrix33<>(QuatFromAngleY(45 * CH_DEG_TO_RAD))},
         {"rotated 45 deg about global X", ChMatrix33<>(QuatFromAngleX(45 * CH_DEG_TO_RAD))},
-        {"beam axis along (1,1,1)",
-         ChMatrix33<>(QuatFromAngleAxis(std::acos(1 / std::sqrt(3.0)), ChVector3d(0, -1, 1).GetNormalized()))},
-        {"rotated 37 deg about (0.3,-0.5,0.8)",
-         ChMatrix33<>(QuatFromAngleAxis(37 * CH_DEG_TO_RAD, ChVector3d(0.3, -0.5, 0.8).GetNormalized()))},
+        {"beam axis along (1,1,1)", ChMatrix33<>(QuatFromAngleAxis(std::acos(1 / std::sqrt(3.0)), ChVector3d(0, -1, 1).GetNormalized()))},
+        {"rotated 37 deg about (0.3,-0.5,0.8)", ChMatrix33<>(QuatFromAngleAxis(37 * CH_DEG_TO_RAD, ChVector3d(0.3, -0.5, 0.8).GetNormalized()))},
     };
 }
 
@@ -345,10 +332,7 @@ static Coords Rotate(const ChMatrix33<>& R, const Coords& q) {
 // Check that rotating the reference configuration, the current configuration, and the nodal velocities of an element
 // by the same rotation R rotates the generalized internal force and its Jacobians by R.
 template <typename ElementType>
-void CheckElementFrameIndifference(bool curved,
-                                   std::shared_ptr<ChMaterialBeamANCF> material,
-                                   typename ElementType::IntFrcMethod method,
-                                   double tolerance) {
+void CheckElementFrameIndifference(bool curved, std::shared_ptr<ChMaterialBeamANCF> material, typename ElementType::IntFrcMethod method, double tolerance) {
     using B = Beam<ElementType>;
 
     double length = 0.5;        // m
@@ -369,8 +353,7 @@ void CheckElementFrameIndifference(bool curved,
         }
     }
 
-    const ElementResponse base =
-        EvaluateElement<ElementType>(q_ref, q, q_dt, material, alpha, method, length, thickness_y, thickness_z);
+    const ElementResponse base = EvaluateElement<ElementType>(q_ref, q, q_dt, material, alpha, method, length, thickness_y, thickness_z);
     ASSERT_TRUE(IsFinite(base));
     ASSERT_GT(base.Fi.lpNorm<Eigen::Infinity>(), 0);
 
@@ -379,9 +362,7 @@ void CheckElementFrameIndifference(bool curved,
         SCOPED_TRACE(orientation.name);
         const ChMatrix33<>& R = orientation.R;
 
-        const ElementResponse rotated = EvaluateElement<ElementType>(Rotate(R, q_ref), Rotate(R, q), Rotate(R, q_dt),
-                                                                     material, alpha, method, length, thickness_y,
-                                                                     thickness_z);
+        const ElementResponse rotated = EvaluateElement<ElementType>(Rotate(R, q_ref), Rotate(R, q), Rotate(R, q_dt), material, alpha, method, length, thickness_y, thickness_z);
         ASSERT_TRUE(IsFinite(rotated));
 
         double err_Fi = 0;
@@ -469,8 +450,7 @@ void CheckJacobians(typename ElementType::IntFrcMethod method, double tolerance)
         q_dt[i] = 2.0 * scale * sequence.NextVector();
     }
 
-    const ElementResponse base =
-        EvaluateElement<ElementType>(q_ref, q, q_dt, material, alpha, method, length, thickness_y, thickness_z);
+    const ElementResponse base = EvaluateElement<ElementType>(q_ref, q, q_dt, material, alpha, method, length, thickness_y, thickness_z);
     ASSERT_TRUE(IsFinite(base));
 
     // Directions of change of the nodal coordinates (and of their time derivatives)
@@ -488,9 +468,7 @@ void CheckJacobians(typename ElementType::IntFrcMethod method, double tolerance)
         return c;
     };
     auto evaluate_Fi = [&](const Coords& q_eval, const Coords& q_dt_eval) {
-        return EvaluateElement<ElementType>(q_ref, q_eval, q_dt_eval, material, alpha, method, length, thickness_y,
-                                            thickness_z)
-            .Fi;
+        return EvaluateElement<ElementType>(q_ref, q_eval, q_dt_eval, material, alpha, method, length, thickness_y, thickness_z).Fi;
     };
 
     double h = 1e-6;     // step of the central differences along a direction of change of the nodal coordinates
@@ -503,13 +481,11 @@ void CheckJacobians(typename ElementType::IntFrcMethod method, double tolerance)
             dir_vector.segment(3 * i, 3) = dir[i].eigen();
 
         ChVectorDynamic<> K_dir = base.K * dir_vector;
-        ChVectorDynamic<> K_dir_fd =
-            -(evaluate_Fi(combine(q, h, dir), q_dt) - evaluate_Fi(combine(q, -h, dir), q_dt)) / (2 * h);
+        ChVectorDynamic<> K_dir_fd = -(evaluate_Fi(combine(q, h, dir), q_dt) - evaluate_Fi(combine(q, -h, dir), q_dt)) / (2 * h);
         EXPECT_LT((K_dir - K_dir_fd).lpNorm<Eigen::Infinity>() / K_dir.lpNorm<Eigen::Infinity>(), tolerance);
 
         ChVectorDynamic<> D_dir = base.D * dir_vector;
-        ChVectorDynamic<> D_dir_fd =
-            -(evaluate_Fi(q, combine(q_dt, h_dt, dir)) - evaluate_Fi(q, combine(q_dt, -h_dt, dir))) / (2 * h_dt);
+        ChVectorDynamic<> D_dir_fd = -(evaluate_Fi(q, combine(q_dt, h_dt, dir)) - evaluate_Fi(q, combine(q_dt, -h_dt, dir))) / (2 * h_dt);
         EXPECT_LT((D_dir - D_dir_fd).lpNorm<Eigen::Infinity>() / D_dir.lpNorm<Eigen::Infinity>(), tolerance);
     }
 }
@@ -567,9 +543,7 @@ class Cantilever {
     ChVector3d GetTipDisplacement() const { return m_R.transpose() * (m_tip_node->GetPos() - m_tip_pos); }
 
     // Change of the position vector gradient r_y of the node at the tip, expressed in the beam frame.
-    ChVector3d GetTipSectionChange() const {
-        return m_R.transpose() * (B::GetCoords(*m_tip_node)[B::ID_RY] - m_tip_ry);
-    }
+    ChVector3d GetTipSectionChange() const { return m_R.transpose() * (B::GetCoords(*m_tip_node)[B::ID_RY] - m_tip_ry); }
 
   private:
     ChSystemSMC m_sys;
@@ -663,8 +637,7 @@ struct StraightCantileverResponse {
 };
 
 template <typename ElementType>
-StraightCantileverResponse EvaluateStraightCantilever(const ChMatrix33<>& R,
-                                                      typename ElementType::IntFrcMethod method) {
+StraightCantileverResponse EvaluateStraightCantilever(const ChMatrix33<>& R, typename ElementType::IntFrcMethod method) {
     int num_elements = 8;
     double L = 0.1;     // m
     double h = 0.0025;  // m
@@ -772,8 +745,7 @@ struct CurvedCantileverResponse {
 };
 
 template <typename ElementType>
-CurvedCantileverResponse EvaluateCurvedCantilever(const ChMatrix33<>& R,
-                                                  typename ElementType::IntFrcMethod method) {
+CurvedCantileverResponse EvaluateCurvedCantilever(const ChMatrix33<>& R, typename ElementType::IntFrcMethod method) {
     int num_elements = 16;
     double radius = 0.1;  // m
     double h = 0.0025;    // m
@@ -792,10 +764,8 @@ CurvedCantileverResponse EvaluateCurvedCantilever(const ChMatrix33<>& R,
         return beam.GetTipDisplacement();
     };
 
-    double in_plane_ref =
-        F * std::pow(radius, 3) * CH_PI_4 / (E * I) + F * radius * CH_PI_4 * (1 / (E * A) + 1 / (G * A));
-    double out_of_plane_ref = F * std::pow(radius, 3) * (CH_PI_4 / (E * I) + (3 * CH_PI_4 - 2) / (G * Ip)) +
-                              F * radius * CH_PI_2 / (G * A);
+    double in_plane_ref = F * std::pow(radius, 3) * CH_PI_4 / (E * I) + F * radius * CH_PI_4 * (1 / (E * A) + 1 / (G * A));
+    double out_of_plane_ref = F * std::pow(radius, 3) * (CH_PI_4 / (E * I) + (3 * CH_PI_4 - 2) / (G * Ip)) + F * radius * CH_PI_2 / (G * A);
 
     CurvedCantileverResponse response;
     response.in_plane = solve(ChVector3d(F, 0, 0)).x() / in_plane_ref;
@@ -897,7 +867,7 @@ void CheckStrainStress() {
     F << 1.03, 0.02, -0.01,  //
         0.015, 0.97, 0.025,  //
         -0.02, 0.01, 1.04;
-    ChMatrix33<> F_dt;  // 1/s
+    ChMatrix33<> F_dt;       // 1/s
     F_dt << 0.5, -0.3, 0.2,  //
         0.1, 0.4, -0.6,      //
         -0.2, 0.3, 0.7;
@@ -914,8 +884,7 @@ void CheckStrainStress() {
     // attached to the beam. The material law is applied to the strain components in the local beam frame.
     auto stress_at = [&](double xi) {
         ChMatrix33<> A = local_frame(xi);
-        ChVectorN<double, 6> s =
-            D * (to_voigt(A.transpose() * strain * A) + alpha * to_voigt(A.transpose() * strain_dt * A));
+        ChVectorN<double, 6> s = D * (to_voigt(A.transpose() * strain * A) + alpha * to_voigt(A.transpose() * strain_dt * A));
         ChMatrix33<> stress_local;
         stress_local << s(0), s(5), s(4),  //
             s(5), s(1), s(3),              //
@@ -925,8 +894,7 @@ void CheckStrainStress() {
 
     auto von_mises_at = [&](double xi) {
         ChMatrix33<> cauchy = F * stress_at(xi) * F.transpose() / F.determinant();
-        return std::sqrt(0.5 * (std::pow(cauchy(0, 0) - cauchy(1, 1), 2) + std::pow(cauchy(1, 1) - cauchy(2, 2), 2) +
-                                std::pow(cauchy(2, 2) - cauchy(0, 0), 2)) +
+        return std::sqrt(0.5 * (std::pow(cauchy(0, 0) - cauchy(1, 1), 2) + std::pow(cauchy(1, 1) - cauchy(2, 2), 2) + std::pow(cauchy(2, 2) - cauchy(0, 0), 2)) +
                          3 * (std::pow(cauchy(1, 2), 2) + std::pow(cauchy(2, 0), 2) + std::pow(cauchy(0, 1), 2)));
     };
 
@@ -940,8 +908,7 @@ void CheckStrainStress() {
 
     // Points of the element (normalized coordinates xi, eta, zeta) at which the strain and stress are checked: on the
     // beam axis and away from it, at the nodes and between them
-    std::vector<ChVector3d> points = {{-1.0, 0.6, -0.4}, {-0.55, -0.8, 0.7}, {0.0, 0.0, 0.0},
-                                      {0.0, 0.9, 0.5},   {0.35, -0.5, -0.9}, {1.0, 0.7, 0.8}};
+    std::vector<ChVector3d> points = {{-1.0, 0.6, -0.4}, {-0.55, -0.8, 0.7}, {0.0, 0.0, 0.0}, {0.0, 0.9, 0.5}, {0.35, -0.5, -0.9}, {1.0, 0.7, 0.8}};
 
     for (const auto& orientation : GetOrientations()) {
         SCOPED_TRACE(orientation.name);
@@ -980,16 +947,13 @@ void CheckStrainStress() {
         ChMatrix33<> strain_expected = R * strain * R.transpose();
 
         for (const auto& p : points) {
-            SCOPED_TRACE("xi = " + std::to_string(p.x()) + ", eta = " + std::to_string(p.y()) +
-                         ", zeta = " + std::to_string(p.z()));
+            SCOPED_TRACE("xi = " + std::to_string(p.x()) + ", eta = " + std::to_string(p.y()) + ", zeta = " + std::to_string(p.z()));
             ChMatrix33<> stress = stress_at(p.x());
             ChMatrix33<> stress_expected = R * stress * R.transpose();
             ChMatrix33<> strain_element = element->GetGreenLagrangeStrain(p.x(), p.y(), p.z());
             ChMatrix33<> stress_element = element->GetPK2Stress(p.x(), p.y(), p.z());
-            EXPECT_LT((strain_element - strain_expected).lpNorm<Eigen::Infinity>() / strain.lpNorm<Eigen::Infinity>(),
-                      1e-10);
-            EXPECT_LT((stress_element - stress_expected).lpNorm<Eigen::Infinity>() / stress.lpNorm<Eigen::Infinity>(),
-                      1e-10);
+            EXPECT_LT((strain_element - strain_expected).lpNorm<Eigen::Infinity>() / strain.lpNorm<Eigen::Infinity>(), 1e-10);
+            EXPECT_LT((stress_element - stress_expected).lpNorm<Eigen::Infinity>() / stress.lpNorm<Eigen::Infinity>(), 1e-10);
             EXPECT_NEAR(element->GetVonMissesStress(p.x(), p.y(), p.z()) / von_mises_at(p.x()), 1, 1e-10);
         }
     }
@@ -1036,8 +1000,7 @@ void CheckElementTranslation(typename ElementType::IntFrcMethod method, double t
         }
     }
 
-    const ElementResponse base = EvaluateElement<ElementType>(q_ref, q, q_dt, IsotropicMaterial(), alpha, method,
-                                                              length, thickness, thickness);
+    const ElementResponse base = EvaluateElement<ElementType>(q_ref, q, q_dt, IsotropicMaterial(), alpha, method, length, thickness, thickness);
 
     Coords q_ref_translated = q_ref;
     Coords q_translated = q;
@@ -1045,9 +1008,7 @@ void CheckElementTranslation(typename ElementType::IntFrcMethod method, double t
         q_ref_translated[i * B::NUM_VECTORS] += translation;
         q_translated[i * B::NUM_VECTORS] += translation;
     }
-    const ElementResponse translated = EvaluateElement<ElementType>(q_ref_translated, q_translated, q_dt,
-                                                                    IsotropicMaterial(), alpha, method, length,
-                                                                    thickness, thickness);
+    const ElementResponse translated = EvaluateElement<ElementType>(q_ref_translated, q_translated, q_dt, IsotropicMaterial(), alpha, method, length, thickness, thickness);
 
     // Errors relative to the largest entry of the generalized internal force and of each Jacobian
     EXPECT_LT((translated.Fi - base.Fi).lpNorm<Eigen::Infinity>() / base.Fi.lpNorm<Eigen::Infinity>(), tolerance);
@@ -1058,8 +1019,7 @@ void CheckElementTranslation(typename ElementType::IntFrcMethod method, double t
     // (the entries of the generalized internal force for the nodal positions) by the axial force that a strain of 1e-11
     // would produce in the cross section.
     const ElementResponse undeformed =
-        EvaluateElement<ElementType>(q_ref_translated, q_ref_translated, Coords(q_dt.size(), VNULL),
-                                     IsotropicMaterial(), alpha, method, length, thickness, thickness);
+        EvaluateElement<ElementType>(q_ref_translated, q_ref_translated, Coords(q_dt.size(), VNULL), IsotropicMaterial(), alpha, method, length, thickness, thickness);
     double axial_stiffness = 200e9 * thickness * thickness;  // N, E A of the isotropic material
     for (int i = 0; i < B::NUM_NODES; i++) {
         int position_index = 3 * i * B::NUM_VECTORS;  // index of the first coordinate of the position of node i
@@ -1073,12 +1033,9 @@ void CheckElementTranslation(typename ElementType::IntFrcMethod method, double t
     Coords q_ref_far = q_ref;
     for (int i = 0; i < B::NUM_NODES; i++)
         q_ref_far[i * B::NUM_VECTORS] += 100.0 * translation;
-    const ElementResponse at_rest = EvaluateElement<ElementType>(q_ref, q_ref, Coords(q_dt.size(), VNULL),
-                                                                 IsotropicMaterial(), alpha, method, length, thickness,
-                                                                 thickness);
-    const ElementResponse at_rest_far = EvaluateElement<ElementType>(q_ref_far, q_ref_far, Coords(q_dt.size(), VNULL),
-                                                                     IsotropicMaterial(), alpha, method, length,
-                                                                     thickness, thickness);
+    const ElementResponse at_rest = EvaluateElement<ElementType>(q_ref, q_ref, Coords(q_dt.size(), VNULL), IsotropicMaterial(), alpha, method, length, thickness, thickness);
+    const ElementResponse at_rest_far =
+        EvaluateElement<ElementType>(q_ref_far, q_ref_far, Coords(q_dt.size(), VNULL), IsotropicMaterial(), alpha, method, length, thickness, thickness);
     EXPECT_LT((at_rest_far.K - at_rest.K).lpNorm<Eigen::Infinity>() / at_rest.K.lpNorm<Eigen::Infinity>(), 1e-9);
     EXPECT_LT((at_rest_far.D - at_rest.D).lpNorm<Eigen::Infinity>() / at_rest.D.lpNorm<Eigen::Infinity>(), 1e-9);
 }

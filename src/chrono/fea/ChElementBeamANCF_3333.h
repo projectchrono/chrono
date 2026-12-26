@@ -429,10 +429,10 @@ class ChApi ChElementBeamANCF_3333 : public ChElementANCF,
     /// configuration
     double Calc_det_J_0xi(double xi, double eta, double zeta);
 
-    /// Calculate the orientation of the local beam frame in the reference configuration, for the cross section at the
-    /// normalized coordinate xi along the beam axis.  The columns of A_0 are the unit vectors of the frame in which the
-    /// material is defined: the tangent to the beam axis, the first direction of the cross section made orthogonal to
-    /// the tangent, and their cross product.
+    /// Calculate the orientation of the local beam frame in the reference configuration.
+    /// The frame is evaluated for the cross section at the normalized coordinate xi along the beam axis.  The columns of
+    /// A_0 are the unit vectors of the frame in which the material is defined: the tangent to the beam axis, the first
+    /// direction of the cross section made orthogonal to the tangent, and their cross product.
     void Calc_A_0(ChMatrix33<double>& A_0, double xi);
 
     /// Access a statically-allocated set of tables, from 0 to a 10th order, with precomputed tables.
