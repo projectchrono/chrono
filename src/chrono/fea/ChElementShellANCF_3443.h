@@ -494,10 +494,10 @@ class ChApi ChElementShellANCF_3443 : public ChElementANCF,
     /// configuration
     double Calc_det_J_0xi(double xi, double eta, double zeta, double thickness, double zoffset);
 
-    /// Calculate the orientation of the local shell frame in the reference configuration at the normalized element
-    /// coordinates (xi, eta) on the midsurface.  The columns of A_0 are the unit vectors of the frame in which the
-    /// layer materials are defined (before the rotation by the fiber angle): the tangent to the xi direction, the
-    /// in-plane direction orthogonal to it, and the normal to the midsurface.
+    /// Calculate the orientation of the local shell frame in the reference configuration.
+    /// The frame is evaluated at the normalized element coordinates (xi, eta) on the midsurface.  The columns of A_0 are
+    /// the unit vectors of the frame in which the layer materials are defined (before the rotation by the fiber angle):
+    /// the tangent to the xi direction, the in-plane direction orthogonal to it, and the normal to the midsurface.
     void Calc_A_0(ChMatrix33<double>& A_0, double xi, double eta);
 
     /// Calculate the rotated 6x6 stiffness matrix and reorder it to match the Voigt notation order used with this

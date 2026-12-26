@@ -75,23 +75,16 @@ struct Shell<ChElementShellANCF_3443> {
 
     // Nodal vectors of a node at (x, y) of a flat element along the global X-Y plane, after the element is stretched by
     // the factor s along X and bent onto the cylindrical surface z = kappa x^2 / 2.
-    static Coords BentNode(double x, double y, double s, double kappa) {
-        return {{s * x, y, 0.5 * kappa * x * x}, {s, 0, kappa * x}, {0, 1, 0}, {-kappa * x, 0, 1}};
-    }
+    static Coords BentNode(double x, double y, double s, double kappa) { return {{s * x, y, 0.5 * kappa * x * x}, {s, 0, kappa * x}, {0, 1, 0}, {-kappa * x, 0, 1}}; }
 
     // Nodal vectors of a node at (x, y) of the configuration r = ((1 + kappa z) x, y, z), in which the volume ratio,
     // 1 + kappa z, varies through the thickness.
-    static Coords FannedNode(double x, double y, double kappa) {
-        return {{x, y, 0}, {1, 0, 0}, {0, 1, 0}, {kappa * x, 0, 1}};
-    }
+    static Coords FannedNode(double x, double y, double kappa) { return {{x, y, 0}, {1, 0, 0}, {0, 1, 0}, {kappa * x, 0, 1}}; }
 
     // Coordinates integrated exactly by the quadrature through the thickness in the undeformed element
     static bool IsExact(int) { return true; }
 
-    static void SetNodes(std::shared_ptr<ChElementShellANCF_3443> element,
-                         const std::vector<std::shared_ptr<NodeType>>& n) {
-        element->SetNodes(n[0], n[1], n[2], n[3]);
-    }
+    static void SetNodes(std::shared_ptr<ChElementShellANCF_3443> element, const std::vector<std::shared_ptr<NodeType>>& n) { element->SetNodes(n[0], n[1], n[2], n[3]); }
 
     static void SetCoords(NodeType& node, const ChVector3d* q) {
         node.SetPos(q[0]);
@@ -111,13 +104,9 @@ struct Shell<ChElementShellANCF_3833> {
 
     static std::string Name() { return "ANCF_3833"; }
 
-    static std::vector<ChVector2d> NodeXiEta() {
-        return {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}, {0, -1}, {1, 0}, {0, 1}, {-1, 0}};
-    }
+    static std::vector<ChVector2d> NodeXiEta() { return {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}, {0, -1}, {1, 0}, {0, 1}, {-1, 0}}; }
 
-    static Coords BentNode(double x, double y, double s, double kappa) {
-        return {{s * x, y, 0.5 * kappa * x * x}, {-kappa * x, 0, 1}, VNULL};
-    }
+    static Coords BentNode(double x, double y, double s, double kappa) { return {{s * x, y, 0.5 * kappa * x * x}, {-kappa * x, 0, 1}, VNULL}; }
 
     static Coords FannedNode(double x, double y, double kappa) { return {{x, y, 0}, {kappa * x, 0, 1}, VNULL}; }
 
@@ -126,8 +115,7 @@ struct Shell<ChElementShellANCF_3833> {
     // element, which two quadrature points per layer do not integrate exactly.
     static bool IsExact(int vector) { return vector < 2; }
 
-    static void SetNodes(std::shared_ptr<ChElementShellANCF_3833> element,
-                         const std::vector<std::shared_ptr<NodeType>>& n) {
+    static void SetNodes(std::shared_ptr<ChElementShellANCF_3833> element, const std::vector<std::shared_ptr<NodeType>>& n) {
         element->SetNodes(n[0], n[1], n[2], n[3], n[4], n[5], n[6], n[7]);
     }
 
@@ -191,9 +179,7 @@ class SingleElement {
   public:
     using S = Shell<ElementType>;
 
-    SingleElement(const std::vector<double>& layers,
-                  typename ElementType::IntFrcMethod method,
-                  const Coords& q_ref = BentCoords<ElementType>(1, 0)) {
+    SingleElement(const std::vector<double>& layers, typename ElementType::IntFrcMethod method, const Coords& q_ref = BentCoords<ElementType>(1, 0)) {
         m_sys.SetGravitationalAcceleration(VNULL);
         auto mesh = chrono_types::make_shared<ChMesh>();
         m_sys.Add(mesh);
@@ -277,12 +263,10 @@ void CheckStress() {
             ChMatrix33<> S3 = three.GetElement()->GetPK2Stress((double)k, xi, eta, layer_zeta);
             ASSERT_TRUE(S1.allFinite() && S3.allFinite());
             double error = (S3 - S1).lpNorm<Eigen::Infinity>() / S1.lpNorm<Eigen::Infinity>();
-            EXPECT_LT(error, 1e-10) << S::Name() << ": layer " << k << ", layer_zeta " << layer_zeta
-                                    << ": second Piola-Kirchhoff stress";
+            EXPECT_LT(error, 1e-10) << S::Name() << ": layer " << k << ", layer_zeta " << layer_zeta << ": second Piola-Kirchhoff stress";
             double vm1 = one.GetElement()->GetVonMissesStress(0, xi, eta, zeta);
             double vm3 = three.GetElement()->GetVonMissesStress((double)k, xi, eta, layer_zeta);
-            EXPECT_LT(std::abs(vm3 - vm1) / vm1, 1e-10)
-                << S::Name() << ": layer " << k << ", layer_zeta " << layer_zeta << ": von Mises stress";
+            EXPECT_LT(std::abs(vm3 - vm1) / vm1, 1e-10) << S::Name() << ": layer " << k << ", layer_zeta " << layer_zeta << ": von Mises stress";
         }
         bottom += t;
     }
@@ -308,8 +292,7 @@ void CheckMatrices() {
         ChMatrixDynamic<> M1 = one.Matrix(0, 1);
         ChMatrixDynamic<> M3 = three.Matrix(0, 1);
         ASSERT_TRUE(M1.allFinite() && M3.allFinite());
-        EXPECT_LT((M3 - M1).lpNorm<Eigen::Infinity>() / M1.lpNorm<Eigen::Infinity>(), 1e-10)
-            << label << ": mass matrix";
+        EXPECT_LT((M3 - M1).lpNorm<Eigen::Infinity>() / M1.lpNorm<Eigen::Infinity>(), 1e-10) << label << ": mass matrix";
 
         ChMatrixDynamic<> K1 = one.Matrix(1, 0);
         ChMatrixDynamic<> K3 = three.Matrix(1, 0);

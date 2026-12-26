@@ -82,8 +82,7 @@ struct Element<ChElementShellANCF_3443> {
     // Flat element in the global X-Y plane, with a corner at the origin
     static Coords ReferenceCoords() {
         Coords q;
-        for (auto p : {ChVector3d(0, 0, 0), ChVector3d(len_x, 0, 0), ChVector3d(len_x, len_y, 0),
-                       ChVector3d(0, len_y, 0)}) {
+        for (auto p : {ChVector3d(0, 0, 0), ChVector3d(len_x, 0, 0), ChVector3d(len_x, len_y, 0), ChVector3d(0, len_y, 0)}) {
             q.insert(q.end(), {p, VECT_X, VECT_Y, VECT_Z});
         }
         return q;
@@ -130,9 +129,8 @@ struct Element<ChElementShellANCF_3833> {
 
     static Coords ReferenceCoords() {
         Coords q;
-        for (auto p : {ChVector3d(0, 0, 0), ChVector3d(len_x, 0, 0), ChVector3d(len_x, len_y, 0),
-                       ChVector3d(0, len_y, 0), ChVector3d(len_x / 2, 0, 0), ChVector3d(len_x, len_y / 2, 0),
-                       ChVector3d(len_x / 2, len_y, 0), ChVector3d(0, len_y / 2, 0)}) {
+        for (auto p : {ChVector3d(0, 0, 0), ChVector3d(len_x, 0, 0), ChVector3d(len_x, len_y, 0), ChVector3d(0, len_y, 0), ChVector3d(len_x / 2, 0, 0),
+                       ChVector3d(len_x, len_y / 2, 0), ChVector3d(len_x / 2, len_y, 0), ChVector3d(0, len_y / 2, 0)}) {
             q.insert(q.end(), {p, VECT_Z, VNULL});
         }
         return q;
@@ -176,8 +174,7 @@ struct Element<ChElementHexaANCF_3843> {
     static Coords ReferenceCoords() {
         Coords q;
         for (double z : {0.0, len_z}) {
-            for (auto p : {ChVector3d(0, 0, z), ChVector3d(len_x, 0, z), ChVector3d(len_x, len_y, z),
-                           ChVector3d(0, len_y, z)}) {
+            for (auto p : {ChVector3d(0, 0, z), ChVector3d(len_x, 0, z), ChVector3d(len_x, len_y, z), ChVector3d(0, len_y, z)}) {
                 q.insert(q.end(), {p, VECT_X, VECT_Y, VECT_Z});
             }
         }
@@ -258,10 +255,7 @@ struct ElementResponse {
 // Create an element in its own system, with the reference configuration q_ref, then evaluate its generalized internal
 // force and its Jacobians in the state (q, q_dt).
 template <typename ElementType>
-ElementResponse EvaluateElement(const Coords& q_ref,
-                                const Coords& q,
-                                const Coords& q_dt,
-                                typename ElementType::IntFrcMethod method) {
+ElementResponse EvaluateElement(const Coords& q_ref, const Coords& q, const Coords& q_dt, typename ElementType::IntFrcMethod method) {
     using E = Element<ElementType>;
 
     ChSystemSMC sys;
@@ -353,13 +347,11 @@ void CheckDeformed(const ChVector3d& translation, bool moving, double tol_force,
 
     for (auto method : {ElementType::IntFrcMethod::ContInt, ElementType::IntFrcMethod::PreInt}) {
         ElementResponse at_origin = EvaluateElement<ElementType>(q_ref, q, q_dt, method);
-        ElementResponse translated = EvaluateElement<ElementType>(Translate<ElementType>(q_ref, translation),
-                                                                  Translate<ElementType>(q, translation), q_dt, method);
+        ElementResponse translated = EvaluateElement<ElementType>(Translate<ElementType>(q_ref, translation), Translate<ElementType>(q, translation), q_dt, method);
         ASSERT_TRUE(at_origin.Fi.allFinite() && at_origin.K.allFinite() && at_origin.D.allFinite());
         ASSERT_TRUE(translated.Fi.allFinite() && translated.K.allFinite() && translated.D.allFinite());
         std::string label = E::Name() + ", " + MethodName<ElementType>(method);
-        EXPECT_LT(RelativeDifference(translated.Fi, at_origin.Fi), tol_force)
-            << label << ": generalized internal force";
+        EXPECT_LT(RelativeDifference(translated.Fi, at_origin.Fi), tol_force) << label << ": generalized internal force";
         EXPECT_LT(RelativeDifference(translated.K, at_origin.K), tol_jacobian) << label << ": stiffness matrix";
         EXPECT_LT(RelativeDifference(translated.D, at_origin.D), tol_jacobian) << label << ": damping matrix";
     }

@@ -82,17 +82,12 @@ struct Shell<ChElementShellANCF_3443> {
 
     // Nodal vectors of a node at (x, y) on the cylindrical surface z = kappa x^2 / 2: position, r_x, r_y, r_z. The
     // position vector gradient r_z is the linear field (-kappa x, 0, 1), which the element interpolates exactly.
-    static Coords CurvedNode(double x, double y, double kappa) {
-        return {{x, y, 0.5 * kappa * x * x}, {1, 0, kappa * x}, {0, 1, 0}, {-kappa * x, 0, 1}};
-    }
+    static Coords CurvedNode(double x, double y, double kappa) { return {{x, y, 0.5 * kappa * x * x}, {1, 0, kappa * x}, {0, 1, 0}, {-kappa * x, 0, 1}}; }
 
     // Length scale of each nodal vector, used to size the perturbations (a: element size).
     static std::vector<double> Scales(double a) { return {a, 1.0, 1.0, 1.0}; }
 
-    static void SetNodes(std::shared_ptr<ChElementShellANCF_3443> element,
-                         const std::vector<std::shared_ptr<NodeType>>& n) {
-        element->SetNodes(n[0], n[1], n[2], n[3]);
-    }
+    static void SetNodes(std::shared_ptr<ChElementShellANCF_3443> element, const std::vector<std::shared_ptr<NodeType>>& n) { element->SetNodes(n[0], n[1], n[2], n[3]); }
 
     static void SetCoords(NodeType& node, const ChVector3d* q) {
         node.SetPos(q[0]);
@@ -119,18 +114,13 @@ struct Shell<ChElementShellANCF_3833> {
 
     static std::string Name() { return "ANCF_3833"; }
 
-    static std::vector<ChVector2d> NodeXiEta() {
-        return {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}, {0, -1}, {1, 0}, {0, 1}, {-1, 0}};
-    }
+    static std::vector<ChVector2d> NodeXiEta() { return {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}, {0, -1}, {1, 0}, {0, 1}, {-1, 0}}; }
 
-    static Coords CurvedNode(double x, double y, double kappa) {
-        return {{x, y, 0.5 * kappa * x * x}, {-kappa * x, 0, 1}, VNULL};
-    }
+    static Coords CurvedNode(double x, double y, double kappa) { return {{x, y, 0.5 * kappa * x * x}, {-kappa * x, 0, 1}, VNULL}; }
 
     static std::vector<double> Scales(double a) { return {a, 1.0, 1.0 / a}; }
 
-    static void SetNodes(std::shared_ptr<ChElementShellANCF_3833> element,
-                         const std::vector<std::shared_ptr<NodeType>>& n) {
+    static void SetNodes(std::shared_ptr<ChElementShellANCF_3833> element, const std::vector<std::shared_ptr<NodeType>>& n) {
         element->SetNodes(n[0], n[1], n[2], n[3], n[4], n[5], n[6], n[7]);
     }
 
@@ -165,10 +155,8 @@ static std::vector<Orientation> GetOrientations() {
         {"rotated 90 deg about global X", ChMatrix33<>(QuatFromAngleX(90 * CH_DEG_TO_RAD))},
         {"rotated 45 deg about global Y", ChMatrix33<>(QuatFromAngleY(45 * CH_DEG_TO_RAD))},
         {"rotated 45 deg about global X", ChMatrix33<>(QuatFromAngleX(45 * CH_DEG_TO_RAD))},
-        {"normal along (1,1,1)",
-         ChMatrix33<>(QuatFromAngleAxis(std::acos(1 / std::sqrt(3.0)), ChVector3d(-1, 1, 0).GetNormalized()))},
-        {"rotated 37 deg about (0.3,-0.5,0.8)",
-         ChMatrix33<>(QuatFromAngleAxis(37 * CH_DEG_TO_RAD, ChVector3d(0.3, -0.5, 0.8).GetNormalized()))},
+        {"normal along (1,1,1)", ChMatrix33<>(QuatFromAngleAxis(std::acos(1 / std::sqrt(3.0)), ChVector3d(-1, 1, 0).GetNormalized()))},
+        {"rotated 37 deg about (0.3,-0.5,0.8)", ChMatrix33<>(QuatFromAngleAxis(37 * CH_DEG_TO_RAD, ChVector3d(0.3, -0.5, 0.8).GetNormalized()))},
     };
 }
 
@@ -263,11 +251,7 @@ class SingleElement {
   public:
     using S = Shell<ElementType>;
 
-    SingleElement(const Coords& q_ref,
-                  const std::vector<Layer>& layers,
-                  double offset,
-                  double alpha,
-                  typename ElementType::IntFrcMethod method) {
+    SingleElement(const Coords& q_ref, const std::vector<Layer>& layers, double offset, double alpha, typename ElementType::IntFrcMethod method) {
         m_sys.SetGravitationalAcceleration(VNULL);
         auto mesh = chrono_types::make_shared<ChMesh>();
         m_sys.Add(mesh);
@@ -386,8 +370,7 @@ void CheckElementFrameIndifference(typename ElementType::IntFrcMethod method, do
     for (double alpha : {0.01, 0.0}) {
         SCOPED_TRACE("damping coefficient " + std::to_string(alpha) + " s");
 
-        const ElementResponse base =
-            EvaluateElement<ElementType>(e.q_ref, e.q, e.q_dt, e.layers, e.offset, alpha, method);
+        const ElementResponse base = EvaluateElement<ElementType>(e.q_ref, e.q, e.q_dt, e.layers, e.offset, alpha, method);
         ASSERT_TRUE(IsFinite(base));
         ASSERT_GT(base.Fi.lpNorm<Eigen::Infinity>(), 0);
 
@@ -395,9 +378,7 @@ void CheckElementFrameIndifference(typename ElementType::IntFrcMethod method, do
             SCOPED_TRACE(orientation.name);
             const ChMatrix33<>& R = orientation.R;
 
-            const ElementResponse rotated = EvaluateElement<ElementType>(Rotate(R, e.q_ref), Rotate(R, e.q),
-                                                                         Rotate(R, e.q_dt), e.layers, e.offset, alpha,
-                                                                         method);
+            const ElementResponse rotated = EvaluateElement<ElementType>(Rotate(R, e.q_ref), Rotate(R, e.q), Rotate(R, e.q_dt), e.layers, e.offset, alpha, method);
             ASSERT_TRUE(IsFinite(rotated));
 
             double err_Fi = 0;
@@ -409,10 +390,8 @@ void CheckElementFrameIndifference(typename ElementType::IntFrcMethod method, do
                 for (int j = 0; j < num_vectors; j++) {
                     ChMatrix33<> K_expected = R * base.K.block(3 * i, 3 * j, 3, 3) * R.transpose();
                     ChMatrix33<> D_expected = R * base.D.block(3 * i, 3 * j, 3, 3) * R.transpose();
-                    err_K = std::max(err_K,
-                                     (rotated.K.block(3 * i, 3 * j, 3, 3) - K_expected).lpNorm<Eigen::Infinity>());
-                    err_D = std::max(err_D,
-                                     (rotated.D.block(3 * i, 3 * j, 3, 3) - D_expected).lpNorm<Eigen::Infinity>());
+                    err_K = std::max(err_K, (rotated.K.block(3 * i, 3 * j, 3, 3) - K_expected).lpNorm<Eigen::Infinity>());
+                    err_D = std::max(err_D, (rotated.D.block(3 * i, 3 * j, 3, 3) - D_expected).lpNorm<Eigen::Infinity>());
                 }
             }
 
@@ -455,12 +434,10 @@ void CheckMethodsAgree(double tolerance) {
     for (double alpha : {0.01, 0.0}) {
         SCOPED_TRACE("damping coefficient " + std::to_string(alpha) + " s");
 
-        const ElementResponse cont = EvaluateElement<ElementType>(Rotate(R, e.q_ref), Rotate(R, e.q), Rotate(R, e.q_dt),
-                                                                  e.layers, e.offset, alpha,
-                                                                  ElementType::IntFrcMethod::ContInt);
-        const ElementResponse pre = EvaluateElement<ElementType>(Rotate(R, e.q_ref), Rotate(R, e.q), Rotate(R, e.q_dt),
-                                                                 e.layers, e.offset, alpha,
-                                                                 ElementType::IntFrcMethod::PreInt);
+        const ElementResponse cont =
+            EvaluateElement<ElementType>(Rotate(R, e.q_ref), Rotate(R, e.q), Rotate(R, e.q_dt), e.layers, e.offset, alpha, ElementType::IntFrcMethod::ContInt);
+        const ElementResponse pre =
+            EvaluateElement<ElementType>(Rotate(R, e.q_ref), Rotate(R, e.q), Rotate(R, e.q_dt), e.layers, e.offset, alpha, ElementType::IntFrcMethod::PreInt);
         ASSERT_TRUE(IsFinite(cont));
         ASSERT_TRUE(IsFinite(pre));
 
@@ -510,7 +487,7 @@ void CheckStrainStress(double angle_0, double angle_1) {
     F << 1.03, 0.02, -0.01,  //
         0.015, 0.97, 0.025,  //
         -0.02, 0.01, 1.04;
-    ChMatrix33<> F_dt;  // 1/s
+    ChMatrix33<> F_dt;       // 1/s
     F_dt << 0.5, -0.3, 0.2,  //
         0.1, 0.4, -0.6,      //
         -0.2, 0.3, 0.7;
@@ -544,8 +521,7 @@ void CheckStrainStress(double angle_0, double angle_1) {
     };
 
     auto von_mises = [](const ChMatrix33<>& sigma) {
-        return std::sqrt(0.5 * ((sigma(0, 0) - sigma(1, 1)) * (sigma(0, 0) - sigma(1, 1)) +
-                                (sigma(1, 1) - sigma(2, 2)) * (sigma(1, 1) - sigma(2, 2)) +
+        return std::sqrt(0.5 * ((sigma(0, 0) - sigma(1, 1)) * (sigma(0, 0) - sigma(1, 1)) + (sigma(1, 1) - sigma(2, 2)) * (sigma(1, 1) - sigma(2, 2)) +
                                 (sigma(2, 2) - sigma(0, 0)) * (sigma(2, 2) - sigma(0, 0))) +
                          3 * (sigma(1, 2) * sigma(1, 2) + sigma(0, 2) * sigma(0, 2) + sigma(0, 1) * sigma(0, 1)));
     };
@@ -573,16 +549,13 @@ void CheckStrainStress(double angle_0, double angle_1) {
         for (const auto& p : points) {
             ChMatrix33<> strain_element = element->GetGreenLagrangeStrain(p.x(), p.y(), p.z());
             ChMatrix33<> strain_expected = R * strain * R.transpose();
-            EXPECT_LT((strain_element - strain_expected).lpNorm<Eigen::Infinity>() / strain.lpNorm<Eigen::Infinity>(),
-                      1e-10);
+            EXPECT_LT((strain_element - strain_expected).lpNorm<Eigen::Infinity>() / strain.lpNorm<Eigen::Infinity>(), 1e-10);
 
             for (int k = 0; k < 2; k++) {
                 ChMatrix33<> stress = expected_stress(k, p.x(), p.y());
                 ChMatrix33<> stress_element = element->GetPK2Stress(k, p.x(), p.y(), p.z());
                 ChMatrix33<> stress_expected = R * stress * R.transpose();
-                EXPECT_LT(
-                    (stress_element - stress_expected).lpNorm<Eigen::Infinity>() / stress.lpNorm<Eigen::Infinity>(),
-                    1e-10);
+                EXPECT_LT((stress_element - stress_expected).lpNorm<Eigen::Infinity>() / stress.lpNorm<Eigen::Infinity>(), 1e-10);
 
                 // The von Mises stress is that of the Cauchy stress
                 double von_mises_expected = von_mises(F * stress * F.transpose() / F.determinant());
