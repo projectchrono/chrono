@@ -52,9 +52,9 @@
 using namespace chrono;
 using namespace chrono::fea;
 
-static const double length = 0.5;    // m, length of the element
-static const double width_y = 0.04;  // m, dimension of the cross section along the local y axis
-static const double width_z = 0.02;  // m, dimension of the cross section along the local z axis
+static const double beam_length = 0.5;  // m, length of the element
+static const double width_y = 0.04;     // m, dimension of the cross section along the local y axis
+static const double width_z = 0.02;     // m, dimension of the cross section along the local z axis
 
 static const double G_xy = 5e9;  // Pa
 static const double G_xz = 4e9;  // Pa
@@ -75,8 +75,8 @@ static std::shared_ptr<ChMaterialBeamANCF> OrthotropicMaterial() {
 struct ShearResponse {
     ChMatrix33d S;            // second Piola-Kirchhoff stress at the center of the element
     ChVector3d force_start;   // generalized internal force on the position of the node at x = 0
-    ChVector3d force_end;     // generalized internal force on the position of the node at x = length
-    ChVector3d force_middle;  // same, for the node at x = length / 2 (zero vector for the 2-node element)
+    ChVector3d force_end;     // generalized internal force on the position of the node at x = beam_length
+    ChVector3d force_middle;  // same, for the node at x = beam_length / 2 (zero vector for the 2-node element)
 };
 
 // Element-specific details: create the nodes in the straight reference configuration, apply the simple shear, and
@@ -92,7 +92,7 @@ struct Beam<ChElementBeamANCF_3243> {
 
     static std::vector<std::shared_ptr<NodeType>> MakeNodes() {
         return {chrono_types::make_shared<NodeType>(ChVector3d(0, 0, 0), VECT_X, VECT_Y, VECT_Z),
-                chrono_types::make_shared<NodeType>(ChVector3d(length, 0, 0), VECT_X, VECT_Y, VECT_Z)};
+                chrono_types::make_shared<NodeType>(ChVector3d(beam_length, 0, 0), VECT_X, VECT_Y, VECT_Z)};
     }
 
     static void SetNodes(std::shared_ptr<ChElementBeamANCF_3243> element, const std::vector<std::shared_ptr<NodeType>>& nodes) { element->SetNodes(nodes[0], nodes[1]); }
@@ -118,8 +118,8 @@ struct Beam<ChElementBeamANCF_3333> {
     static const int NUM_COORDS = 27;
 
     static std::vector<std::shared_ptr<NodeType>> MakeNodes() {
-        return {chrono_types::make_shared<NodeType>(ChVector3d(0, 0, 0), VECT_Y, VECT_Z), chrono_types::make_shared<NodeType>(ChVector3d(length, 0, 0), VECT_Y, VECT_Z),
-                chrono_types::make_shared<NodeType>(ChVector3d(length / 2, 0, 0), VECT_Y, VECT_Z)};
+        return {chrono_types::make_shared<NodeType>(ChVector3d(0, 0, 0), VECT_Y, VECT_Z), chrono_types::make_shared<NodeType>(ChVector3d(beam_length, 0, 0), VECT_Y, VECT_Z),
+                chrono_types::make_shared<NodeType>(ChVector3d(beam_length / 2, 0, 0), VECT_Y, VECT_Z)};
     }
 
     static void SetNodes(std::shared_ptr<ChElementBeamANCF_3333> element, const std::vector<std::shared_ptr<NodeType>>& nodes) { element->SetNodes(nodes[0], nodes[1], nodes[2]); }
@@ -154,7 +154,7 @@ ShearResponse EvaluateShear(const ChVector3d& dir, typename ElementType::IntFrcM
 
     auto element = chrono_types::make_shared<ElementType>();
     B::SetNodes(element, nodes);
-    element->SetDimensions(length, width_y, width_z);
+    element->SetDimensions(beam_length, width_y, width_z);
     element->SetMaterial(OrthotropicMaterial());
     element->SetAlphaDamp(0);
     element->SetIntFrcCalcMethod(method);
