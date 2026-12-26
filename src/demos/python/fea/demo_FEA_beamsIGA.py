@@ -179,12 +179,7 @@ vis.AddTypicalLights()
 # sys.SetTimestepperType(chrono.ChTimestepper.Type_HHT)
 
 # Change the solver from the default SOR to a sparse direct solver, more precise for FEA.
-if mkl:
-    msolver = mkl.ChSolverPardisoMKL()
-else:
-    msolver = chrono.ChSolverSparseQR()
-    # Scale down the large stiffness terms; otherwise, this solver discards some equations of the static problem as redundant
-    msolver.SetConditioningFactor(1e-6)
+msolver = mkl.ChSolverPardisoMKL() if mkl else chrono.ChSolverSparseQR()
 sys.SetSolver(msolver)
 
 sys.DoStaticLinear()

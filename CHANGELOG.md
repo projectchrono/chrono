@@ -5,6 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Fixed\] Wrong solutions of stiff problems with the SparseQR solver](#fixed-wrong-solutions-of-stiff-problems-with-the-sparseqr-solver)
   - [\[Fixed\] ANCF brick element 3813_9 and FEA terrain](#fixed-ancf-brick-element-3813_9-and-fea-terrain)
   - [\[Fixed\] Composite ANCF shells 3443 and 3833 and 8-node ANCF tires](#fixed-composite-ancf-shells-3443-and-3833-and-8-node-ancf-tires)
   - [\[Fixed\] Stiffness of the ANCF 3243 and 3333 beam elements](#fixed-stiffness-of-the-ancf-3243-and-3333-beam-elements)
@@ -206,6 +207,12 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Fixed] Wrong solutions of stiff problems with the SparseQR solver
+
+`ChSolverSparseQR` could return a wrong solution, without any error, for systems with both very stiff elements and constraints. The solver detects redundant equations, such as redundant constraints, and it took some valid equations for redundant ones because their terms were much smaller than the stiffness terms. For example, a static analysis of a steel rotor in bearings moved its flywheel up by 16 mm instead of down by 6 mm. The solver now scales the rows and columns of the matrix before the factorization.
+
+Static analyses are the most exposed; check previous results of models that combine stiff finite elements and constraints. `SetChronoSolver()` in the C++ and Python demos selects this solver if the requested direct solver is not available. A call to `SetConditioningFactor()` that worked around this problem is no longer needed.
 
 ## [Fixed] ANCF brick element 3813_9 and FEA terrain
 

@@ -12,7 +12,10 @@
 // Authors: Radu Serban
 // =============================================================================
 
+#include <algorithm>
+#include <cmath>
 #include <iomanip>
+#include <limits>
 
 #include "chrono/core/ChSparsityPatternLearner.h"
 
@@ -348,12 +351,35 @@ void ChSolverSparseLU::PrintErrorMessage() {
 // ---------------------------------------------------------------------------
 
 bool ChSolverSparseQR::FactorizeMatrix(bool analyze) {
+    // Eigen considers a column redundant if its pivot is small compared to the largest column of the matrix. If the matrix
+    // combines terms of very different magnitudes (e.g., large stiffness and constraints), valid equations can have such
+    // pivots. To avoid this, factorize D * A * D, where D(i,i) = 1 / sqrt(max|A(i,:)|). Do not scale a row that contains only
+    // round-off errors, such as that of an unconstrained rotation in a static analysis: it must remain negligible.
+    ChVectorDynamic<double> max_entries(m_mat.rows());
+    max_entries.setZero();
+    for (int i = 0; i < m_mat.outerSize(); i++) {
+        for (ChSparseMatrix::InnerIterator it(m_mat, i); it; ++it)
+            max_entries(i) = std::max(max_entries(i), std::abs(it.value()));
+    }
+    double round_off = m_mat.rows() > 0 ? 100 * std::numeric_limits<double>::epsilon() * max_entries.maxCoeff() : 0;
+    m_scaling.setOnes(m_mat.rows());
+    for (int i = 0; i < m_mat.rows(); i++) {
+        if (max_entries(i) > round_off)
+            m_scaling(i) = 1 / std::sqrt(max_entries(i));
+    }
+
+    m_scaled_mat = m_mat;
+    for (int i = 0; i < m_scaled_mat.outerSize(); i++) {
+        for (ChSparseMatrix::InnerIterator it(m_scaled_mat, i); it; ++it)
+            it.valueRef() *= m_scaling(it.row()) * m_scaling(it.col());
+    }
+
     if (analyze) {
-        m_engine.analyzePattern(m_mat);
+        m_engine.analyzePattern(m_scaled_mat);
         // Note: Eigen does not set info after the analyzePattern call -> no possible failure here
     }
 
-    m_engine.factorize(m_mat);
+    m_engine.factorize(m_scaled_mat);
     auto err_F = m_engine.info();
     if (err_F != Eigen::Success) {
         std::cerr << "SparseQR FACTORIZE failed with error code " << ComputationInfoString(err_F) << std::endl;
@@ -364,7 +390,10 @@ bool ChSolverSparseQR::FactorizeMatrix(bool analyze) {
 }
 
 bool ChSolverSparseQR::SolveSystem() {
-    m_sol = m_engine.solve(m_rhs);
+    // Solve (D * A * D) * y = D * b, then recover the solution x = D * y
+    ChVectorDynamic<double> scaled_rhs = m_scaling.cwiseProduct(m_rhs);
+    m_sol = m_engine.solve(scaled_rhs);
+    m_sol.array() *= m_scaling.array();
     return (m_engine.info() == Eigen::Success);
 }
 

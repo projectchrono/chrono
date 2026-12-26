@@ -271,6 +271,8 @@ class ChApi ChSolverSparseLU : public ChDirectSolverLS {
 
 /// Sparse QR direct solver.\n
 /// Interface to Eigen's SparseQR solver, a left-looking rank-revealing QR factorization.\n
+/// The solver detects redundant equations, such as redundant constraints. It scales the rows and columns of the matrix before
+/// the factorization, so that valid equations with much smaller terms than others are not taken for redundant ones.\n
 /// Cannot handle VI and complementarity problems, so it cannot be used with NSC formulations.\n
 /// See ChDirectSolverLS for more details.
 class ChApi ChSolverSparseQR : public ChDirectSolverLS {
@@ -292,6 +294,8 @@ class ChApi ChSolverSparseQR : public ChDirectSolverLS {
     virtual void PrintErrorMessage() override;
 
     Eigen::SparseQR<ChSparseMatrix, Eigen::COLAMDOrdering<int>> m_engine;  ///< Eigen SparseQR solver
+    ChSparseMatrix m_scaled_mat;                                           ///< scaled problem matrix
+    ChVectorDynamic<double> m_scaling;                                     ///< scaling factors of the rows and columns
 };
 
 /// @} chrono_solver
