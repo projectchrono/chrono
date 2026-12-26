@@ -5,6 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Fixed\] Stiffness of the ANCF 3243 and 3333 beam elements](#fixed-stiffness-of-the-ancf-3243-and-3333-beam-elements)
   - [\[Fixed\] Structural damping of the IGA beam element](#fixed-structural-damping-of-the-iga-beam-element)
   - [\[Fixed\] Convergence reported by the static analyses](#fixed-convergence-reported-by-the-static-analyses)
   - [\[Added\] FEA beam elements in YAML models](#added-fea-beam-elements-in-yaml-models)
@@ -203,6 +204,14 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Fixed] Stiffness of the ANCF 3243 and 3333 beam elements
+
+Three defects of `ChElementBeamANCF_3243` and `ChElementBeamANCF_3333` were fixed (issue #921). Results of models with these elements may change.
+
+- The stiffness depended on the orientation of the beam in the global frame, because the material law, which is defined in the axes of the beam, was applied to strains in the global axes. An isotropic cantilever at 45 degrees from the global X axis deflected 13% more than the same beam along X. The strains are now expressed in the axes of the beam in its reference configuration. Beams along the global X axis with their cross section along Y and Z are not affected, nor are isotropic beams with a zero Poisson's ratio and both shear correction factors equal to 1. `GetGreenLagrangeStrain()` and `GetPK2Stress()` return components in the global frame.
+- `ChMaterialBeamANCF` applied its two shear correction factors to the wrong directions: the factor for shear along the local y axis scaled the shear stiffness along z, and vice versa. The factors now follow the documentation (first y, then z), as do the two values of `shear_correction` in a YAML model. Materials with equal factors are not affected; if the two values were swapped in a model to compensate, swap them back.
+- With the `PreInt` method for the internal forces, round-off errors produced spurious forces that grew with the distance of the element from the global origin: about 5 N at 10 m and 6.7 kN at 100 m for an undeformed 3333 element with an axial stiffness EA of 1.25e6 N. Nodal positions are now measured from the first node of the element, which reduces these forces to the level of the `ContInt` method (the default).
 
 ## [Fixed] Structural damping of the IGA beam element
 
