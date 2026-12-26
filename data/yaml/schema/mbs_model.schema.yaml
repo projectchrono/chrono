@@ -438,11 +438,13 @@ model:
             default: [0, 0, 0]
           initial_linear_velocity:
             <<: *VECTOR3D
-            description: Initial linear velocity of the body reference frame, in the global frame
+            description: Initial linear velocity of the body reference frame, in the model frame
             default: [0, 0, 0]
           initial_angular_velocity:
             <<: *VECTOR3D
-            description: Initial angular velocity of the body, expressed in the body reference frame
+            description: |
+              Initial angular velocity of the body, expressed in the body reference frame and in
+              radians per unit of time
             default: [0, 0, 0]
           mass:
             type: number

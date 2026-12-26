@@ -1524,8 +1524,13 @@ int ChParserMbsYAML::Populate(ChSystem& sys, const ChFramed& model_frame, const 
         body->SetInertiaXX(item.second.inertia_moments);
         body->SetInertiaXY(item.second.inertia_products);
         body->SetFrameRefToAbs(model_frame * ChFramed(item.second.pos, item.second.rot));
-        body->SetLinVel(item.second.lin_vel);
-        body->SetAngVelLocal(item.second.ang_vel);
+        // The initial velocities are those of the body reference frame, while the body functions set those of the COM frame
+        const auto& ref_frame = body->GetFrameRefToAbs();
+        auto lin_vel = model_frame.TransformDirectionLocalToParent(item.second.lin_vel);
+        auto ang_vel = ref_frame.TransformDirectionLocalToParent(item.second.ang_vel);
+        auto com_offset = body->GetPos() - ref_frame.GetPos();
+        body->SetLinVel(lin_vel + ang_vel.Cross(com_offset));
+        body->SetAngVelParent(ang_vel);
         sys.AddBody(body);
         item.second.body.push_back(body);
         m_output_components.bodies.push_back(body);

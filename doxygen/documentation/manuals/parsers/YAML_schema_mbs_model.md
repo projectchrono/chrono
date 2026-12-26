@@ -62,8 +62,8 @@ Each body represents a physical object in the simulation with the following prop
 | `inertia`->`products` | Products of inertia [Ixy, Iyz, Izx] relative to centroidal frame | array[3] | -- | No | [0, 0, 0] |
 | `location` | Origin of the body reference frame, relative to model frame | array[3] | -- | Yes | -- |
 | `orientation` | Orientation of the body reference frame relative to model frame | array[3] or array[4] | -- | No | identity rotation |
-| `initial_linear_velocity` | Initial linear velocity of the body reference frame | array[3] | -- | No | [0, 0, 0] |
-| `initial_angular_velocity` | Initial angular velocity of the body reference frame, expressed in local body frame | array[3] | -- | No | [0, 0, 0] |
+| `initial_linear_velocity` | Initial linear velocity of the origin of the body reference frame, expressed in the model frame | array[3] | -- | No | [0, 0, 0] |
+| `initial_angular_velocity` | Initial angular velocity of the body, expressed in the body reference frame, in radians per unit of time | array[3] | -- | No | [0, 0, 0] |
 | `contact` | List of contact materials, `materials` and collision shapes, `shapes` | object, see below | -- | No | no contact |
 | `visualization` | List of visualization shapes, `shapes` | object, see below | -- | No | no visualization |
 

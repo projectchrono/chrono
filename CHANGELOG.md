@@ -11,6 +11,7 @@ Change Log
   - [\[Fixed\] Stiffness of the ANCF 3243 and 3333 beam elements](#fixed-stiffness-of-the-ancf-3243-and-3333-beam-elements)
   - [\[Fixed\] Structural damping of the IGA beam element](#fixed-structural-damping-of-the-iga-beam-element)
   - [\[Fixed\] Convergence reported by the static analyses](#fixed-convergence-reported-by-the-static-analyses)
+  - [\[Fixed\] Initial velocities of bodies in YAML models](#fixed-initial-velocities-of-bodies-in-yaml-models)
   - [\[Added\] FEA beam elements in YAML models](#added-fea-beam-elements-in-yaml-models)
   - [\[Added\] Soil settling and initial soil pressure for CRM terrain](#added-soil-settling-and-initial-soil-pressure-for-crm-terrain)
   - [\[Added\] Joint limits in YAML models](#added-joint-limits-in-yaml-models)
@@ -254,6 +255,10 @@ Three defects of `ChElementBeamANCF_3243` and `ChElementBeamANCF_3333` were fixe
 `ChSystem::DoStaticAnalysis()`, `DoStaticLinear()`, `DoStaticNonlinear()` and `DoStaticNonlinearRheonomic()` always returned `true`. They now return `false` if the setup of the linear solver fails or if the Newton iteration of a nonlinear analysis does not converge within its maximum number of iterations. The incremental analysis (`ChStaticNonLinearAnalysisIncremental`) reports the convergence of its last load step. In verbose mode, the nonlinear analyses also print a message if they do not converge. Code that checks the returned value may now report failures that went unnoticed; if so, allow more iterations or use a tolerance that can be reached.
 
 The virtual function `ChStaticAnalysis::StaticAnalysis()` now returns `bool` instead of `void`; update any class derived from `ChStaticAnalysis`. The first argument of `DoStaticNonlinear()`, the maximum number of Newton iterations, was renamed from `nsteps` to `max_num_iterations`.
+
+## [Fixed] Initial velocities of bodies in YAML models
+
+The initial velocities of a body in a YAML MBS model are now those of its reference frame, as documented; they were applied to the center of mass frame. The initial linear velocity is now expressed in the model frame, so it rotates with the frame passed to `Populate()`. Results change for models with initial velocities if the center of mass frame of the body differs from its reference frame, or if the model is created in a rotated frame.
 
 ## [Added] FEA beam elements in YAML models
 

@@ -298,8 +298,8 @@ class ChApiParsers ChParserMbsYAML : public ChParserYAML {
         std::vector<std::shared_ptr<ChBodyAuxRef>> body;  ///< underlying Chrono bodies (one per instance)
         ChVector3d pos;                                   ///< body position (relative to instance frame)
         ChQuaterniond rot;                                ///< body orientation (relative to instance frame)
-        ChVector3d lin_vel;                               ///< initial linear velocity
-        ChVector3d ang_vel;                               ///< initial angular velocity (in body frame)
+        ChVector3d lin_vel;                               ///< initial linear velocity of the body reference frame (in the model frame)
+        ChVector3d ang_vel;                               ///< initial angular velocity (in the body reference frame)
         bool is_fixed;                                    ///< indicate if body fixed relative to global frame
         double mass;                                      ///< body mass
         ChFramed com;                                     ///< centroidal frame (relative to body frame)
