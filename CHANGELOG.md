@@ -5,6 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Fixed\] Composite ANCF shells 3443 and 3833 and 8-node ANCF tires](#fixed-composite-ancf-shells-3443-and-3833-and-8-node-ancf-tires)
   - [\[Fixed\] Stiffness of the ANCF 3243 and 3333 beam elements](#fixed-stiffness-of-the-ancf-3243-and-3333-beam-elements)
   - [\[Fixed\] Structural damping of the IGA beam element](#fixed-structural-damping-of-the-iga-beam-element)
   - [\[Fixed\] Convergence reported by the static analyses](#fixed-convergence-reported-by-the-static-analyses)
@@ -204,6 +205,19 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Fixed] Composite ANCF shells 3443 and 3833 and 8-node ANCF tires
+
+Several defects of `ChElementShellANCF_3443`, `ChElementShellANCF_3833` and the 8-node mesh of `ChANCFTire` were fixed (issue #923). Results of models with orthotropic or multilayer shells of these types, and of 8-node ANCF tires, can change significantly.
+
+- The material axes of an orthotropic layer were the global axes, whatever the orientation of the shell. They now follow the element, as in `ChElementShellANCF_3423`: the fiber angle is measured from the first element axis (from the first node to the second), about the normal to the shell. `GetGreenLagrangeStrain()` and `GetPK2Stress()` return components in the global frame.
+- The in-plane stiffness of a layer was rotated by the opposite of its fiber angle. A positive angle now has the same meaning as in `ChElementShellANCF_3423`; if fiber angles were negated in a model to compensate, change them back. Layers at 0 or 90 degrees are not affected by this change.
+- In a shell with several layers, each layer was placed too low through the thickness, even with isotropic layers. The mass of a curved shell with a midsurface offset was also inaccurate.
+- With the `PreInt` method for the internal forces, round-off errors produced spurious forces that grew with the distance of the element from the global origin. This is also fixed for `ChElementHexaANCF_3843`.
+- In the 8-node mesh of `ChANCFTire`, the first element axis ran across the tire profile. It now runs around the circumference, as in the 4-node mesh, so the same ply angles describe the same tire with both element types.
+- The 8-node mesh of `ChANCFTire` contained nodes that did not belong to any element, which made the system matrix singular. These nodes are no longer created, so the indices of the nodes in the mesh are different.
+
+Flat or curved shells with a single isotropic layer, no midsurface offset and the default `ContInt` method are not affected.
 
 ## [Fixed] Stiffness of the ANCF 3243 and 3333 beam elements
 
