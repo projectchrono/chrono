@@ -140,11 +140,9 @@ static void CheckTireMesh(bool eight_node_elements) {
 
     auto mesh = chrono_types::make_shared<ChMesh>();
     if (eight_node_elements)
-        TireMesh::CreateMeshANCF8(profile, section, section, section, div_circumference, rim_radius, damping, mesh,
-                                  wheel_frame);
+        TireMesh::CreateMeshANCF8(profile, section, section, section, div_circumference, rim_radius, damping, mesh, wheel_frame);
     else
-        TireMesh::CreateMeshANCF4(profile, section, section, section, div_circumference, rim_radius, damping, mesh,
-                                  wheel_frame);
+        TireMesh::CreateMeshANCF4(profile, section, section, section, div_circumference, rim_radius, damping, mesh, wheel_frame);
     CheckElementAxes(mesh, wheel_frame);
 }
 
