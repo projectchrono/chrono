@@ -14,8 +14,13 @@
 import math as m
 import pychrono as chrono
 import pychrono.fea as fea
-import pychrono.pardisomkl as mkl
 import pychrono.irrlicht as chronoirr
+
+# Pardiso MKL is not available on all platforms (e.g., on ARM processors)
+try:
+    import pychrono.pardisomkl as mkl
+except ImportError:
+    mkl = None
 
 print ("Example: FEA of the Jeffcott rotor passing through resonance.");
 
@@ -173,8 +178,13 @@ vis.AddTypicalLights()
 # Set to a more precise HHT timestepper if needed
 # sys.SetTimestepperType(chrono.ChTimestepper.Type_HHT)
 
-# Change the solver form the default SOR to the MKL Pardiso, more precise for fea.
-msolver = mkl.ChSolverPardisoMKL()
+# Change the solver from the default SOR to a sparse direct solver, more precise for FEA.
+if mkl:
+    msolver = mkl.ChSolverPardisoMKL()
+else:
+    msolver = chrono.ChSolverSparseQR()
+    # Scale down the large stiffness terms; otherwise, this solver discards some equations of the static problem as redundant
+    msolver.SetConditioningFactor(1e-6)
 sys.SetSolver(msolver)
 
 sys.DoStaticLinear()

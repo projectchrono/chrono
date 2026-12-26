@@ -13,9 +13,14 @@
 import pychrono.core as chrono
 import pychrono.irrlicht as chronoirr
 import pychrono.fea as fea
-import pychrono.pardisomkl as mkl
 import errno
 import os
+
+# Pardiso MKL is not available on all platforms (e.g., on ARM processors)
+try:
+    import pychrono.pardisomkl as mkl
+except ImportError:
+    mkl = None
 
 
 # Set output root directory
@@ -303,10 +308,10 @@ vis.AddSkyBox()
 vis.AddCamera(chrono.ChVector3d(1, .3, 1.3), chrono.ChVector3d(.5, -.3, .5))
 vis.AddTypicalLights()
 
-# Change solver to PardisoMKL
-mkl_solver = mkl.ChSolverPardisoMKL()
-mkl_solver.LockSparsityPattern(True)
-sys.SetSolver(mkl_solver)
+# Use a sparse direct solver
+solver = mkl.ChSolverPardisoMKL() if mkl else chrono.ChSolverSparseQR()
+solver.LockSparsityPattern(True)
+sys.SetSolver(solver)
 
 #gmres_solver = chrono_types::make_shared<ChSolverGMRES>()
 #gmres_solver.SetMaxIterations(100)

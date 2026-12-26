@@ -139,9 +139,12 @@ sysMBS = vehicle.GetSystem()
 
 # Set solver and integrator based on tire type
 if fea_tires:
-    import pychrono.pardisomkl as mkl
+    # Pardiso MKL is not available on all platforms (e.g., on ARM processors)
+    try:
+        import pychrono.pardisomkl as mkl
+    except ImportError:
+        mkl = None
     step_size = 1e-4
-    # solver_type = mkl.ChSolverPardisoMKL
     integrator_type = chrono.ChTimestepper.Type_EULER_IMPLICIT_LINEARIZED
     # Set number of threads
     num_threads_chrono = 8
@@ -150,7 +153,7 @@ if fea_tires:
     num_threads_pardiso = 8
 
     # Set solver and integrator
-    sysMBS.SetSolver(mkl.ChSolverPardisoMKL(num_threads_pardiso))
+    sysMBS.SetSolver(mkl.ChSolverPardisoMKL(num_threads_pardiso) if mkl else chrono.ChSolverSparseLU())
     sysMBS.SetTimestepperType(integrator_type)
     sysMBS.SetNumThreads(num_threads_chrono, num_threads_collision, num_threads_eigen)
 else:

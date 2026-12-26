@@ -19,9 +19,14 @@
 import math as m
 import pychrono as chrono
 import pychrono.fea as fea
-import pychrono.pardisomkl as pardiso
 import pychrono.irrlicht as chronoirr
 import os
+
+# Pardiso MKL is not available on all platforms (e.g., on ARM processors)
+try:
+    import pychrono.pardisomkl as mkl
+except ImportError:
+    mkl = None
 
 # Create a motor between the truss and the crank:
 class ChFunctionMyFun (chrono.ChFunction):
@@ -231,9 +236,9 @@ vis.AddSkyBox()
 vis.AddCamera(chrono.ChVector3d(0.0, 0.6, -1.0))
 vis.AddTypicalLights()
 
-# Use a solver that can handle stiffnss matrices:
-pardiso_solver = pardiso.ChSolverPardisoMKL()
-sys.SetSolver(pardiso_solver)
+# Use a solver that can handle stiffness matrices:
+solver = mkl.ChSolverPardisoMKL() if mkl else chrono.ChSolverSparseQR()
+sys.SetSolver(solver)
 
 # Use the following for less numerical damping, 2nd order accuracy (but slower)
 ts = chrono.ChTimestepperHHT(sys)

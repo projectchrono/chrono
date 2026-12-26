@@ -13,8 +13,13 @@
 
 import pychrono as chrono
 import pychrono.fea as fea
-import pychrono.pardisomkl as mkl
 import pychrono.irrlicht as chronoirr
+
+# Pardiso MKL is not available on all platforms (e.g., on ARM processors)
+try:
+    import pychrono.pardisomkl as mkl
+except ImportError:
+    mkl = None
 
 print ("Example: PyChrono using  beam finite elements");
 
@@ -167,8 +172,8 @@ vis.AddCamera(chrono.ChVector3d(0.1, 0.1, 0.2))
 vis.AddTypicalLights()
 
 
-# Change the solver form the default SOR to the MKL Pardiso, more precise for fea.
-msolver = mkl.ChSolverPardisoMKL()
+# Change the solver from the default SOR to a sparse direct solver, more precise for FEA.
+msolver = mkl.ChSolverPardisoMKL() if mkl else chrono.ChSolverSparseQR()
 sys.SetSolver(msolver)
 
 

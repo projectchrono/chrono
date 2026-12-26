@@ -18,8 +18,13 @@
 
 import pychrono as chrono
 import pychrono.fea as fea
-import pychrono.pardisomkl as mkl
 import pychrono.irrlicht as chronoirr
+
+# Pardiso MKL is not available on all platforms (e.g., on ARM processors)
+try:
+    import pychrono.pardisomkl as mkl
+except ImportError:
+    mkl = None
 
 print("Timoshenko beam example");
 
@@ -130,8 +135,8 @@ vis.AddSkyBox()
 vis.AddCamera(chrono.ChVector3d(0, 0, 15.0))
 vis.AddTypicalLights()
 
-# Use MKL Pardiso solver
-solver = mkl.ChSolverPardisoMKL()
+# Use a sparse direct solver
+solver = mkl.ChSolverPardisoMKL() if mkl else chrono.ChSolverSparseQR()
 sys.SetSolver(solver)
 
 # Use HHT integrator

@@ -12,12 +12,17 @@
 
 import pychrono as chrono
 import pychrono.fea as fea
-import pychrono.pardisomkl as mkl
 import pychrono.irrlicht as chronoirr
 import errno
 import os
 import numpy as np
 import matplotlib.pyplot as plt
+
+# Pardiso MKL is not available on all platforms (e.g., on ARM processors)
+try:
+    import pychrono.pardisomkl as mkl
+except ImportError:
+    mkl = None
 
 
 # Set output root directory
@@ -372,10 +377,10 @@ vis.AddCamera(chrono.ChVector3d(0, 6.0, -10))
 vis.AddTypicalLights()
 
 
-# Change solver to PardisoMKL
-mkl_solver = mkl.ChSolverPardisoMKL()
-mkl_solver.LockSparsityPattern(True)
-sys.SetSolver(mkl_solver)
+# Use a sparse direct solver
+solver = mkl.ChSolverPardisoMKL() if mkl else chrono.ChSolverSparseQR()
+solver.LockSparsityPattern(True)
+sys.SetSolver(solver)
 
 # Set integrator
 ts = chrono.ChTimestepperEulerImplicit(sys)

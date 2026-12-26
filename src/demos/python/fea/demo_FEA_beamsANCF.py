@@ -23,10 +23,15 @@
 
 import pychrono as chrono
 import pychrono.fea as fea
-import pychrono.pardisomkl as mkl
 import pychrono.irrlicht as chronoirr
 import copy
 import math
+
+# Pardiso MKL is not available on all platforms (e.g., on ARM processors)
+try:
+    import pychrono.pardisomkl as mkl
+except ImportError:
+    mkl = None
 
 def PopulateMesh_beamANCF_3333(mesh, material, dimensions) :
     print("Use ChElementBeamANCF_3333")
@@ -119,7 +124,7 @@ sys = chrono.ChSystemSMC()
 sys.SetGravitationalAcceleration(chrono.ChVector3d(0, 0, -9.8))
 
 # Set up solver
-solver = mkl.ChSolverPardisoMKL()
+solver = mkl.ChSolverPardisoMKL() if mkl else chrono.ChSolverSparseQR()
 solver.UseSparsityPatternLearner(True)
 solver.LockSparsityPattern(True)
 solver.SetVerbose(False)

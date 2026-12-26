@@ -23,7 +23,7 @@ Python wrappers are generated for the following Chrono modules (if they are enab
 - *pychrono.postprocess*, which wraps the Chrono::Postprocess module.
 - *pychrono.irrlicht*, which wraps the Chrono::Irrlicht module for run-time visualization.
 - *pychrono.vsg3d*, which wraps the Chrono::VSG module for run-time visualization, equivalent to the chrono::vsg3d namespace (not available in conda version yet).
-- *pychrono.pardisomkl*, which wraps the Chrono::PardisoMKL module (not available on the Mac Apple Silicon).
+- *pychrono.pardisomkl*, which wraps the Chrono::PardisoMKL module (not available on ARM processors, such as Mac Apple Silicon and Linux ARM64).
 - *pychrono.cascade*, which wraps the Chrono::Cascade module.
 
 The Python parser, which runs Python code from C++ programs, is part of the [Chrono::Parsers module](@ref module_parsers_installation).
