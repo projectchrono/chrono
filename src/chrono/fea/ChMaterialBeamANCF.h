@@ -78,8 +78,8 @@ class ChApi ChMaterialBeamANCF : public ChMaterialFEA {
     /// Ks_y and Ks_z are the Timoshenko shear correction factors for shear along the local y and z axes.
     void Calc_D0_Dv(const ChVector3d& E, const ChVector3d& nu, const ChVector3d& G, double Ks_y, double Ks_z);
 
-    /// Calculate the matrix of elastic coefficients: Ks_y and Ks_z are the Timoshenko shear correction factors for
-    /// shear along the local y and z axes.
+    /// Calculate the matrix of elastic coefficients.
+    /// Ks_y and Ks_z are the Timoshenko shear correction factors for shear along the local y and z axes.
     /// (For compatibility with ChElementBeam only.)
     void Calc_E_eps(const ChVector3d& E, const ChVector3d& nu, const ChVector3d& G, double Ks_y, double Ks_z);
 

@@ -95,10 +95,7 @@ struct Beam<ChElementBeamANCF_3243> {
                 chrono_types::make_shared<NodeType>(ChVector3d(length, 0, 0), VECT_X, VECT_Y, VECT_Z)};
     }
 
-    static void SetNodes(std::shared_ptr<ChElementBeamANCF_3243> element,
-                         const std::vector<std::shared_ptr<NodeType>>& nodes) {
-        element->SetNodes(nodes[0], nodes[1]);
-    }
+    static void SetNodes(std::shared_ptr<ChElementBeamANCF_3243> element, const std::vector<std::shared_ptr<NodeType>>& nodes) { element->SetNodes(nodes[0], nodes[1]); }
 
     // The nodes are on the beam axis, so their positions do not change; the gradients are the columns of F
     static void ApplyShear(NodeType& node, const ChVector3d& r_y, const ChVector3d& r_z) {
@@ -121,15 +118,11 @@ struct Beam<ChElementBeamANCF_3333> {
     static const int NUM_COORDS = 27;
 
     static std::vector<std::shared_ptr<NodeType>> MakeNodes() {
-        return {chrono_types::make_shared<NodeType>(ChVector3d(0, 0, 0), VECT_Y, VECT_Z),
-                chrono_types::make_shared<NodeType>(ChVector3d(length, 0, 0), VECT_Y, VECT_Z),
+        return {chrono_types::make_shared<NodeType>(ChVector3d(0, 0, 0), VECT_Y, VECT_Z), chrono_types::make_shared<NodeType>(ChVector3d(length, 0, 0), VECT_Y, VECT_Z),
                 chrono_types::make_shared<NodeType>(ChVector3d(length / 2, 0, 0), VECT_Y, VECT_Z)};
     }
 
-    static void SetNodes(std::shared_ptr<ChElementBeamANCF_3333> element,
-                         const std::vector<std::shared_ptr<NodeType>>& nodes) {
-        element->SetNodes(nodes[0], nodes[1], nodes[2]);
-    }
+    static void SetNodes(std::shared_ptr<ChElementBeamANCF_3333> element, const std::vector<std::shared_ptr<NodeType>>& nodes) { element->SetNodes(nodes[0], nodes[1], nodes[2]); }
 
     static void ApplyShear(NodeType& node, const ChVector3d& r_y, const ChVector3d& r_z) {
         node.SetSlope1(r_y);
