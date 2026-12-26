@@ -235,15 +235,18 @@ ChMatrix33<> ChElementShellANCF_3833::GetPK2Stress(const double layer,
                                                    const double eta,
                                                    const double layer_zeta) {
     MatrixNx3c Sxi_D;  // Matrix of normalized shape function derivatives
-    double layer_midsurface_offset =
-        -m_thicknessZ / 2 + m_layer_zoffsets[layer] + m_layers[layer].GetThickness() / 2 + m_midsurfoffset;
-    Calc_Sxi_D(Sxi_D, xi, eta, layer_zeta, m_layers[layer].GetThickness(), layer_midsurface_offset);
+    double layer_zoffset = GetLayerZoffset(layer);
+    Calc_Sxi_D(Sxi_D, xi, eta, layer_zeta, m_layers[layer].GetThickness(), layer_zoffset);
 
     ChMatrix33<double> J_0xi;  // Element Jacobian between the reference configuration and normalized configuration
     J_0xi.noalias() = m_ebar0 * Sxi_D;
 
-    Sxi_D = Sxi_D * J_0xi.inverse();  // Adjust the shape function derivative matrix to account for the potentially
-                                      // distorted reference configuration
+    ChMatrix33<> A_0;  // Orientation of the local shell frame in the reference configuration
+    Calc_A_0(A_0, xi, eta);
+
+    // Adjust the shape function derivative matrix to account for the potentially distorted reference configuration and
+    // take the derivatives along the axes of the local shell frame, in which the layer materials are defined
+    Sxi_D = Sxi_D * J_0xi.inverse() * A_0;
 
     Matrix3xN e_bar;  // Element coordinates in matrix form
     CalcCoordMatrix(e_bar);
@@ -297,7 +300,9 @@ ChMatrix33<> ChElementShellANCF_3833::GetPK2Stress(const double layer,
     SPK2(0, 1) = sigmaPK2(5);
     SPK2(1, 0) = sigmaPK2(5);
 
-    return SPK2;
+    // The stress tensor above has its components along the axes of the local shell frame.  Return its components along
+    // the axes of the global frame.
+    return A_0 * SPK2 * A_0.transpose();
 }
 
 // Get the von Mises stress value at the normalized **layer** coordinates (xi, eta, layer_zeta) at the current state
@@ -309,15 +314,18 @@ double ChElementShellANCF_3833::GetVonMissesStress(const double layer,
                                                    const double eta,
                                                    const double layer_zeta) {
     MatrixNx3c Sxi_D;  // Matrix of normalized shape function derivatives
-    double layer_midsurface_offset =
-        -m_thicknessZ / 2 + m_layer_zoffsets[layer] + m_layers[layer].GetThickness() / 2 + m_midsurfoffset;
-    Calc_Sxi_D(Sxi_D, xi, eta, layer_zeta, m_layers[layer].GetThickness(), layer_midsurface_offset);
+    double layer_zoffset = GetLayerZoffset(layer);
+    Calc_Sxi_D(Sxi_D, xi, eta, layer_zeta, m_layers[layer].GetThickness(), layer_zoffset);
 
     ChMatrix33<double> J_0xi;  // Element Jacobian between the reference configuration and normalized configuration
     J_0xi.noalias() = m_ebar0 * Sxi_D;
 
-    Sxi_D = Sxi_D * J_0xi.inverse();  // Adjust the shape function derivative matrix to account for the potentially
-                                      // distorted reference configuration
+    ChMatrix33<> A_0;  // Orientation of the local shell frame in the reference configuration
+    Calc_A_0(A_0, xi, eta);
+
+    // Adjust the shape function derivative matrix to account for the potentially distorted reference configuration and
+    // take the derivatives along the axes of the local shell frame, in which the layer materials are defined
+    Sxi_D = Sxi_D * J_0xi.inverse() * A_0;
 
     Matrix3xN e_bar;  // Element coordinates in matrix form
     CalcCoordMatrix(e_bar);
@@ -907,9 +915,7 @@ void ChElementShellANCF_3833::ComputeMassMatrixAndGravityForce() {
     for (size_t kl = 0; kl < m_numLayers; kl++) {
         double rho = m_layers[kl].GetMaterial()->GetDensity();  // Density of the material for the current layer
         double thickness = m_layers[kl].GetThickness();
-        double zoffset = m_layer_zoffsets[kl];
-        double layer_midsurface_offset =
-            -m_thicknessZ / 2 + m_layer_zoffsets[kl] + m_layers[kl].GetThickness() / 2 + m_midsurfoffset;
+        double layer_zoffset = GetLayerZoffset(kl);
 
         // Sum the contribution to the mass matrix and generalized force due to gravity at the current point
         for (unsigned int it_xi = 0; it_xi < GQTable->Lroots[GQ_idx_xi_eta].size(); it_xi++) {
@@ -920,11 +926,11 @@ void ChElementShellANCF_3833::ComputeMassMatrixAndGravityForce() {
                     double xi = GQTable->Lroots[GQ_idx_xi_eta][it_xi];
                     double eta = GQTable->Lroots[GQ_idx_xi_eta][it_eta];
                     double zeta = GQTable->Lroots[GQ_idx_zeta][it_zeta];
-                    double det_J_0xi = Calc_det_J_0xi(xi, eta, zeta, thickness,
-                                                      zoffset);  // determinant of the element Jacobian (volume ratio)
+                    double det_J_0xi = Calc_det_J_0xi(
+                        xi, eta, zeta, thickness, layer_zoffset);  // determinant of the element Jacobian (volume ratio)
 
                     VectorN Sxi_compact;  // Vector of the Unique Normalized Shape Functions
-                    Calc_Sxi_compact(Sxi_compact, xi, eta, zeta, thickness, layer_midsurface_offset);
+                    Calc_Sxi_compact(Sxi_compact, xi, eta, zeta, thickness, layer_zoffset);
 
                     m_GravForceScale += (GQ_weight * rho * det_J_0xi) * Sxi_compact;
                     MassMatrixCompactSquare += (GQ_weight * rho * det_J_0xi) * Sxi_compact * Sxi_compact.transpose();
@@ -968,10 +974,15 @@ void ChElementShellANCF_3833::PrecomputeInternalForceMatricesWeightsContInt() {
 
     for (size_t kl = 0; kl < m_numLayers; kl++) {
         double thickness = m_layers[kl].GetThickness();
-        double layer_midsurface_offset = -m_thicknessZ / 2 + m_layer_zoffsets[kl] + thickness / 2 + m_midsurfoffset;
+        double layer_zoffset = GetLayerZoffset(kl);
 
         for (unsigned int it_xi = 0; it_xi < GQTable->Lroots[GQ_idx_xi_eta].size(); it_xi++) {
             for (unsigned int it_eta = 0; it_eta < GQTable->Lroots[GQ_idx_xi_eta].size(); it_eta++) {
+                // Orientation of the local shell frame in the reference configuration, the same for all points through
+                // the thickness.  The layer materials are defined in this frame, so the strains must be as well.
+                ChMatrix33<> A_0;
+                Calc_A_0(A_0, GQTable->Lroots[GQ_idx_xi_eta][it_xi], GQTable->Lroots[GQ_idx_xi_eta][it_eta]);
+
                 for (unsigned int it_zeta = 0; it_zeta < GQTable->Lroots[GQ_idx_zeta].size(); it_zeta++) {
                     double GQ_weight = GQTable->Weight[GQ_idx_xi_eta][it_xi] * GQTable->Weight[GQ_idx_xi_eta][it_eta] *
                                        GQTable->Weight[GQ_idx_zeta][it_zeta];
@@ -984,11 +995,12 @@ void ChElementShellANCF_3833::PrecomputeInternalForceMatricesWeightsContInt() {
                         J_0xi;  // Element Jacobian between the reference configuration and normalized configuration
                     MatrixNx3c Sxi_D;  // Matrix of normalized shape function derivatives
 
-                    Calc_Sxi_D(Sxi_D, xi, eta, zeta, thickness, layer_midsurface_offset);
+                    Calc_Sxi_D(Sxi_D, xi, eta, zeta, thickness, layer_zoffset);
                     J_0xi.noalias() = m_ebar0 * Sxi_D;
 
                     // Adjust the shape function derivative matrix to account for a potentially deformed reference state
-                    SD_precompute_D = Sxi_D * J_0xi.inverse();
+                    // and take the derivatives along the axes of the local shell frame
+                    SD_precompute_D = Sxi_D * J_0xi.inverse() * A_0;
                     m_kGQ((kl * NIP) + index) = -J_0xi.determinant() * GQ_weight;
 
                     // Group all of the columns together in blocks, and then layer by layer across the entire element
@@ -1020,8 +1032,7 @@ void ChElementShellANCF_3833::PrecomputeInternalForceMatricesWeightsPreInt() {
 
     for (size_t kl = 0; kl < m_numLayers; kl++) {
         double thickness = m_layers[kl].GetThickness();
-        double layer_midsurface_offset =
-            -m_thicknessZ / 2 + m_layer_zoffsets[kl] + m_layers[kl].GetThickness() / 2 + m_midsurfoffset;
+        double layer_zoffset = GetLayerZoffset(kl);
 
         // =============================================================================
         // Get the stiffness tensor in 6x6 matrix form for the current layer and rotate it in the midsurface according
@@ -1086,6 +1097,11 @@ void ChElementShellANCF_3833::PrecomputeInternalForceMatricesWeightsPreInt() {
         // the internal force calculations
         for (unsigned int it_xi = 0; it_xi < GQTable->Lroots[GQ_idx_xi_eta].size(); it_xi++) {
             for (unsigned int it_eta = 0; it_eta < GQTable->Lroots[GQ_idx_xi_eta].size(); it_eta++) {
+                // Orientation of the local shell frame in the reference configuration, the same for all points through
+                // the thickness.  The layer materials are defined in this frame, so the strains must be as well.
+                ChMatrix33<> A_0;
+                Calc_A_0(A_0, GQTable->Lroots[GQ_idx_xi_eta][it_xi], GQTable->Lroots[GQ_idx_xi_eta][it_eta]);
+
                 for (unsigned int it_zeta = 0; it_zeta < GQTable->Lroots[GQ_idx_zeta].size(); it_zeta++) {
                     double GQ_weight = GQTable->Weight[GQ_idx_xi_eta][it_xi] * GQTable->Weight[GQ_idx_xi_eta][it_eta] *
                                        GQTable->Weight[GQ_idx_zeta][it_zeta];
@@ -1097,10 +1113,12 @@ void ChElementShellANCF_3833::PrecomputeInternalForceMatricesWeightsPreInt() {
                         J_0xi;  // Element Jacobian between the reference configuration and normalized configuration
                     MatrixNx3c Sxi_D;  // Matrix of normalized shape function derivatives
 
-                    Calc_Sxi_D(Sxi_D, xi, eta, zeta, thickness, layer_midsurface_offset);
+                    Calc_Sxi_D(Sxi_D, xi, eta, zeta, thickness, layer_zoffset);
                     J_0xi.noalias() = m_ebar0 * Sxi_D;
 
-                    MatrixNx3c Sxi_D_0xi = Sxi_D * J_0xi.inverse();
+                    // Adjust the shape function derivative matrix to account for a potentially deformed reference state
+                    // and take the derivatives along the axes of the local shell frame
+                    MatrixNx3c Sxi_D_0xi = Sxi_D * J_0xi.inverse() * A_0;
                     double GQWeight_det_J_0xi = -J_0xi.determinant() * GQ_weight;
 
                     m_K3Compact += GQWeight_det_J_0xi * 0.5 *
@@ -1544,6 +1562,14 @@ void ChElementShellANCF_3833::ComputeInternalForcesContIntPreInt(ChVectorDynamic
 
     CalcCoordMatrix(ebar);
     CalcCoordDtMatrix(ebardot);
+
+    // The generalized internal force and its Jacobian do not change under a rigid translation of the element.  Measure
+    // the nodal positions from the position of the first node, which limits the round-off error in the products of
+    // nodal coordinates below.  With absolute positions, this error grows with the square of the distance between the
+    // element and the origin of the global frame, and results in a spurious internal force in the reference state.
+    const ChVector3d pos0 = m_nodes[0]->GetPos();
+    for (unsigned int i = 0; i < 8; i++)
+        ebar.col(3 * i) -= pos0.eigen();
 
     // Calculate PI1 which is a combined form of the nodal coordinates.  It is calculated in matrix form and then later
     // reshaped into vector format (through a simple reinterpretation of the data)
@@ -2468,6 +2494,14 @@ void ChElementShellANCF_3833::ComputeInternalJacobianPreInt(ChMatrixRef& H, doub
     CalcCoordMatrix(e_bar);
     CalcCoordDtMatrix(e_bar_dot);
 
+    // The generalized internal force and its Jacobian do not change under a rigid translation of the element.  Measure
+    // the nodal positions from the position of the first node, which limits the round-off error in the products of
+    // nodal coordinates below.  With absolute positions, this error grows with the square of the distance between the
+    // element and the origin of the global frame, and results in a spurious internal force in the reference state.
+    const ChVector3d pos0 = m_nodes[0]->GetPos();
+    for (unsigned int i = 0; i < 8; i++)
+        e_bar.col(3 * i) -= pos0.eigen();
+
     // Build the [9 x NSF^2] matrix containing the combined scaled nodal coordinates and their time derivatives.
     Matrix3xN temp = (Kfactor + m_Alpha * Rfactor) * e_bar + (m_Alpha * Kfactor) * e_bar_dot;
     ChMatrixNM<double, 1, NSF> tempRow0 = temp.template block<1, NSF>(0, 0);
@@ -2946,6 +2980,18 @@ double ChElementShellANCF_3833::Calc_det_J_0xi(double xi, double eta, double zet
     return (J_0xi.determinant());
 }
 
+// Calculate the orientation of the local shell frame in the reference configuration at the normalized element
+// coordinates (xi, eta) on the midsurface: the first axis is tangent to the xi direction, the third axis is normal to
+// the midsurface, and the second axis completes the right-handed frame (same convention as EvaluateSectionFrame)
+
+void ChElementShellANCF_3833::Calc_A_0(ChMatrix33<double>& A_0, double xi, double eta) {
+    ChMatrix33<double> J_0xi;
+    Calc_J_0xi(J_0xi, xi, eta, 0, m_thicknessZ, m_midsurfoffset);
+
+    // Gram-Schmidt orthonormalization of the gradients along the xi and eta directions
+    A_0.SetFromAxisX(ChVector3d(J_0xi.col(0)), ChVector3d(J_0xi.col(1)));
+}
+
 void ChElementShellANCF_3833::RotateReorderStiffnessMatrix(ChMatrix66d& D, double theta) {
     // Reorder the stiffness matrix from the order assumed in ChMaterialShellANCF.h
     //  E = [E11,E22,2*E12,E33,2*E13,2*E23]
@@ -2959,16 +3005,22 @@ void ChElementShellANCF_3833::RotateReorderStiffnessMatrix(ChMatrix66d& D, doubl
         D(5, 2), D(4, 0), D(4, 1), D(4, 3), D(4, 5), D(4, 4), D(4, 2), D(2, 0), D(2, 1), D(2, 3), D(2, 5), D(2, 4),
         D(2, 2);
 
-    // Stiffness Tensor Rotation Matrix From:
-    // http://solidmechanics.org/text/Chapter3_2/Chapter3_2.htm
+    // Rotate the stiffness matrix from the material axes of the layer to the local shell axes.  The first material axis
+    // (the fiber direction) is at the angle theta from the first local axis, measured about the third local axis (the
+    // normal to the midsurface), counterclockwise when seen from the side the normal points to, as in
+    // ChElementShellANCF_3423.  K transforms the stress components from the material axes to the local axes, and its
+    // transpose transforms the strain components (with engineering shear strains) from the local axes to the material
+    // axes.
+    double c = std::cos(theta);
+    double s = std::sin(theta);
 
     ChMatrixNM<double, 6, 6> K;
-    K << std::cos(theta) * std::cos(theta), std::sin(theta) * std::sin(theta), 0, 0, 0,
-        2 * std::cos(theta) * std::sin(theta), std::sin(theta) * std::sin(theta), std::cos(theta) * std::cos(theta), 0,
-        0, 0, -2 * std::cos(theta) * std::sin(theta), 0, 0, 1, 0, 0, 0, 0, 0, 0, std::cos(theta), std::sin(theta), 0, 0,
-        0, 0, -std::sin(theta), std::cos(theta), 0, -std::cos(theta) * std::sin(theta),
-        std::cos(theta) * std::sin(theta), 0, 0, 0,
-        std::cos(theta) * std::cos(theta) - std::sin(theta) * std::sin(theta);
+    K << c * c, s * s, 0, 0, 0, -2 * c * s,  //
+        s * s, c * c, 0, 0, 0, 2 * c * s,    //
+        0, 0, 1, 0, 0, 0,                    //
+        0, 0, 0, c, s, 0,                    //
+        0, 0, 0, -s, c, 0,                   //
+        c * s, -c * s, 0, 0, 0, c * c - s * s;
 
     D = K * D_Reordered * K.transpose();
 }

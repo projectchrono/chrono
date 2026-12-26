@@ -7,11 +7,14 @@ set(TESTS
     utest_FEA_ANCFShell_Iso
     utest_FEA_ANCFShell_Ort
     utest_FEA_ANCFShell_OrtGrav
+    utest_FEA_ANCFshell_Orientation
+    utest_FEA_ANCFshell_Layers
     utest_FEA_EASBrickIso
     utest_FEA_EASBrickIso_Grav
     utest_FEA_EASBrickMooneyR_Grav
     utest_FEA_ANCFConstraints
     utest_FEA_ANCFContact
+    utest_FEA_ANCF_Translation
     utest_FEA_compute_contact_mesh
     utest_FEA_beams_static
 	utest_FEA_ANCFbeam_3243_Formulation
