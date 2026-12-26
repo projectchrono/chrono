@@ -233,6 +233,8 @@ std::vector<std::shared_ptr<fea::ChNodeFEAbase>> ChANCFTire::CreateMeshANCF8(con
     // Create the mesh nodes.
     // The nodes are first created in the wheel local frame, assuming Y as the tire axis,
     // and are then transformed to the global frame.
+    // No node is created at the center of an element (odd index in both directions). Such a node would belong to no
+    // element, so it would have no mass and no stiffness and would make the system matrix singular.
     double dphi = CH_2PI / (2 * div_circumference);
     double dt = 1.0 / (2 * div_width);
 
@@ -243,6 +245,9 @@ std::vector<std::shared_ptr<fea::ChNodeFEAbase>> ChANCFTire::CreateMeshANCF8(con
         ChVector3d nrm(-std::sin(phi), 0, std::cos(phi));
 
         for (int j = 0; j <= 2 * div_width; j++) {
+            if (i % 2 == 1 && j % 2 == 1)
+                continue;
+
             double t_prf = j * dt;
             double x_prf, xp_prf, xpp_prf;
             double y_prf, yp_prf, ypp_prf;
@@ -288,22 +293,24 @@ std::vector<std::shared_ptr<fea::ChNodeFEAbase>> ChANCFTire::CreateMeshANCF8(con
     //
     // Simultaneously collect nodes connected to the rim.
 
-    int NW = 2 * div_width + 1;
+    int NW_edge = 2 * div_width + 1;  // number of nodes across the profile, at an edge between elements
+    int NW_mid = div_width + 1;       // number of nodes across the profile, at the middle of the elements
+    int NW = NW_edge + NW_mid;
     std::vector<std::shared_ptr<fea::ChNodeFEAbase>> nodes;
 
     for (int i = 0; i < div_circumference; i++) {
         for (int j = 0; j < div_width; j++) {
             // Indices of adjacent nodes
-            int iA = (2 * i + 0) * NW + 2 * j + 0;
-            int iE = (2 * i + 0) * NW + 2 * j + 1;
-            int iB = (2 * i + 0) * NW + 2 * j + 2;
+            int iA = i * NW + 2 * j + 0;
+            int iE = i * NW + 2 * j + 1;
+            int iB = i * NW + 2 * j + 2;
 
-            int iH = (2 * i + 1) * NW + 2 * j + 0;
-            int iF = (2 * i + 1) * NW + 2 * j + 2;
+            int iH = i * NW + NW_edge + j + 0;
+            int iF = i * NW + NW_edge + j + 1;
 
-            int iD = (2 * i + 2) * NW + 2 * j + 0;
-            int iG = (2 * i + 2) * NW + 2 * j + 1;
-            int iC = (2 * i + 2) * NW + 2 * j + 2;
+            int iD = (i + 1) * NW + 2 * j + 0;
+            int iG = (i + 1) * NW + 2 * j + 1;
+            int iC = (i + 1) * NW + 2 * j + 2;
 
             if (i == div_circumference - 1) {
                 iD = 2 * j + 0;
