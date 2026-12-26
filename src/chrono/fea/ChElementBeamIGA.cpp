@@ -549,12 +549,14 @@ void ChElementBeamIGA::ComputeInternalForces_impl(ChVectorDynamic<>& Fi,
         // (note a= da/ds = da/du du/ds = da/du * 1/Jsu   where Jsu computed in SetupInitial)
         da *= 1.0 / Jsu;
 
-        // compute abs rate of spline rotation gradient da'/dt
+        // compute abs angular velocity of section, and abs rate of spline rotation gradient da'/dt
+        ChVector3d w_sect;
         ChVector3d dadt;
         for (int i = 0; i < nodes.size(); ++i) {
             ChQuaternion<> q_i(state_x.segment(i * 7 + 3, 4));
             ChVector3d wl_i(state_w.segment(i * 6 + 3, 3));  //  w in node csys
             ChVector3d w_i = q_i.Rotate(wl_i);               // w in absolute csys
+            w_sect += w_i * N(0, i);
             dadt += w_i * N(1, i);
         }
         dadt *= 1.0 / Jsu;
@@ -562,8 +564,9 @@ void ChElementBeamIGA::ComputeInternalForces_impl(ChVectorDynamic<>& Fi,
         // compute local epsilon strain:  strain_e= R^t * r' - {1, 0, 0}
         ChVector3d astrain_e = R.transpose() * dr - VECT_X - this->strain_e_0[ig];
 
-        // compute local time rate of strain:  strain_e_dt = R^t * dr'/dt
-        ChVector3d astrain_e_dt = R.transpose() * drdt;
+        // compute local time rate of strain:  strain_e_dt = d(R^t * r')/dt = R^t * (dr'/dt - w x r')
+        // (the term w x r' makes the strain rate zero in a rigid body motion)
+        ChVector3d astrain_e_dt = R.transpose() * (drdt - Vcross(w_sect, dr));
 
         // compute local curvature strain:  strain_k= 2*[F(q*)(+)] * q' = 2*[F(q*)(+)] * N_i'*q_i = R^t * a' = a'_local
         ChVector3d astrain_k = da - this->strain_k_0[ig];

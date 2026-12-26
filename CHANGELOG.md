@@ -5,6 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Fixed\] Structural damping of the IGA beam element](#fixed-structural-damping-of-the-iga-beam-element)
   - [\[Fixed\] Convergence reported by the static analyses](#fixed-convergence-reported-by-the-static-analyses)
   - [\[Added\] FEA beam elements in YAML models](#added-fea-beam-elements-in-yaml-models)
   - [\[Added\] Soil settling and initial soil pressure for CRM terrain](#added-soil-settling-and-initial-soil-pressure-for-crm-terrain)
@@ -202,6 +203,10 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Fixed] Structural damping of the IGA beam element
+
+`ChElementBeamIGA` computed the rate of the axial and shear strains without the rotation of the section. As a result, a rigid rotation of a damped beam produced damping forces, and bending vibrations were damped twice as much as specified: with `ChDampingCosseratRayleigh`, the damping ratio of a cantilever corresponded to 2 beta instead of beta. The strain rate is now zero in any rigid body motion, the damping ratio matches the specified value, and the damping matrix is symmetric. The results of IGA beams with structural damping (any `ChDampingCosserat` model) change: they are less damped in bending. If a damping parameter was tuned to match a measured response, tune it again. IGA beams without structural damping are not affected.
 
 ## [Fixed] Convergence reported by the static analyses
 
