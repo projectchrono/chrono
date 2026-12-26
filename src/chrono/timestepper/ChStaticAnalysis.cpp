@@ -27,7 +27,7 @@ void ChStaticAnalysis::SetIntegrable(ChIntegrableIIorder* integrable) {
 
 ChStaticLinearAnalysis::ChStaticLinearAnalysis() : ChStaticAnalysis() {}
 
-void ChStaticLinearAnalysis::StaticAnalysis() {
+bool ChStaticLinearAnalysis::StaticAnalysis() {
     ChIntegrableIIorder* integrable = static_cast<ChIntegrableIIorder*>(m_integrable);
 
     // Set up main vectors
@@ -58,23 +58,26 @@ void ChStaticLinearAnalysis::StaticAnalysis() {
     integrable->LoadResidual_F(R, 1.0);
     integrable->LoadConstraint_C(Qc, 1.0, 0.0);  //  C  (sign flipped later in StateSolveCorrection)
 
-    integrable->StateSolveCorrection(       //
-        Dx, L, R, Qc,                       //
-        0,                                  // factor for  M
-        0,                                  // factor for  dF/dv
-        -1.0,                               // factor for  dF/dx (the stiffness matrix)
-        X, V, T,                            // not needed here
-        false,                              // do not scatter Xnew Vnew T+dt before computing correction
-        UpdateFlags::UPDATE_ALL_NO_VISUAL,  // no need for full update, since no scatter
-        true,                               // call the solver's Setup function
-        true                                // call the solver's Setup analyze phase
+    bool success = integrable->StateSolveCorrection(  //
+        Dx, L, R, Qc,                                 //
+        0,                                            // factor for  M
+        0,                                            // factor for  dF/dv
+        -1.0,                                         // factor for  dF/dx (the stiffness matrix)
+        X, V, T,                                      // not needed here
+        false,                                        // do not scatter Xnew Vnew T+dt before computing correction
+        UpdateFlags::UPDATE_ALL_NO_VISUAL,            // no need for full update, since no scatter
+        true,                                         // call the solver's Setup function
+        true                                          // call the solver's Setup analyze phase
     );
 
-    X += Dx;
+    if (success)
+        X += Dx;
 
     integrable->StateScatter(X, V, T, UpdateFlags::UPDATE_ALL);  // state -> system
     integrable->StateScatterReactions(L);                        // -> system auxiliary data
     integrable->StateOnEndStep(T);                               // finalize step, ex. for plasticity etc.
+
+    return success;
 }
 
 // -----------------------------------------------------------------------------
@@ -87,7 +90,7 @@ ChStaticNonLinearAnalysis::ChStaticNonLinearAnalysis()
       m_abstol(1e-8),
       m_verbose(false) {}
 
-void ChStaticNonLinearAnalysis::StaticAnalysis() {
+bool ChStaticNonLinearAnalysis::StaticAnalysis() {
     ChIntegrableIIorder* integrable = static_cast<ChIntegrableIIorder*>(m_integrable);
 
     if (m_verbose) {
@@ -132,6 +135,7 @@ void ChStaticNonLinearAnalysis::StaticAnalysis() {
     //      [ - dF/dx    Cq' ] [ Dx  ] = [ f + Cq*L ]
     //      [ Cq         0   ] [-Dl  ] = [-C ]
 
+    bool converged = false;
     for (int i = 0; i < m_maxiters; ++i) {
         integrable->StateScatter(X, V, T, UpdateFlags::UPDATE_ALL_NO_VISUAL);  // state -> system
         R.setZero();
@@ -156,24 +160,27 @@ void ChStaticNonLinearAnalysis::StaticAnalysis() {
             // Stopping test
             if ((R_norm < m_abstol) && (Qc_norm < m_abstol)) {
                 if (m_verbose) {
-                    std::cout << "+++ Newton procedure converged in " << i + 1 << " iterations\n" << std::endl;
+                    std::cout << "+++ Newton procedure converged in " << i + 1 << " iterations.\n" << std::endl;
                 }
+                converged = true;
                 break;
             }
         }
 
         // Solve linear system for correction
-        integrable->StateSolveCorrection(       //
-            Dx, Dl, R, Qc,                      //
-            0,                                  // factor for  M
-            0,                                  // factor for  dF/dv
-            -1.0,                               // factor for  dF/dx (the stiffness matrix)
-            X, V, T,                            // not needed here
-            false,                              // do not scatter Xnew Vnew T+dt before computing correction
-            UpdateFlags::UPDATE_ALL_NO_VISUAL,  // no need for full update, since no scatter
-            true,                               // call the solver's Setup function
-            true                                // call the solver's Setup analyze phase
+        bool success = integrable->StateSolveCorrection(  //
+            Dx, Dl, R, Qc,                                //
+            0,                                            // factor for  M
+            0,                                            // factor for  dF/dv
+            -1.0,                                         // factor for  dF/dx (the stiffness matrix)
+            X, V, T,                                      // not needed here
+            false,                                        // do not scatter Xnew Vnew T+dt before computing correction
+            UpdateFlags::UPDATE_ALL_NO_VISUAL,            // no need for full update, since no scatter
+            true,                                         // call the solver's Setup function
+            true                                          // call the solver's Setup analyze phase
         );
+        if (!success)
+            break;
 
         Xnew = X + Dx;
         L += Dl;
@@ -199,6 +206,7 @@ void ChStaticNonLinearAnalysis::StaticAnalysis() {
                     std::cout << "    |R|_inf = " << R_norm << "  |Qc|_inf = " << Qc_norm << std::endl << std::endl;
                 }
                 X = Xnew;
+                converged = true;
                 break;
             }
         }
@@ -210,9 +218,14 @@ void ChStaticNonLinearAnalysis::StaticAnalysis() {
         integrable->StateOnEndStep(T);                               // finalize step, ex. for plasticity etc.
     }
 
+    if (m_verbose && !converged)
+        std::cout << "+++ Newton procedure did not converge (max. iterations: " << m_maxiters << ").\n" << std::endl;
+
     integrable->StateScatter(X, V, T, UpdateFlags::UPDATE_ALL);  // state -> system
     integrable->StateScatterReactions(L);                        // -> system auxiliary data
     integrable->StateOnEndStep(T);                               // finalize step, ex. for plasticity etc.
+
+    return converged;
 }
 
 void ChStaticNonLinearAnalysis::SetCorrectionTolerance(double reltol, double abstol) {
@@ -237,7 +250,7 @@ ChStaticNonLinearRheonomicAnalysis::ChStaticNonLinearRheonomicAnalysis()
       m_verbose(false),
       m_automatic_deriv_computation(false) {}
 
-void ChStaticNonLinearRheonomicAnalysis::StaticAnalysis() {
+bool ChStaticNonLinearRheonomicAnalysis::StaticAnalysis() {
     ChIntegrableIIorder* integrable = static_cast<ChIntegrableIIorder*>(m_integrable);
 
     if (m_verbose) {
@@ -290,6 +303,7 @@ void ChStaticNonLinearRheonomicAnalysis::StaticAnalysis() {
 
     // Use Newton Raphson iteration
 
+    bool converged = false;
     for (int i = 0; i < m_maxiters; ++i) {
         integrable->StateScatter(X, V, T, UpdateFlags::UPDATE_ALL_NO_VISUAL);  // state -> system
 
@@ -407,22 +421,25 @@ void ChStaticNonLinearRheonomicAnalysis::StaticAnalysis() {
                 if (m_verbose) {
                     std::cout << "+++ Newton procedure converged in " << i + 1 << " iterations.\n" << std::endl;
                 }
+                converged = true;
                 break;
             }
         }
 
         // Solve linear system for correction
-        integrable->StateSolveCorrection(       //
-            Dx, Dl, R, Qc,                      //
-            0,                                  // factor for  M
-            0,                                  // factor for  dF/dv
-            -1.0,                               // factor for  dF/dx (the stiffness matrix)
-            X, V, T,                            // not needed here
-            false,                              // do not scatter Xnew Vnew T+dt before computing correction
-            UpdateFlags::UPDATE_ALL_NO_VISUAL,  // no need for full update, since no scatter
-            true,                               // call the solver's Setup function
-            true                                // call the solver's Setup analyze phase
+        bool success = integrable->StateSolveCorrection(  //
+            Dx, Dl, R, Qc,                                //
+            0,                                            // factor for  M
+            0,                                            // factor for  dF/dv
+            -1.0,                                         // factor for  dF/dx (the stiffness matrix)
+            X, V, T,                                      // not needed here
+            false,                                        // do not scatter Xnew Vnew T+dt before computing correction
+            UpdateFlags::UPDATE_ALL_NO_VISUAL,            // no need for full update, since no scatter
+            true,                                         // call the solver's Setup function
+            true                                          // call the solver's Setup analyze phase
         );
+        if (!success)
+            break;
 
         Xnew = X + Dx;
         L += Dl;
@@ -455,12 +472,16 @@ void ChStaticNonLinearRheonomicAnalysis::StaticAnalysis() {
                     std::cout << "    |R|_inf = " << R_norm << "  |Qc|_inf = " << Qc_norm << std::endl << std::endl;
                 }
                 X = Xnew;
+                converged = true;
                 break;
             }
         }
 
         X = Xnew;
     }
+
+    if (m_verbose && !converged)
+        std::cout << "+++ Newton procedure did not converge (max. iterations: " << m_maxiters << ").\n" << std::endl;
 
     // Compute speed at the end. ***WARNING*** this is ok only for slightly stretched elements at the moment!
 
@@ -536,6 +557,8 @@ void ChStaticNonLinearRheonomicAnalysis::StaticAnalysis() {
     integrable->StateScatter(X, V, T, UpdateFlags::UPDATE_ALL);  // state -> system
     integrable->StateScatterReactions(L);                        // -> system auxiliary data
     integrable->StateOnEndStep(T);                               // finalize step, ex. for plasticity etc.
+
+    return converged;
 }
 
 void ChStaticNonLinearRheonomicAnalysis::SetCorrectionTolerance(double reltol, double abstol) {
@@ -564,7 +587,7 @@ ChStaticNonLinearAnalysisIncremental::ChStaticNonLinearAnalysisIncremental()
       m_adaptive_newton_delay(1),
       m_newton_damping_factor(1.0) {}
 
-void ChStaticNonLinearAnalysisIncremental::StaticAnalysis() {
+bool ChStaticNonLinearAnalysisIncremental::StaticAnalysis() {
     ChIntegrableIIorder* integrable = static_cast<ChIntegrableIIorder*>(m_integrable);
 
     if (m_verbose) {
@@ -614,6 +637,8 @@ void ChStaticNonLinearAnalysisIncremental::StaticAnalysis() {
     // Outer loop: increment the external load(s)
     // by invoking the callback.
 
+    bool converged = false;  // convergence at the current load step
+
     for (int j = 0; j < m_incremental_steps; ++j) {
         // The scaling factor for the external load (A simple linear scaling... it could be be improved).
         // Note on formula: have it ending with 1.0. If m_incremental_steps =1, do just one iteration with scaling =1.0.
@@ -642,6 +667,7 @@ void ChStaticNonLinearAnalysisIncremental::StaticAnalysis() {
         double step_factor =
             m_newton_damping_factor;  // factor for NR step advancement (line search). When 1.0, original NR.
         double R_norm_old = 0;
+        converged = false;
 
         for (int i = 0; i < max_newton_iters; ++i) {
             integrable->StateScatter(X, V, T, UpdateFlags::UPDATE_ALL_NO_VISUAL);  // state -> system
@@ -693,24 +719,27 @@ void ChStaticNonLinearAnalysisIncremental::StaticAnalysis() {
                 // Stopping test
                 if ((R_norm < m_abstol) && (Qc_norm < m_abstol)) {
                     if (m_verbose) {
-                        std::cout << "+++   Newton procedure converged in " << i + 1 << " iterations\n" << std::endl;
+                        std::cout << "+++   Newton procedure converged in " << i + 1 << " iterations.\n" << std::endl;
                     }
+                    converged = true;
                     break;
                 }
             }
 
             // Solve linear system for correction
-            integrable->StateSolveCorrection(       //
-                Dx, Dl, R, Qc,                      //
-                0,                                  // factor for  M
-                0,                                  // factor for  dF/dv
-                -1.0,                               // factor for  dF/dx (the stiffness matrix)
-                X, V, T,                            // not needed here
-                false,                              // do not scatter Xnew Vnew T+dt before computing correction
-                UpdateFlags::UPDATE_ALL_NO_VISUAL,  // no need for full update, since no scatter
-                true,                               // call the solver's Setup function
-                true                                // call the solver's Setup analyze phase
+            bool success = integrable->StateSolveCorrection(  //
+                Dx, Dl, R, Qc,                                //
+                0,                                            // factor for  M
+                0,                                            // factor for  dF/dv
+                -1.0,                                         // factor for  dF/dx (the stiffness matrix)
+                X, V, T,                                      // not needed here
+                false,                                        // do not scatter Xnew Vnew T+dt before computing correction
+                UpdateFlags::UPDATE_ALL_NO_VISUAL,            // no need for full update, since no scatter
+                true,                                         // call the solver's Setup function
+                true                                          // call the solver's Setup analyze phase
             );
+            if (!success)
+                break;
 
             // Increment state (and constraint reactions)
             Xnew = X + (Dx * step_factor);
@@ -737,6 +766,7 @@ void ChStaticNonLinearAnalysisIncremental::StaticAnalysis() {
                                   << std::endl;
                     }
                     X = Xnew;
+                    converged = true;
                     break;
                 }
             }
@@ -745,12 +775,16 @@ void ChStaticNonLinearAnalysisIncremental::StaticAnalysis() {
 
         }  // end inner loop for Newton iteration
 
+        if (m_verbose && !converged)
+            std::cout << "+++  Newton procedure did not converge (max. iterations: " << max_newton_iters << ").\n" << std::endl;
+
         integrable->StateScatter(X, V, T, UpdateFlags::UPDATE_ALL);  // state -> system
         integrable->StateScatterReactions(L);                        // -> system auxiliary data
         integrable->StateOnEndStep(T);  // finalize step, ex. for plasticity etc.
 
     }  // end outer loop incrementing external loads
 
+    return converged;
 }
 
 void ChStaticNonLinearAnalysisIncremental::SetCorrectionTolerance(double reltol, double abstol) {

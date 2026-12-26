@@ -84,21 +84,6 @@ def make_ladder():
     return fea.ChFfrfReduction.Build(mesh, [nodes[i] for i in (2, 10, 15, 23)], 8)
 
 
-def in_equilibrium(system):
-    residual = ch.ChVectorDynamicd(system.GetNumCoordsVelLevel())
-    residual.SetZero()
-    reactions = ch.ChVectorDynamicd(system.GetNumConstraints())
-    violation = ch.ChVectorDynamicd(system.GetNumConstraints())
-    violation.SetZero()
-    system.LoadResidual_F(residual, 1.0)
-    scale = max(1.0, max(abs(residual[i]) for i in range(residual.Size())))
-    system.StateGatherReactions(reactions)
-    system.LoadResidual_CqL(residual, reactions, 1.0)
-    system.LoadConstraint_C(violation, 1.0, 0.0)
-    return (all(abs(residual[i]) <= 1e-6 * scale and math.isfinite(residual[i]) for i in range(residual.Size()))
-            and all(abs(violation[i]) <= 1e-9 for i in range(violation.Size())))
-
-
 def main():
     print("Copyright (c) 2026 projectchrono.org")
     data = make_ladder()
@@ -134,8 +119,7 @@ def main():
         analysis = ch.ChStaticNonLinearAnalysis()
         analysis.SetMaxIterations(40)
         analysis.SetCorrectionTolerance(1e-10, 1e-12)
-        system.DoStaticAnalysis(analysis)
-        if not in_equilibrium(system):
+        if not system.DoStaticAnalysis(analysis):
             raise RuntimeError(f"Static equilibrium failed at lift step {step}")
         state = data.Recover(body.GetFrame(), body.Evaluate().q)
 

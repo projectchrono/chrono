@@ -39,8 +39,9 @@ class ChApi ChStaticAnalysis {
     /// Set associated integrable object.
     void SetIntegrable(ChIntegrableIIorder* integrable);
 
-    /// Performs the static analysis.
-    virtual void StaticAnalysis() = 0;
+    /// Perform the static analysis.
+    /// Return true if the analysis succeeded and false otherwise (e.g., if a nonlinear analysis did not converge).
+    virtual bool StaticAnalysis() = 0;
 
     ChIntegrableIIorder* m_integrable;
     ChState X;
@@ -58,8 +59,9 @@ class ChApi ChStaticLinearAnalysis : public ChStaticAnalysis {
     ~ChStaticLinearAnalysis() {}
 
   private:
-    /// Performs the static analysis, doing a linear solve.
-    virtual void StaticAnalysis() override;
+    /// Perform the static analysis, doing a linear solve.
+    /// Return false if the setup of the linear solver failed.
+    virtual bool StaticAnalysis() override;
 
     friend class ChSystem;
 };
@@ -75,7 +77,7 @@ class ChApi ChStaticNonLinearAnalysis : public ChStaticAnalysis {
     /// Enable/disable verbose output (default: false)
     void SetVerbose(bool verbose) { m_verbose = verbose; }
 
-    /// Set the max number of iterations for the Newton Raphson procedure (default: 10).
+    /// Set the max number of iterations for the Newton Raphson procedure (default: 20).
     void SetMaxIterations(int max_iters) { m_maxiters = max_iters; }
 
     /// Set stopping criteria based on WRMS norm of correction and the specified relative and absolute tolerances.
@@ -92,8 +94,9 @@ class ChApi ChStaticNonLinearAnalysis : public ChStaticAnalysis {
     int GetMaxIterations() const { return m_maxiters; }
 
   private:
-    /// Performs the static analysis, doing a non-linear solve.
-    virtual void StaticAnalysis() override;
+    /// Perform the static analysis, doing a non-linear solve.
+    /// Return true if the Newton iteration converged within the maximum number of iterations.
+    virtual bool StaticAnalysis() override;
 
     bool m_verbose;
     int m_maxiters;
@@ -123,7 +126,7 @@ class ChApi ChStaticNonLinearRheonomicAnalysis : public ChStaticAnalysis {
     /// Enable/disable verbose output (default: false).
     void SetVerbose(bool verbose) { m_verbose = verbose; }
 
-    /// Set the max number of iterations for the Newton Raphson procedure (default: 10).
+    /// Set the max number of iterations for the Newton Raphson procedure (default: 20).
     void SetMaxIterations(int max_iters) { m_maxiters = max_iters; }
 
     /// Set stopping criteria based on WRMS norm of correction and the specified relative and absolute tolerances.
@@ -160,8 +163,9 @@ class ChApi ChStaticNonLinearRheonomicAnalysis : public ChStaticAnalysis {
     void SetAutomaticSpeedAndAccelerationComputation(bool val) { m_automatic_deriv_computation = val; }
 
   private:
-    /// Performs the static analysis, doing a non-linear solve.
-    virtual void StaticAnalysis() override;
+    /// Perform the static analysis, doing a non-linear solve.
+    /// Return true if the Newton iteration converged within the maximum number of iterations.
+    virtual bool StaticAnalysis() override;
 
     bool m_automatic_deriv_computation;
     bool m_verbose;
@@ -251,8 +255,9 @@ class ChApi ChStaticNonLinearAnalysisIncremental : public ChStaticAnalysis {
     void SetLoadIncrementCallback(std::shared_ptr<LoadIncrementCallback> callback) { m_callback = callback; }
 
   private:
-    /// Performs the static analysis, doing a non-linear solve.
-    virtual void StaticAnalysis() override;
+    /// Perform the static analysis, doing a non-linear solve.
+    /// Return true if the Newton iteration converged at the last load step, that is, under the full external load.
+    virtual bool StaticAnalysis() override;
 
     bool m_verbose;
     int max_newton_iters;

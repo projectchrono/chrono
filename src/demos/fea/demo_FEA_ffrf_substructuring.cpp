@@ -29,7 +29,6 @@
 //
 // =============================================================================
 
-#include <algorithm>
 #include <cmath>
 #include <iomanip>
 #include <iostream>
@@ -91,20 +90,6 @@ std::shared_ptr<ChMesh> MakeStretch(int first, int last, std::vector<std::shared
 // -----------------------------------------------------------------------------
 
 // Lateral tip stiffness of the column built from 'num_bodies' reduced bodies, at axial loads P = 0, 0.1, ..., 0.8 P_E.
-// ChSystem::DoStaticAnalysis reports success whether or not the Newton iteration converged, so check the equilibrium
-// directly: generalized forces balanced by the constraint reactions, and the constraints satisfied.
-bool InEquilibrium(ChSystem& sys) {
-    ChVectorDynamic<> residual = ChVectorDynamic<>::Zero(sys.GetNumCoordsVelLevel());
-    ChVectorDynamic<> reactions(sys.GetNumConstraints());
-    ChVectorDynamic<> violation = ChVectorDynamic<>::Zero(sys.GetNumConstraints());
-    sys.LoadResidual_F(residual, 1.0);
-    const double scale = std::max(1.0, residual.lpNorm<Eigen::Infinity>());
-    sys.StateGatherReactions(reactions);
-    sys.LoadResidual_CqL(residual, reactions, 1.0);
-    sys.LoadConstraint_C(violation, 1.0, 0.0);
-    return residual.allFinite() && violation.allFinite() && residual.lpNorm<Eigen::Infinity>() <= 1e-6 * scale && violation.lpNorm<Eigen::Infinity>() <= 1e-9;
-}
-
 std::vector<double> TipStiffness(int num_bodies) {
     if (num_bodies < 1 || num_elements % num_bodies != 0)
         throw std::invalid_argument("The number of bodies must divide the number of elements");
@@ -161,8 +146,7 @@ std::vector<double> TipStiffness(int num_bodies) {
     clamp->Initialize(root, ground, ChFrame<>(root->GetPos()));
     sys.AddLink(clamp);
 
-    // Ramp the axial load; each nonlinear static solve starts from the previous equilibrium. A second solve from the
-    // result must not move it: this confirms that the first one converged.
+    // Ramp the axial load; each nonlinear static solve starts from the previous equilibrium.
     const double lateral = 1e-4 * euler_load;
     std::vector<double> stiffness;
     for (int i = 0; i <= 8; ++i) {
@@ -170,10 +154,9 @@ std::vector<double> TipStiffness(int num_bodies) {
         ChStaticNonLinearAnalysis analysis;
         analysis.SetMaxIterations(200);
         analysis.SetCorrectionTolerance(1e-12, 1e-15);
-        sys.DoStaticAnalysis(analysis);
+        bool converged = sys.DoStaticAnalysis(analysis);
         double deflection = tip->GetPos().y();
-        sys.DoStaticAnalysis(analysis);
-        if (!InEquilibrium(sys) || !(deflection > 0) || std::abs(tip->GetPos().y() - deflection) > 1e-10 * deflection)
+        if (!converged || !(deflection > 0))
             throw std::runtime_error("Static solve did not converge: " + std::to_string(num_bodies) + " bodies, P/P_E = " + std::to_string(0.1 * i));
         stiffness.push_back(lateral / deflection);
     }

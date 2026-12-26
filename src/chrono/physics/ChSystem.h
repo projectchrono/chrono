@@ -209,23 +209,29 @@ class ChApi ChSystem : public ChIntegrableIIorder {
     // ---- STATICS
 
     /// Perform a generic static analysis.
+    /// Return true if the analysis succeeded and false otherwise. An analysis fails if the setup of the linear solver
+    /// fails or, for a nonlinear analysis, if the Newton iteration does not converge within the maximum number of
+    /// iterations. The system is then left at the last iterate.
     bool DoStaticAnalysis(ChStaticAnalysis& analysis);
 
     /// Solve the position of static equilibrium (and the reactions).
     /// This is a one-step only approach that solves the **linear** equilibrium.
     /// Appropriate mostly for FEM problems with small deformations.
+    /// Return false if the setup of the linear solver failed (e.g., because the system matrix is singular).
     bool DoStaticLinear();
 
     /// Solve the position of static equilibrium (and the reactions).
     /// This function solves the equilibrium for the nonlinear problem (large displacements).
-    /// This version uses a nonlinear static analysis solver with default parameters.
-    bool DoStaticNonlinear(int nsteps = 10, bool verbose = false);
+    /// This version uses a nonlinear static analysis solver with default tolerances and the given maximum number of Newton
+    /// iterations. Return true if the Newton iteration converged and false otherwise.
+    bool DoStaticNonlinear(int max_num_iterations = 10, bool verbose = false);
 
     /// Solve the position of static equilibrium (and the reactions).
     /// This function solves the equilibrium for the nonlinear problem (large displacements),
     /// but differently from DoStaticNonlinear it considers rheonomic constraints (ex. ChLinkMotorRotationSpeed)
     /// that can impose steady-state speeds and accelerations to the mechanism, ex. to generate centrifugal forces in
-    /// turbine blades. This version uses a nonlinear static analysis solver with default parameters.
+    /// turbine blades. This version uses a nonlinear static analysis solver with default tolerances and the given maximum
+    /// number of Newton iterations. Return true if the Newton iteration converged and false otherwise.
     bool DoStaticNonlinearRheonomic(int max_num_iterations = 10, bool verbose = false, std::shared_ptr<ChStaticNonLinearRheonomicAnalysis::IterationCallback> callback = nullptr);
 
     /// Find the static equilibrium configuration (and the reactions) starting from the current position.

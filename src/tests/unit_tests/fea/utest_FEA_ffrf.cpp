@@ -1821,7 +1821,7 @@ void CheckCutSectionLoads(const ChVector3d& cut_load) {
         pieces[0].nodes[1]->SetForce(cut_load * (step / 10.0));
         ASSERT_TRUE(sys.DoStaticAnalysis(analysis));
     }
-    // DoStaticAnalysis also returns true after its iteration limit: check that one more solve leaves the state alone.
+    // One more solve must leave the state alone.
     const ChVector3d settled = tip->GetPos();
     ASSERT_TRUE(sys.DoStaticAnalysis(analysis));
     ASSERT_LT((tip->GetPos() - settled).Length(), 1e-12);

@@ -2173,13 +2173,13 @@ bool ChSystem::DoStaticAnalysis(ChStaticAnalysis& analysis) {
 
     DescriptorPrepareInject();
     analysis.SetIntegrable(this);
-    analysis.StaticAnalysis();
+    bool success = analysis.StaticAnalysis();
 
     // Update any attached visualization system
     if (visual_system)
         visual_system->OnUpdate(this);
 
-    return true;
+    return success;
 }
 
 bool ChSystem::DoStaticLinear() {
@@ -2207,7 +2207,7 @@ bool ChSystem::DoStaticLinear() {
     // Perform analysis
     ChStaticLinearAnalysis analysis;
     analysis.SetIntegrable(this);
-    analysis.StaticAnalysis();
+    bool success = analysis.StaticAnalysis();
 
     // Restore solver parameters
     if (solver->IsIterative()) {
@@ -2239,10 +2239,10 @@ bool ChSystem::DoStaticLinear() {
     if (visual_system)
         visual_system->OnUpdate(this);
 
-    return true;
+    return success;
 }
 
-bool ChSystem::DoStaticNonlinear(int nsteps, bool verbose) {
+bool ChSystem::DoStaticNonlinear(int max_num_iterations, bool verbose) {
     Initialize();
 
     applied_forces_current = false;
@@ -2267,9 +2267,9 @@ bool ChSystem::DoStaticNonlinear(int nsteps, bool verbose) {
     // Perform analysis
     ChStaticNonLinearAnalysis analysis;
     analysis.SetIntegrable(this);
-    analysis.SetMaxIterations(nsteps);
+    analysis.SetMaxIterations(max_num_iterations);
     analysis.SetVerbose(verbose);
-    analysis.StaticAnalysis();
+    bool success = analysis.StaticAnalysis();
 
     // Restore solver parameters
     if (solver->IsIterative()) {
@@ -2280,7 +2280,7 @@ bool ChSystem::DoStaticNonlinear(int nsteps, bool verbose) {
     if (visual_system)
         visual_system->OnUpdate(this);
 
-    return true;
+    return success;
 }
 
 bool ChSystem::DoStaticNonlinearRheonomic(int max_num_iterations, bool verbose, std::shared_ptr<ChStaticNonLinearRheonomicAnalysis::IterationCallback> callback) {
@@ -2311,7 +2311,7 @@ bool ChSystem::DoStaticNonlinearRheonomic(int max_num_iterations, bool verbose, 
     analysis.SetMaxIterations(max_num_iterations);
     analysis.SetVerbose(verbose);
     analysis.SetCallbackIterationBegin(callback);
-    analysis.StaticAnalysis();
+    bool success = analysis.StaticAnalysis();
 
     // Restore solver parameters
     if (solver->IsIterative()) {
@@ -2322,7 +2322,7 @@ bool ChSystem::DoStaticNonlinearRheonomic(int max_num_iterations, bool verbose, 
     if (visual_system)
         visual_system->OnUpdate(this);
 
-    return true;
+    return success;
 }
 
 bool ChSystem::DoStaticRelaxing(double step_size, int num_iterations) {

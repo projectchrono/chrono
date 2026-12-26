@@ -5,6 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Fixed\] Convergence reported by the static analyses](#fixed-convergence-reported-by-the-static-analyses)
   - [\[Added\] FEA beam elements in YAML models](#added-fea-beam-elements-in-yaml-models)
   - [\[Added\] Soil settling and initial soil pressure for CRM terrain](#added-soil-settling-and-initial-soil-pressure-for-crm-terrain)
   - [\[Added\] Joint limits in YAML models](#added-joint-limits-in-yaml-models)
@@ -201,6 +202,12 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Fixed] Convergence reported by the static analyses
+
+`ChSystem::DoStaticAnalysis()`, `DoStaticLinear()`, `DoStaticNonlinear()` and `DoStaticNonlinearRheonomic()` always returned `true`. They now return `false` if the setup of the linear solver fails or if the Newton iteration of a nonlinear analysis does not converge within its maximum number of iterations. The incremental analysis (`ChStaticNonLinearAnalysisIncremental`) reports the convergence of its last load step. In verbose mode, the nonlinear analyses also print a message if they do not converge. Code that checks the returned value may now report failures that went unnoticed; if so, allow more iterations or use a tolerance that can be reached.
+
+The virtual function `ChStaticAnalysis::StaticAnalysis()` now returns `bool` instead of `void`; update any class derived from `ChStaticAnalysis`. The first argument of `DoStaticNonlinear()`, the maximum number of Newton iterations, was renamed from `nsteps` to `max_num_iterations`.
 
 ## [Added] FEA beam elements in YAML models
 

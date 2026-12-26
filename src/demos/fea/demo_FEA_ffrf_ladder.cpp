@@ -20,7 +20,6 @@
 //
 // =============================================================================
 
-#include <algorithm>
 #include <cmath>
 #include <iomanip>
 #include <iostream>
@@ -56,20 +55,6 @@ class VerticalSpring : public ChLoadNodeXYZForce {
         m_jacobians->K(2, 2) = rate;
     }
 };
-
-// ChSystem::DoStaticAnalysis reports success whether or not the Newton iteration converged, so check the equilibrium
-// directly: generalized forces balanced by the constraint reactions, and the constraints satisfied.
-bool InEquilibrium(ChSystem& sys) {
-    ChVectorDynamic<> residual = ChVectorDynamic<>::Zero(sys.GetNumCoordsVelLevel());
-    ChVectorDynamic<> reactions(sys.GetNumConstraints());
-    ChVectorDynamic<> violation = ChVectorDynamic<>::Zero(sys.GetNumConstraints());
-    sys.LoadResidual_F(residual, 1.0);
-    const double scale = std::max(1.0, residual.lpNorm<Eigen::Infinity>());
-    sys.StateGatherReactions(reactions);
-    sys.LoadResidual_CqL(residual, reactions, 1.0);
-    sys.LoadConstraint_C(violation, 1.0, 0.0);
-    return residual.allFinite() && violation.allFinite() && residual.lpNorm<Eigen::Infinity>() <= 1e-6 * scale && violation.lpNorm<Eigen::Infinity>() <= 1e-9;
-}
 
 ChFfrfReductionResult MakeLadder() {
     ChSystemNSC source;
@@ -167,8 +152,7 @@ int main(int argc, char* argv[]) {
             ChStaticNonLinearAnalysis analysis;
             analysis.SetMaxIterations(40);
             analysis.SetCorrectionTolerance(1e-10, 1e-12);
-            sys.DoStaticAnalysis(analysis);
-            if (!InEquilibrium(sys)) {
+            if (!sys.DoStaticAnalysis(analysis)) {
                 std::cerr << "Static equilibrium failed at lift step " << step << '\n';
                 return 1;
             }
