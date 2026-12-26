@@ -452,9 +452,9 @@ This object requires the Chrono::FEA module; in a build without it, the entire `
 | `constraints` | Array of constraints involving FEA nodes | array | -- | No | -- |
 
 Note that FEA support in the YAML parser is still partial.
-Of the beam section types only `ANCF_CABLE` is implemented, none of the FEA material types is implemented, shell
-elements are not implemented, and of the FEA constraint types only `NODE_FRAME`, `NODESLOPE_FRAME`, and `NODE_NODE` are
-implemented. Specifying an unimplemented type raises a run-time error.
+All beam element types are implemented, but of the FEA material types only `BEAM_ANCF` is implemented, shell elements are
+not implemented, and of the FEA constraint types only `NODE_FRAME` and `NODESLOPE_FRAME` are implemented, for ANCF beams.
+Specifying an unimplemented type raises a run-time error.
 
 #### Beam sections
 
@@ -464,10 +464,31 @@ Each entry of `beam_sections` specifies the following properties:
 |----------|-------------|------|------------------|----------|---------|
 | `name` | Unique identifier for the section | string | -- | Yes | -- |
 | `type` | Beam section type | string | `EULER_SIMPLE`,`ANCF_CABLE`,<br>`COSSERAT`,`TIMOSHENKO` | Yes | -- |
-| `diameter` | Section diameter | double | -- | Yes, for `ANCF_CABLE` | -- |
-| `Young_modulus` | Young's modulus | double | -- | Yes, for `ANCF_CABLE` | -- |
-| `density` | Material density | double | -- | Yes, for `ANCF_CABLE` | -- |
-| `Rayleigh_damping` | Rayleigh damping factor | double | -- | Yes, for `ANCF_CABLE` | -- |
+| `Young_modulus` | Young's modulus | double | -- | Yes | -- |
+| `Poisson_ratio` | Poisson's ratio | double | -- | One of `Poisson_ratio` and `shear_modulus`, except for `ANCF_CABLE` | -- |
+| `shear_modulus` | Shear modulus | double | -- | One of `Poisson_ratio` and `shear_modulus`, except for `ANCF_CABLE` | -- |
+| `density` | Material density | double | -- | Yes | -- |
+| `Rayleigh_damping` | Stiffness-proportional Rayleigh damping factor | double | -- | Yes, for `ANCF_CABLE` | 0 |
+| `diameter` | Diameter of a circular section | double | -- | Yes, for `ANCF_CABLE` | -- |
+| `dimensions` | Dimensions of a rectangular section, along its Y and Z axes | array[2] | -- | No | -- |
+| `area` | Area of a section defined by its area properties | double | -- | No | -- |
+| `Iyy`, `Izz` | Second moments of area, for bending about the section Y and Z axes | double | -- | Yes, with `area` | -- |
+| `J` | Torsion constant | double | -- | Yes, with `area` | -- |
+| `Ks_y`, `Ks_z` | Shear coefficients along the section Y and Z axes | double | -- | Yes, with `area`, for `COSSERAT` and `TIMOSHENKO` | -- |
+
+Each beam type requires a section of the corresponding type:
+
+| Beam type | Section type |
+|-----------|--------------|
+| `EULER` | `EULER_SIMPLE` |
+| `ANCF_CABLE` | `ANCF_CABLE` |
+| `IGA` | `COSSERAT` |
+| `TIMOSHENKO` | `TIMOSHENKO` |
+
+All sections are homogeneous and constant along the beam, with the elastic, shear, and mass centers on the beam centerline.
+The cross-section of an `EULER_SIMPLE`, `COSSERAT`, or `TIMOSHENKO` section is given by exactly one of `diameter`,
+`dimensions`, or `area` (together with the other area properties). The torsion constant and the shear coefficients of
+circular and rectangular sections are calculated. The Y axis of the section is the `up` direction of the beam.
 
 #### FEA materials
 
@@ -477,6 +498,12 @@ Each entry of `materials` specifies the following properties:
 |----------|-------------|------|------------------|----------|---------|
 | `name` | Unique identifier for the material | string | -- | Yes | -- |
 | `type` | FEA material type | string | `BEAM_ANCF`,`HEXA_ANCF`,<br>`SHELL_ANCF`,`SHELL_KIRCHHOFF`,<br>`SHELL_REISSNER` | Yes | -- |
+| `density` | Material density | double | -- | Yes, for `BEAM_ANCF` | -- |
+| `Young_modulus` | Young's modulus | double | -- | Yes, for `BEAM_ANCF` | -- |
+| `Poisson_ratio` | Poisson's ratio | double | -- | Yes, for `BEAM_ANCF` | -- |
+| `shear_correction` | Shear correction factors along the section Y and Z axes (`BEAM_ANCF`) | array[2] | -- | No | factors of a rectangular section |
+
+A `BEAM_ANCF` material is isotropic and is used by the `ANCF_3243` and `ANCF_3333` beams.
 
 #### Beams
 
@@ -492,15 +519,26 @@ referenced by name from the FEA constraints.
 | `end_point` | Location of the last beam node | array[3] | -- | Yes | -- |
 | `section` | Name of a section defined in `beam_sections` | string | -- | Yes, for `EULER`, `ANCF_CABLE`, `IGA`, `TIMOSHENKO` | -- |
 | `material` | Name of a material defined in `materials` | string | -- | Yes, for `ANCF_3243`, `ANCF_3333` | -- |
-| `up` | Section "up" direction | array[3] | -- | Yes, for `EULER` | -- |
+| `section_dimensions` | Dimensions of the rectangular cross-section, along its Y and Z axes | array[2] | -- | Yes, for `ANCF_3243`, `ANCF_3333` | -- |
+| `up` | Direction of the Y axis of the cross-section; must not be parallel to the beam | array[3] | -- | Yes, except for `ANCF_CABLE` | -- |
+| `struct_damping` | Structural damping coefficient (`ANCF_3243` and `ANCF_3333`) | double | -- | No | 0 |
+| `spline_order` | Order of the spline (`IGA`) | integer | -- | No | 3 |
 | `visualization` | Visualization settings for this beam mesh | object | -- | No | no visualization |
 | `output_nodes` | Beam nodes included in the simulation output | string or array[int] | `all` or a list of node indices | No | no output |
 
-The beam nodes are numbered from 1 (the node at `start_point`) to `num_elements + 1` (the node at `end_point`).
+The beam nodes are numbered from 1 (the node at `start_point`) to the number of nodes (the node at `end_point`), which
+depends on the beam type:
+
+| Beam type | Number of nodes | Notes |
+|-----------|-----------------|-------|
+| `EULER`, `TIMOSHENKO`, `ANCF_CABLE`, `ANCF_3243` | `num_elements + 1` | nodes at the element ends |
+| `ANCF_3333` | `2 * num_elements + 1` | nodes at the element ends and midpoints |
+| `IGA` | `num_elements + spline_order` | control points of the spline; only the first and last ones are always on the beam centerline |
+
 If output is enabled in the simulation specification file, the selected beam nodes are written to output with their
-positions and velocities, as well as their orientations and angular velocities (`EULER` beams) or their slopes
-(`ANCF_CABLE` beams), all expressed in the absolute frame. Only the `EULER` and `ANCF_CABLE` beam types are currently
-implemented.
+positions and velocities, as well as their orientations and angular velocities (`EULER`, `IGA`, and `TIMOSHENKO` beams) or
+their first slope vector (ANCF beams), all expressed in the absolute frame. The first slope vector is along the beam for
+`ANCF_CABLE` and `ANCF_3243` beams, and along the section Y axis for `ANCF_3333` beams.
 
 #### FEA constraints
 
@@ -516,8 +554,8 @@ Each entry of `constraints` specifies the following properties:
 | `node1` | First constrained node | object | -- | Yes, for `NODE_NODE` | -- |
 | `node2` | Second constrained node | object | -- | Yes, for `NODE_NODE` | -- |
 
-`NODE_FRAME` connects a node to a body, `NODESLOPE_FRAME` additionally constrains the node slope (gradient) direction,
-and `NODE_NODE` connects two FEA nodes.
+`NODE_FRAME` connects a node to a body, `NODESLOPE_FRAME` constrains the direction of the node slope (gradient), and
+`NODE_NODE` connects two FEA nodes.
 
 A node reference (`node`, `node1`, `node2`) is an object with the following properties, both required:
 

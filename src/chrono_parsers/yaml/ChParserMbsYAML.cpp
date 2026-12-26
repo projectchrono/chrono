@@ -703,6 +703,92 @@ static int FindBeamSection(const std::string& name, const SectionsMap sections) 
     return (int)m->second;
 }
 
+// Report an error in the specification of a beam and throw an exception.
+static void FEABeamError(const std::string& name, const std::string& message) {
+    cerr << "Invalid specification of FEA beam '" << name << "': " << message << endl;
+    throw std::runtime_error("Invalid FEA beam specification");
+}
+
+// Report an error in the specification of a beam section or material and throw an exception.
+static void FEASectionError(const std::string& name, const std::string& message) {
+    cerr << "Invalid specification of FEA beam section or material '" << name << "': " << message << endl;
+    throw std::runtime_error("Invalid FEA beam section or material specification");
+}
+
+// Read a required positive value in the specification of a beam section or material.
+static double ReadPositiveValue(const YAML::Node& a, const std::string& key, const std::string& name) {
+    if (!a[key])
+        FEASectionError(name, "missing '" + key + "'");
+    auto value = a[key].as<double>();
+    if (value <= 0)
+        FEASectionError(name, "'" + key + "' must be positive");
+    return value;
+}
+
+// Read the properties of a homogeneous beam section: material, stiffness-proportional damping, and cross-section.
+// The cross-section is circular ('diameter'), rectangular ('dimensions'), or defined by its area properties.
+// Shear coefficients cannot be deduced from the area properties and must be provided if 'needs_shear' is true.
+static std::shared_ptr<fea::ChBeamSectionEulerSimple> ReadBeamSectionProperties(const YAML::Node& a, const std::string& name, bool needs_shear) {
+    auto section = chrono_types::make_shared<fea::ChBeamSectionEulerSimple>();
+
+    // Set the material properties first, as the shear coefficients depend on the Poisson ratio
+    section->SetYoungModulus(ReadPositiveValue(a, "Young_modulus", name));
+    if (a["shear_modulus"] && a["Poisson_ratio"])
+        FEASectionError(name, "specify only one of 'Poisson_ratio' and 'shear_modulus'");
+    if (a["Poisson_ratio"])
+        section->SetShearModulusFromPoisson(a["Poisson_ratio"].as<double>());
+    else if (a["shear_modulus"])
+        section->SetShearModulus(ReadPositiveValue(a, "shear_modulus", name));
+    else
+        FEASectionError(name, "missing 'Poisson_ratio' or 'shear_modulus'");
+    section->SetDensity(ReadPositiveValue(a, "density", name));
+    section->SetRayleighDamping(a["Rayleigh_damping"] ? a["Rayleigh_damping"].as<double>() : 0.0);
+
+    if ((a["diameter"] ? 1 : 0) + (a["dimensions"] ? 1 : 0) + (a["area"] ? 1 : 0) != 1)
+        FEASectionError(name, "specify exactly one of 'diameter', 'dimensions', and 'area'");
+    if (a["diameter"]) {
+        section->SetAsCircularSection(ReadPositiveValue(a, "diameter", name));
+    } else if (a["dimensions"]) {
+        auto dims = ReadVector2(a["dimensions"]);
+        if (dims.x() <= 0 || dims.y() <= 0)
+            FEASectionError(name, "'dimensions' must be positive");
+        section->SetAsRectangularSection(dims.x(), dims.y());
+    } else {
+        auto area = ReadPositiveValue(a, "area", name);
+        auto Iyy = ReadPositiveValue(a, "Iyy", name);
+        auto Izz = ReadPositiveValue(a, "Izz", name);
+        section->SetArea(area);
+        section->SetIyy(Iyy);
+        section->SetIzz(Izz);
+        section->SetJ(ReadPositiveValue(a, "J", name));
+        if (needs_shear) {
+            section->SetKsy(ReadPositiveValue(a, "Ks_y", name));
+            section->SetKsz(ReadPositiveValue(a, "Ks_z", name));
+        }
+        // Render as a rectangle with the same radii of gyration
+        section->SetDrawThickness(std::sqrt(12 * Izz / area), std::sqrt(12 * Iyy / area));
+    }
+
+    return section;
+}
+
+// Return true if a beam section can be used with beam elements of the given type.
+template <typename BeamType>
+static bool CheckBeamSection(BeamType type, std::shared_ptr<fea::ChBeamSection> section) {
+    switch (type) {
+        case BeamType::EULER:
+            return std::dynamic_pointer_cast<fea::ChBeamSectionEulerSimple>(section) != nullptr;
+        case BeamType::ANCF_CABLE:
+            return std::dynamic_pointer_cast<fea::ChBeamSectionCableANCF>(section) != nullptr;
+        case BeamType::IGA:
+            return std::dynamic_pointer_cast<fea::ChBeamSectionCosserat>(section) != nullptr;
+        case BeamType::TIMOSHENKO:
+            return std::dynamic_pointer_cast<fea::ChBeamSectionTimoshenkoAdvancedGeneric>(section) != nullptr;
+        default:
+            return false;
+    }
+}
+
 void ChParserMbsYAML::LoadFEABeams(const YAML::Node& fea) {
     // Maps from a material or beam section name to the index in the corresponding array
     MaterialsMap materials_map;
@@ -724,10 +810,7 @@ void ChParserMbsYAML::LoadFEABeams(const YAML::Node& fea) {
             std::shared_ptr<fea::ChBeamSection> section;
             switch (section_type) {
                 case FEABeamSectionType::EULER_SIMPLE: {
-                  auto section_beam = chrono_types::make_shared<fea::ChBeamSectionEulerSimple>();
-                  //// TODO
-                  section = section_beam;
-                  throw std::runtime_error("NOT YET IMPLEMENTED");
+                    section = ReadBeamSectionProperties(sections[i], section_name, false);
                     break;
                 }
                 case FEABeamSectionType::ANCF_CABLE: {
@@ -744,18 +827,44 @@ void ChParserMbsYAML::LoadFEABeams(const YAML::Node& fea) {
                     break;
                 }
                 case FEABeamSectionType::COSSERAT: {
-                    //// TODO
-                    throw std::runtime_error("NOT YET IMPLEMENTED");
+                    auto props = ReadBeamSectionProperties(sections[i], section_name, true);
+                    auto elasticity = chrono_types::make_shared<fea::ChElasticityCosseratSimple>(props->GetIyy(), props->GetIzz(), props->GetJ(),                       //
+                                                                                                 props->GetShearModulus(), props->GetYoungModulus(), props->GetArea(),  //
+                                                                                                 props->GetKsy(), props->GetKsz());
+                    auto inertia = chrono_types::make_shared<fea::ChInertiaCosseratSimple>(props->GetDensity(), props->GetArea(), props->GetIyy(), props->GetIzz());
+                    auto section_cosserat = chrono_types::make_shared<fea::ChBeamSectionCosserat>(inertia, elasticity);
+                    if (props->GetRayleighDampingBeta() > 0) {
+                        auto damping = chrono_types::make_shared<fea::ChDampingCosseratRayleigh>(elasticity, props->GetRayleighDampingBeta());
+                        damping->UpdateStiffnessModel();
+                        section_cosserat->SetDamping(damping);
+                    }
+                    section_cosserat->SetDrawShape(props->GetDrawShape());
+                    section = section_cosserat;
                     break;
                 }
                 case FEABeamSectionType::TIMOSHENKO: {
-                    //// TODO
-                    throw std::runtime_error("NOT YET IMPLEMENTED");
+                    auto props = ReadBeamSectionProperties(sections[i], section_name, true);
+                    auto E = props->GetYoungModulus();
+                    auto GA = props->GetShearModulus() * props->GetArea();
+                    // This element multiplies the stiffness matrix by the square of the damping coefficients
+                    fea::DampingCoefficients damping;
+                    damping.bx = damping.by = damping.bz = damping.bt = std::sqrt(props->GetRayleighDampingBeta());
+                    damping.alpha = 0;
+                    auto section_timoshenko = chrono_types::make_shared<fea::ChBeamSectionTimoshenkoAdvancedGeneric>(
+                        E * props->GetArea(), props->GetShearModulus() * props->GetJ(),                 // axial and torsion rigidity
+                        E * props->GetIyy(), E * props->GetIzz(),                                       // bending rigidities
+                        props->GetKsy() * GA, props->GetKsz() * GA,                                     // shear rigidities
+                        damping,                                                                        // damping coefficients
+                        0, 0, 0, 0, 0,                                                                  // section rotation, elastic center, shear center
+                        props->GetDensity() * props->GetArea(),                                         // mass per unit length
+                        props->GetDensity() * props->GetIyy(), props->GetDensity() * props->GetIzz());  // inertias per unit length
+                    section_timoshenko->SetDrawShape(props->GetDrawShape());
+                    section = section_timoshenko;
                     break;
                 }
             }
+            sections_map.insert({section_name, m_beam_sections.size()});
             m_beam_sections.push_back(section);
-            sections_map.insert({section_name, i});
         }
     }
 
@@ -775,13 +884,24 @@ void ChParserMbsYAML::LoadFEABeams(const YAML::Node& fea) {
             std::shared_ptr<fea::ChMaterialFEA> material;
             switch (material_type) {
                 case FEAMaterialType::BEAM_ANCF: {
-                    //// TODO
-                    throw std::runtime_error("NOT YET IMPLEMENTED");
+                    auto density = ReadPositiveValue(materials[i], "density", material_name);
+                    auto modulus = ReadPositiveValue(materials[i], "Young_modulus", material_name);
+                    if (!materials[i]["Poisson_ratio"])
+                        FEASectionError(material_name, "missing 'Poisson_ratio'");
+                    auto poisson = materials[i]["Poisson_ratio"].as<double>();
+                    // By default, use the shear correction factors of a rectangular section
+                    ChVector2d k(10 * (1 + poisson) / (12 + 11 * poisson));
+                    if (materials[i]["shear_correction"])
+                        k = ReadVector2(materials[i]["shear_correction"]);
+                    material = chrono_types::make_shared<fea::ChMaterialBeamANCF>(density, modulus, poisson, k.x(), k.y());
                     break;
                 }
+                default:
+                    // Not a beam material
+                    break;
             }
+            materials_map.insert({material_name, m_fea_materials.size()});
             m_fea_materials.push_back(material);
-            materials_map.insert({material_name, i});
         }
     }
 
@@ -807,58 +927,56 @@ void ChParserMbsYAML::LoadFEABeams(const YAML::Node& fea) {
         beam.start = ReadVector(beams[i]["start_point"]);
         beam.end = ReadVector(beams[i]["end_point"]);
 
-        //// TODO - more comprehensive error checking
+        if (beam.num_elements < 1)
+            FEABeamError(name, "the number of elements must be positive");
+        if ((beam.end - beam.start).IsNull())
+            FEABeamError(name, "the start and end points coincide");
+
+        // Read the cross-section specification and check its type
         switch (beam.type) {
-            case FEABeamType::EULER: {
-                ChAssertAlways(beams[i]["section"]);
-                auto section_name = beams[i]["section"].as<std::string>();
-                auto section_index = FindBeamSection(section_name, sections_map);
-                beam.section = m_beam_sections[section_index];
-                beam.material = nullptr;
-                ChAssertAlways(beams[i]["up"]);
-                beam.up = ReadVector(beams[i]["up"]);
-                break;
-            }
-            case FEABeamType::ANCF_CABLE: {
-                ChAssertAlways(beams[i]["section"]);
-                auto section_name = beams[i]["section"].as<std::string>();
-                auto section_index = FindBeamSection(section_name, sections_map);
-                beam.section = m_beam_sections[section_index];
-                beam.material = nullptr;
-                break;
-            }
-            case FEABeamType::ANCF_3243: {
-                ChAssertAlways(beams[i]["material"]);
-                auto material_name = beams[i]["material"].as<std::string>();
-                auto material_index = FindMaterialFEA(material_name, materials_map);
-                beam.material = m_fea_materials[material_index];
-                beam.section = nullptr;
-                break;
-            }
-            case FEABeamType::ANCF_3333: {
-                ChAssertAlways(beams[i]["material"]);
-                auto material_name = beams[i]["material"].as<std::string>();
-                auto material_index = FindMaterialFEA(material_name, materials_map);
-                beam.material = m_fea_materials[material_index];
-                beam.section = nullptr;
-                break;
-            }
-            case FEABeamType::IGA: {
-                ChAssertAlways(beams[i]["section"]);
-                auto section_name = beams[i]["section"].as<std::string>();
-                auto section_index = FindBeamSection(section_name, sections_map);
-                beam.section = m_beam_sections[section_index];
-                beam.material = nullptr;
-                break;
-            }
+            case FEABeamType::EULER:
+            case FEABeamType::ANCF_CABLE:
+            case FEABeamType::IGA:
             case FEABeamType::TIMOSHENKO: {
-                ChAssertAlways(beams[i]["section"]);
+                if (!beams[i]["section"])
+                    FEABeamError(name, "missing 'section'");
                 auto section_name = beams[i]["section"].as<std::string>();
-                auto section_index = FindBeamSection(section_name, sections_map);
-                beam.section = m_beam_sections[section_index];
-                beam.material = nullptr;
+                beam.section = m_beam_sections[FindBeamSection(section_name, sections_map)];
+                if (!CheckBeamSection(beam.type, beam.section))
+                    FEABeamError(name, "the type of section '" + section_name + "' does not match the beam type");
                 break;
             }
+            case FEABeamType::ANCF_3243:
+            case FEABeamType::ANCF_3333: {
+                if (!beams[i]["material"] || !beams[i]["section_dimensions"])
+                    FEABeamError(name, "missing 'material' or 'section_dimensions'");
+                auto material_name = beams[i]["material"].as<std::string>();
+                beam.material = m_fea_materials[FindMaterialFEA(material_name, materials_map)];
+                if (!beam.material)  // only beam materials are created here
+                    FEABeamError(name, "the type of material '" + material_name + "' does not match the beam type");
+                beam.section_dimensions = ReadVector2(beams[i]["section_dimensions"]);
+                if (beam.section_dimensions.x() <= 0 || beam.section_dimensions.y() <= 0)
+                    FEABeamError(name, "the section dimensions must be positive");
+                if (beams[i]["struct_damping"])
+                    beam.struct_damping = beams[i]["struct_damping"].as<double>();
+                break;
+            }
+        }
+
+        // Read the direction of the cross-section Y axis (a cable has no cross-section orientation)
+        if (beam.type != FEABeamType::ANCF_CABLE) {
+            if (!beams[i]["up"])
+                FEABeamError(name, "missing 'up' direction");
+            beam.up = ReadVector(beams[i]["up"]);
+            auto axis = (beam.end - beam.start).GetNormalized();
+            if (axis.Cross(beam.up.GetNormalized()).Length() < 1e-6)
+                FEABeamError(name, "the 'up' direction must be a non-zero vector, not parallel to the beam");
+        }
+
+        if (beam.type == FEABeamType::IGA && beams[i]["spline_order"]) {
+            beam.spline_order = beams[i]["spline_order"].as<int>();
+            if (beam.spline_order < 1)
+                FEABeamError(name, "the spline order must be positive");
         }
 
         if (beams[i]["visualization"])
@@ -1498,13 +1616,18 @@ int ChParserMbsYAML::Populate(ChSystem& sys, const ChFramed& model_frame, const 
         auto end = model_frame.TransformPointLocalToParent(item.second.end);
         auto up = model_frame.TransformDirectionLocalToParent(item.second.up);
 
+        // Directions of the cross-section axes
+        ChMatrix33d rot;
+        rot.SetFromAxisX(end - start, up);
+        const auto& dims = item.second.section_dimensions;
+
         // Note: the builders add the beam nodes to the mesh in order, from the start to the end point
         switch (item.second.type) {
             case FEABeamType::EULER: {
                 fea::ChBuilderBeamEuler builder;
                 builder.BuildBeam(mesh,                                                                    // container FEA mesh
-                                  std::static_pointer_cast<fea::ChBeamSectionEuler>(item.second.section),  // cable section
-                                  item.second.num_elements,                                                // number of cable elements
+                                  std::static_pointer_cast<fea::ChBeamSectionEuler>(item.second.section),  // beam section
+                                  item.second.num_elements,                                                // number of beam elements
                                   start,                                                                   // point A (start of beam)
                                   end,                                                                     // point B (end of beam)
                                   up                                                                       // beam up direction
@@ -1522,23 +1645,59 @@ int ChParserMbsYAML::Populate(ChSystem& sys, const ChFramed& model_frame, const 
                 break;
             }
             case FEABeamType::ANCF_3243: {
-                //// TODO
-                throw std::runtime_error("NOT YET IMPLEMENTED");
+                fea::ChBuilderBeamANCF_3243 builder;
+                builder.BuildBeam(mesh,                                                                     // container FEA mesh
+                                  std::static_pointer_cast<fea::ChMaterialBeamANCF>(item.second.material),  // beam material
+                                  item.second.num_elements,                                                 // number of beam elements
+                                  start,                                                                    // point A (start of beam)
+                                  end,                                                                      // point B (end of beam)
+                                  dims.x(), dims.y(),                                                       // section dimensions
+                                  rot.GetAxisX(), rot.GetAxisY(), rot.GetAxisZ(),                           // node position gradients
+                                  true,                                                                     // apply gravity
+                                  item.second.struct_damping                                                // structural damping
+                );
                 break;
             }
             case FEABeamType::ANCF_3333: {
-                //// TODO
-                throw std::runtime_error("NOT YET IMPLEMENTED");
+                fea::ChBuilderBeamANCF_3333 builder;
+                builder.BuildBeam(mesh,                                                                     // container FEA mesh
+                                  std::static_pointer_cast<fea::ChMaterialBeamANCF>(item.second.material),  // beam material
+                                  item.second.num_elements,                                                 // number of beam elements
+                                  start,                                                                    // point A (start of beam)
+                                  end,                                                                      // point B (end of beam)
+                                  dims.x(), dims.y(),                                                       // section dimensions
+                                  rot.GetAxisY(), rot.GetAxisZ(),                                           // node position gradients
+                                  true,                                                                     // apply gravity
+                                  item.second.struct_damping                                                // structural damping
+                );
                 break;
             }
             case FEABeamType::IGA: {
-                //// TODO
-                throw std::runtime_error("NOT YET IMPLEMENTED");
+                fea::ChBuilderBeamIGA builder;
+                builder.BuildBeam(mesh,                                                                       // container FEA mesh
+                                  std::static_pointer_cast<fea::ChBeamSectionCosserat>(item.second.section),  // beam section
+                                  item.second.num_elements,                                                   // number of beam elements (spans)
+                                  start,                                                                      // point A (start of beam)
+                                  end,                                                                        // point B (end of beam)
+                                  up,                                                                         // beam up direction
+                                  item.second.spline_order                                                    // spline order
+                );
                 break;
             }
             case FEABeamType::TIMOSHENKO: {
-                //// TODO
-                throw std::runtime_error("NOT YET IMPLEMENTED");
+                // The tapered section caches data that depends on the element length, so it cannot be shared between beams
+                auto section = std::static_pointer_cast<fea::ChBeamSectionTimoshenkoAdvancedGeneric>(item.second.section);
+                auto tapered_section = chrono_types::make_shared<fea::ChBeamSectionTaperedTimoshenkoAdvancedGeneric>();
+                tapered_section->SetSectionA(section);
+                tapered_section->SetSectionB(section);
+                fea::ChBuilderBeamTaperedTimoshenko builder;
+                builder.BuildBeam(mesh,                      // container FEA mesh
+                                  tapered_section,           // beam section (uniform along the beam)
+                                  item.second.num_elements,  // number of beam elements
+                                  start,                     // point A (start of beam)
+                                  end,                       // point B (end of beam)
+                                  up                         // beam up direction
+                );
                 break;
             }
         }
@@ -2160,7 +2319,7 @@ void ChParserMbsYAML::MotorParams::PrintInfo(const std::string& name) const {
 
 #ifdef CHRONO_FEA
 
-ChParserMbsYAML::FEABeamParams::FEABeamParams() : type(FEABeamType::EULER), num_elements(0), output_all_nodes(false) {}
+ChParserMbsYAML::FEABeamParams::FEABeamParams() : type(FEABeamType::EULER), up(VECT_Y), num_elements(0), spline_order(3), struct_damping(0), output_all_nodes(false) {}
 
 ChParserMbsYAML::FEAConstraintParams::FEAConstraintParams() : type(FEAConstraintType::NODE_NODE) {}
 
@@ -2194,7 +2353,11 @@ void ChParserMbsYAML::FEABeamParams::PrintInfo(const std::string& name) const {
     cout << "     type:         " << type_str << endl;
     cout << "     start:        " << start << endl;
     cout << "     end:          " << end << endl;
+    if (type != FEABeamType::ANCF_CABLE)
+        cout << "     up:           " << up << endl;
     cout << "     num elements: " << num_elements << endl;
+    if (type == FEABeamType::IGA)
+        cout << "     spline order: " << spline_order << endl;
     if (output_all_nodes) {
         cout << "     output nodes: all" << endl;
     } else if (!output_nodes.empty()) {

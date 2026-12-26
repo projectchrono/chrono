@@ -5,6 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Added\] FEA beam elements in YAML models](#added-fea-beam-elements-in-yaml-models)
   - [\[Added\] Soil settling and initial soil pressure for CRM terrain](#added-soil-settling-and-initial-soil-pressure-for-crm-terrain)
   - [\[Added\] Joint limits in YAML models](#added-joint-limits-in-yaml-models)
   - [\[Fixed\] SCARA industrial robot and its kinematics](#fixed-scara-industrial-robot-and-its-kinematics)
@@ -200,6 +201,16 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Added] FEA beam elements in YAML models
+
+A YAML MBS model can now use all beam types listed in its schema: `EULER`, `TIMOSHENKO`, `IGA`, `ANCF_3243` and `ANCF_3333`, in addition to `ANCF_CABLE`.
+
+- `EULER`, `TIMOSHENKO` and `IGA` beams use sections of type `EULER_SIMPLE`, `TIMOSHENKO` and `COSSERAT`, respectively. A section is circular, rectangular, or defined by its area properties.
+- `ANCF_3243` and `ANCF_3333` beams use a material of type `BEAM_ANCF` and the `section_dimensions` of the beam.
+- All these beams require the `up` direction, which is the Y axis of the cross-section.
+
+See the documentation of the YAML schema for MBS models.
 
 ## [Added] Soil settling and initial soil pressure for CRM terrain
 

@@ -466,8 +466,11 @@ class ChApiParsers ChParserMbsYAML : public ChParserYAML {
         FEABeamType type;                          ///< FEA beam element type
         ChVector3d start;                          ///< beam start point
         ChVector3d end;                            ///< beam end point
-        ChVector3d up;                             ///< beam up direction
+        ChVector3d up;                             ///< beam up direction (Y axis of the cross-section)
         int num_elements;                          ///< number of elements along beam
+        int spline_order;                          ///< spline order (IGA only)
+        ChVector2d section_dimensions;             ///< cross-section dimensions, along its Y and Z axes (ANCF_3243 and ANCF_3333 only)
+        double struct_damping;                     ///< structural damping coefficient (ANCF_3243 and ANCF_3333 only)
         ChVisualShapeFEA::Settings visualization;  ///< run-time visualization settings
         bool output_all_nodes;                     ///< include all beam nodes in output
         std::vector<int> output_nodes;             ///< beam nodes included in output (1-based indices)

@@ -848,7 +848,11 @@ model:
         beam_sections:
           description: |
             List of beam section definitions, referenced by name from `beams`.
-            Only the ANCF_CABLE section type is currently implemented.
+            Each beam type requires a section of the corresponding type: EULER_SIMPLE for EULER beams,
+            ANCF_CABLE for ANCF_CABLE beams, COSSERAT for IGA beams, and TIMOSHENKO for TIMOSHENKO beams.
+            All sections are homogeneous. The cross-section of an EULER_SIMPLE, COSSERAT, or TIMOSHENKO
+            section is given by exactly one of `diameter` (circular), `dimensions` (rectangular), or `area`
+            (arbitrary, together with `Iyy`, `Izz`, and `J`).
           type: array
           items:
             type: object
@@ -863,25 +867,71 @@ model:
                 enum: [EULER_SIMPLE, ANCF_CABLE, COSSERAT, TIMOSHENKO]
               diameter:
                 type: number
-                description: Section diameter (ANCF_CABLE type)
+                description: Section diameter, for a circular section (required for the ANCF_CABLE type)
+                minimum: 0
+              dimensions:
+                type: array
+                description: |
+                  Dimensions of a rectangular section along its Y and Z axes. The Y axis is the `up`
+                  direction of the beam.
+                items:
+                  type: number
+                minItems: 2
+                maxItems: 2
+              area:
+                type: number
+                description: Section area, for a section defined by its area properties
+                minimum: 0
+              Iyy:
+                type: number
+                description: Second moment of area for bending about the section Y axis (required with `area`)
+                minimum: 0
+              Izz:
+                type: number
+                description: Second moment of area for bending about the section Z axis (required with `area`)
+                minimum: 0
+              J:
+                type: number
+                description: Torsion constant (required with `area`)
+                minimum: 0
+              Ks_y:
+                type: number
+                description: |
+                  Shear coefficient along the section Y axis (required with `area` for the COSSERAT and
+                  TIMOSHENKO types; calculated for circular and rectangular sections)
+                minimum: 0
+              Ks_z:
+                type: number
+                description: |
+                  Shear coefficient along the section Z axis (required with `area` for the COSSERAT and
+                  TIMOSHENKO types; calculated for circular and rectangular sections)
                 minimum: 0
               Young_modulus:
                 type: number
-                description: Young's modulus (ANCF_CABLE type)
+                description: Young's modulus
+                minimum: 0
+              Poisson_ratio:
+                type: number
+                description: Poisson's ratio (alternative to `shear_modulus`; not used for the ANCF_CABLE type)
+              shear_modulus:
+                type: number
+                description: Shear modulus (alternative to `Poisson_ratio`; not used for the ANCF_CABLE type)
                 minimum: 0
               density:
                 type: number
-                description: Material density (ANCF_CABLE type)
+                description: Material density
                 minimum: 0
               Rayleigh_damping:
                 type: number
-                description: Rayleigh damping factor (ANCF_CABLE type)
+                description: |
+                  Stiffness-proportional Rayleigh damping factor. Required for the ANCF_CABLE type;
+                  optional for all other types, with a default value of 0.
                 minimum: 0
 
         materials:
           description: |
             List of FEA material definitions, referenced by name from `beams` and `shells`.
-            None of the material types is currently implemented.
+            Only the BEAM_ANCF material type is currently implemented.
           type: array
           items:
             type: object
@@ -894,12 +944,32 @@ model:
                 type: string
                 description: FEA material type
                 enum: [BEAM_ANCF, HEXA_ANCF, SHELL_ANCF, SHELL_KIRCHHOFF, SHELL_REISSNER]
+              density:
+                type: number
+                description: Material density (BEAM_ANCF type)
+                minimum: 0
+              Young_modulus:
+                type: number
+                description: Young's modulus (BEAM_ANCF type)
+                minimum: 0
+              Poisson_ratio:
+                type: number
+                description: Poisson's ratio (BEAM_ANCF type)
+              shear_correction:
+                type: array
+                description: |
+                  Shear correction factors along the section Y and Z axes (BEAM_ANCF type).
+                  By default, the factors for a rectangular section are used.
+                items:
+                  type: number
+                minItems: 2
+                maxItems: 2
 
         beams:
           description: |
             List of FEA beams. Each beam is a straight run of `num_elements` elements from
             `start_point` to `end_point`, and constitutes one mesh (referenced by name from
-            FEA constraints). Only the EULER and ANCF_CABLE beam types are currently implemented.
+            FEA constraints).
           type: array
           items:
             type: object
@@ -934,16 +1004,37 @@ model:
                   Required for the ANCF_3243 and ANCF_3333 types.
               up:
                 <<: *VECTOR3D
-                description: Section "up" direction (required for the EULER type)
+                description: |
+                  Direction of the Y axis of the beam cross-section. Required for all beam types except
+                  ANCF_CABLE; must not be parallel to the beam.
+              section_dimensions:
+                type: array
+                description: |
+                  Dimensions of the rectangular cross-section along its Y and Z axes.
+                  Required for the ANCF_3243 and ANCF_3333 types.
+                items:
+                  type: number
+                minItems: 2
+                maxItems: 2
+              struct_damping:
+                type: number
+                description: Structural damping coefficient (ANCF_3243 and ANCF_3333 types; default 0)
+                minimum: 0
+              spline_order:
+                type: integer
+                description: Order of the spline (IGA type; default 3)
+                minimum: 1
               visualization:
                 <<: *FEA_VISUALIZATION
                 description: Visualization settings for this beam mesh
               output_nodes:
                 description: |
                   Beam nodes included in the simulation output (if output is enabled): either `all` or a
-                  list of node indices. Nodes are numbered from 1 (at `start_point`) to `num_elements + 1`
-                  (at `end_point`). The output includes node positions and velocities, as well as node
-                  orientations and angular velocities (EULER beams) or node slopes (ANCF_CABLE beams).
+                  list of node indices. Nodes are numbered from 1 (at `start_point`) to the number of nodes
+                  (at `end_point`): `2 * num_elements + 1` for ANCF_3333, `num_elements + spline_order` for
+                  IGA (spline control points), and `num_elements + 1` for all other types. The output
+                  includes node positions and velocities, as well as node orientations and angular
+                  velocities (EULER, IGA, and TIMOSHENKO beams) or the first node slope vector (ANCF beams).
                   By default, no beam nodes are included in output.
                 oneOf:
                   - type: string
