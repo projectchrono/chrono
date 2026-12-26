@@ -1,0 +1,12 @@
+chrono-version: 11.0
+
+contact_method: SMC
+
+integrator:
+  type: Euler_implicit_linearized
+  time_step: 2e-3
+
+solver:
+  type: SPARSE_LU
+  lock_sparsity_pattern: true
+  use_sparsity_pattern_learner: true

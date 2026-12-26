@@ -1,0 +1,24 @@
+chrono-version: 11.0
+type: MBS
+
+model:  "model_beams.yaml"
+
+solver: "solver_beams.yaml"
+
+simulation:
+  end_time: 10
+  enforce_realtime: true
+  
+output:
+  format: HDF5
+  mode: SERIES
+  fps: 20
+
+visualization:
+  type: Model_file
+  render_fps: 120
+  enable_shadows: true
+  camera:
+    vertical: Z
+    location: [2.2, -2.0, 0.6]
+    target: [0.5, -0.1, 0]

@@ -262,8 +262,9 @@ A YAML MBS model can now use all beam types listed in its schema: `EULER`, `TIMO
 - `EULER`, `TIMOSHENKO` and `IGA` beams use sections of type `EULER_SIMPLE`, `TIMOSHENKO` and `COSSERAT`, respectively. A section is circular, rectangular, or defined by its area properties.
 - `ANCF_3243` and `ANCF_3333` beams use a material of type `BEAM_ANCF` and the `section_dimensions` of the beam.
 - All these beams require the `up` direction, which is the Y axis of the cross-section.
+- Beams can be connected to bodies (`NODE_FRAME` constraints, for all beam types) and to each other (new `NODE_NODE` constraints). With the option `lock_rotation`, a beam is clamped to the body or welded to the other beam.
 
-See the documentation of the YAML schema for MBS models.
+See `data/yaml/fea/model_beams.yaml` and the documentation of the YAML schema for MBS models.
 
 ## [Added] Soil settling and initial soil pressure for CRM terrain
 

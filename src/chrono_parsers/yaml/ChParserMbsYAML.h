@@ -486,13 +486,14 @@ class ChApiParsers ChParserMbsYAML : public ChParserYAML {
         FEAConstraintParams();
         void PrintInfo(const std::string& name) const;
 
-        std::vector<std::shared_ptr<ChLinkBase>> constraint;  ///< underlying Chrono constraints (one per instance)
+        std::vector<std::vector<std::shared_ptr<ChLinkBase>>> links;  ///< underlying Chrono constraints (one set per instance)
 
         FEAConstraintType type;             ///< constraint type
         std::pair<std::string, int> node1;  ///< node specification
         std::pair<std::string, int> node2;  ///< node specification (for NODE_NODE)
         std::pair<std::string, int> face;   ///< face specification (for NODE_FACE)
         std::string body;                   ///< body (for NODE_FRAME and NODESLOPE_FRAME)
+        bool lock_rotation;                 ///< also constrain the relative rotation (for NODE_FRAME and NODE_NODE)
         ChVector3d direction;               ///< direction of a NODESLOPE_FRAME constraint (in body frame)
     };
 
@@ -587,6 +588,13 @@ class ChApiParsers ChParserMbsYAML : public ChParserYAML {
 
     /// Find the node with given (0-based) index in the FEA mesh with specified name, in the given model instance.
     std::shared_ptr<fea::ChNodeFEAbase> FindNode(const std::string& mesh_name, int node_index, int model_instance) const;
+
+    /// Create the constraints between an FEA node and a frame (a body or another FEA node).
+    /// The node keeps its current position relative to the frame and, if requested, also its orientation.
+    static std::vector<std::shared_ptr<ChLinkBase>> ConnectNode(std::shared_ptr<fea::ChNodeFEAbase> node, std::shared_ptr<ChBodyFrame> frame, bool lock_rotation);
+
+    /// Create the constraints for a NODE_NODE constraint in the current model instance.
+    std::vector<std::shared_ptr<ChLinkBase>> ConnectNodes(const std::string& name, const FEAConstraintParams& params) const;
 
     /// Create the visualization assets for the FEA meshes in the last model instance.
     void CreateFEAVisualizationAssets();

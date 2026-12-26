@@ -30,6 +30,7 @@
 
 #include "chrono/physics//ChSystemNSC.h"
 #include "chrono/physics//ChSystemSMC.h"
+#include "chrono/physics/ChLinkMate.h"
 #include "chrono/physics/ChLinkMotorLinearPosition.h"
 #include "chrono/physics/ChLinkMotorLinearSpeed.h"
 #include "chrono/physics/ChLinkMotorLinearForce.h"
@@ -1077,6 +1078,8 @@ void ChParserMbsYAML::LoadFEAConstraints(const YAML::Node& fea) {
                 auto node_id = constraints[i]["node"]["index"].as<int>();
                 constraint.node1 = {node_mesh, node_id};
                 constraint.body = constraints[i]["body"].as<std::string>();
+                if (constraints[i]["lock_rotation"])
+                    constraint.lock_rotation = constraints[i]["lock_rotation"].as<bool>();
                 break;
             }
             case FEAConstraintType::NODESLOPE_FRAME: {
@@ -1099,6 +1102,8 @@ void ChParserMbsYAML::LoadFEAConstraints(const YAML::Node& fea) {
                 auto node2_mesh = constraints[i]["node2"]["mesh"].as<std::string>();
                 auto node2_id = constraints[i]["node2"]["index"].as<int>();
                 constraint.node2 = {node2_mesh, node2_id};
+                if (constraints[i]["lock_rotation"])
+                    constraint.lock_rotation = constraints[i]["lock_rotation"].as<bool>();
                 break;
             }
             case FEAConstraintType::NODE_FACE: {
@@ -1369,6 +1374,92 @@ std::shared_ptr<fea::ChNodeFEAxyzrot> ChParserMbsYAML::FindNodeXYZrot(const std:
         throw std::runtime_error("Incorrect FEA node type");
     }
     return node;
+}
+
+std::vector<std::shared_ptr<ChLinkBase>> ChParserMbsYAML::ConnectNode(std::shared_ptr<fea::ChNodeFEAbase> node, std::shared_ptr<ChBodyFrame> frame, bool lock_rotation) {
+    std::vector<std::shared_ptr<ChLinkBase>> links;
+
+    // Node with rotations (EULER, TIMOSHENKO, and IGA beams)
+    if (auto node_xyzrot = std::dynamic_pointer_cast<fea::ChNodeFEAxyzrot>(node)) {
+        std::shared_ptr<ChLinkMateGeneric> link;
+        if (lock_rotation)
+            link = chrono_types::make_shared<ChLinkMateFix>();
+        else
+            link = chrono_types::make_shared<ChLinkMateSpherical>();
+        link->Initialize(node_xyzrot, frame, ChFramed(node_xyzrot->GetPos(), node_xyzrot->GetRot()));
+        links.push_back(link);
+        return links;
+    }
+
+    // ANCF node
+    auto node_xyz = std::dynamic_pointer_cast<fea::ChNodeFEAxyz>(node);
+    ChAssertAlways(node_xyz);
+    auto link = chrono_types::make_shared<fea::ChLinkNodeFrame>();
+    link->Initialize(node_xyz, frame);
+    links.push_back(link);
+
+    if (lock_rotation) {
+        // Fix the directions of the slope vectors in the cross-section, which leaves shear deformation free.
+        // The nodes of a cable have only the slope vector along its axis.
+        std::vector<int> slopes;
+        if (std::dynamic_pointer_cast<fea::ChNodeFEAxyzDDD>(node))
+            slopes = {2, 3};
+        else if (std::dynamic_pointer_cast<fea::ChNodeFEAxyzDD>(node))
+            slopes = {1, 2};
+        else
+            slopes = {1};
+
+        auto node_xyzD = std::dynamic_pointer_cast<fea::ChNodeFEAxyzD>(node);
+        ChAssertAlways(node_xyzD);
+        for (int slope : slopes) {
+            auto slope_link = chrono_types::make_shared<fea::ChLinkNodeSlopeFrame>();
+            slope_link->Initialize(node_xyzD, frame, nullptr, slope);
+            links.push_back(slope_link);
+        }
+    }
+
+    return links;
+}
+
+std::vector<std::shared_ptr<ChLinkBase>> ChParserMbsYAML::ConnectNodes(const std::string& name, const FEAConstraintParams& params) const {
+    auto node1 = FindNode(params.node1.first, params.node1.second - 1, m_crt_instance);
+    auto node2 = FindNode(params.node2.first, params.node2.second - 1, m_crt_instance);
+    auto node1_xyzrot = std::dynamic_pointer_cast<fea::ChNodeFEAxyzrot>(node1);
+    auto node2_xyzrot = std::dynamic_pointer_cast<fea::ChNodeFEAxyzrot>(node2);
+    auto node1_xyz = std::dynamic_pointer_cast<fea::ChNodeFEAxyz>(node1);
+    auto node2_xyz = std::dynamic_pointer_cast<fea::ChNodeFEAxyz>(node2);
+
+    if (node1 == node2) {
+        cerr << "[ChParserMbsYAML::ConnectNodes] Error: FEA constraint '" << name << "' connects a node to itself" << endl;
+        throw std::runtime_error("Invalid FEA constraint");
+    }
+
+    // The nodes must be at the same location, up to round-off errors relative to the size of the beams
+    auto pos1 = node1_xyzrot ? node1_xyzrot->GetPos() : node1_xyz->GetPos();
+    auto pos2 = node2_xyzrot ? node2_xyzrot->GetPos() : node2_xyz->GetPos();
+    const auto& beam1 = m_beam_params.at(params.node1.first);
+    const auto& beam2 = m_beam_params.at(params.node2.first);
+    double length = std::max((beam1.end - beam1.start).Length(), (beam2.end - beam2.start).Length());
+    double distance = (pos1 - pos2).Length();
+    if (distance > 1e-6 * length) {
+        cerr << "[ChParserMbsYAML::ConnectNodes] Error: the nodes connected by FEA constraint '" << name << "' are at different locations, " << distance << " apart" << endl;
+        throw std::runtime_error("Invalid FEA constraint");
+    }
+
+    // A node with rotations is also a frame
+    if (node2_xyzrot)
+        return ConnectNode(node1, node2_xyzrot, params.lock_rotation);
+    if (node1_xyzrot)
+        return ConnectNode(node2, node1_xyzrot, params.lock_rotation);
+
+    // Two ANCF nodes
+    if (params.lock_rotation) {
+        cerr << "[ChParserMbsYAML::ConnectNodes] Error: FEA constraint '" << name << "' cannot lock the relative rotation of two nodes of ANCF beams" << endl;
+        throw std::runtime_error("Invalid FEA constraint");
+    }
+    auto link = chrono_types::make_shared<fea::ChLinkNodeNode>();
+    link->Initialize(node1_xyz, node2_xyz);
+    return {link};
 }
 
 #endif
@@ -1749,14 +1840,13 @@ int ChParserMbsYAML::Populate(ChSystem& sys, const ChFramed& model_frame, const 
         cout << "create FEA constraints...                " << m_fea_constraint_params.size() << endl;
 
     for (auto& item : m_fea_constraint_params) {
+        std::vector<std::shared_ptr<ChLinkBase>> links;
+
         switch (item.second.type) {
             case FEAConstraintType::NODE_FRAME: {
-                auto node = FindNodeXYZ(item.second.node1.first, item.second.node1.second - 1);
+                auto node = FindNode(item.second.node1.first, item.second.node1.second - 1, m_crt_instance);
                 auto body = FindBodyByName(item.second.body);
-                auto constraint = chrono_types::make_shared<fea::ChLinkNodeFrame>();
-                constraint->Initialize(node, body);
-                sys.Add(constraint);
-                item.second.constraint.push_back(constraint);
+                links = ConnectNode(node, body, item.second.lock_rotation);
                 break;
             }
             case FEAConstraintType::NODESLOPE_FRAME: {
@@ -1766,13 +1856,11 @@ int ChParserMbsYAML::Populate(ChSystem& sys, const ChFramed& model_frame, const 
                 auto constraint = chrono_types::make_shared<fea::ChLinkNodeSlopeFrame>();
                 constraint->Initialize(std::static_pointer_cast<fea::ChNodeFEAxyzD>(node), body);
                 constraint->SetDirectionInBodyCoords(dir);
-                sys.Add(constraint);
-                item.second.constraint.push_back(constraint);
+                links.push_back(constraint);
                 break;
             }
             case FEAConstraintType::NODE_NODE: {
-                //// TODO
-                throw std::runtime_error("NOT YET IMPLEMENTED");
+                links = ConnectNodes(item.first, item.second);
                 break;
             }
             case FEAConstraintType::NODE_FACE: {
@@ -1781,6 +1869,12 @@ int ChParserMbsYAML::Populate(ChSystem& sys, const ChFramed& model_frame, const 
                 break;
             }
         }
+
+        for (auto& link : links) {
+            link->SetName(model_prefix + item.first);
+            sys.Add(link);
+        }
+        item.second.links.push_back(links);
     }
 
 #endif
@@ -1841,9 +1935,10 @@ void ChParserMbsYAML::Depopulate(ChSystem& sys, int instance_index) {
 
 #ifdef CHRONO_FEA
     for (auto& item : m_fea_constraint_params) {
-        ChAssertAlways(item.second.constraint.size() > instance_index);
-        sys.Remove(item.second.constraint[instance_index]);
-        item.second.constraint.erase(item.second.constraint.begin() + instance_index);
+        ChAssertAlways(item.second.links.size() > instance_index);
+        for (auto& link : item.second.links[instance_index])
+            sys.Remove(link);
+        item.second.links.erase(item.second.links.begin() + instance_index);
     }
 
     for (auto& item : m_beam_params) {
@@ -2321,7 +2416,7 @@ void ChParserMbsYAML::MotorParams::PrintInfo(const std::string& name) const {
 
 ChParserMbsYAML::FEABeamParams::FEABeamParams() : type(FEABeamType::EULER), up(VECT_Y), num_elements(0), spline_order(3), struct_damping(0), output_all_nodes(false) {}
 
-ChParserMbsYAML::FEAConstraintParams::FEAConstraintParams() : type(FEAConstraintType::NODE_NODE) {}
+ChParserMbsYAML::FEAConstraintParams::FEAConstraintParams() : type(FEAConstraintType::NODE_NODE), lock_rotation(false) {}
 
 void ChParserMbsYAML::FEABeamParams::PrintInfo(const std::string& name) const {
     std::string type_str;
@@ -2390,9 +2485,9 @@ void ChParserMbsYAML::FEAConstraintParams::PrintInfo(const std::string& name) co
 
     switch (type) {
         case FEAConstraintType::NODE_FRAME:
-            type_str = "node - body";
             cout << "     node:         " << node1.second << " on " << node1.first << endl;
             cout << "     body:         " << body << endl;
+            cout << "     lock rotation? " << std::boolalpha << lock_rotation << endl;
             break;
         case FEAConstraintType::NODESLOPE_FRAME:
             cout << "     node:         " << node1.second << " on " << node1.first << endl;
@@ -2402,6 +2497,7 @@ void ChParserMbsYAML::FEAConstraintParams::PrintInfo(const std::string& name) co
         case FEAConstraintType::NODE_NODE:
             cout << "     node1:        " << node1.second << " on " << node1.first << endl;
             cout << "     node2:        " << node2.second << " on " << node2.first << endl;
+            cout << "     lock rotation? " << std::boolalpha << lock_rotation << endl;
             break;
         case FEAConstraintType::NODE_FACE:
             cout << "     node:         " << node1.second << " on " << node1.first << endl;

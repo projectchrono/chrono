@@ -452,8 +452,8 @@ This object requires the Chrono::FEA module; in a build without it, the entire `
 | `constraints` | Array of constraints involving FEA nodes | array | -- | No | -- |
 
 Note that FEA support in the YAML parser is still partial.
-All beam element types are implemented, but of the FEA material types only `BEAM_ANCF` is implemented, shell elements are
-not implemented, and of the FEA constraint types only `NODE_FRAME` and `NODESLOPE_FRAME` are implemented, for ANCF beams.
+All beam element types are implemented, but of the FEA material types only `BEAM_ANCF` is implemented, and shell elements
+and `NODE_FACE` constraints are not implemented.
 Specifying an unimplemented type raises a run-time error.
 
 #### Beam sections
@@ -553,9 +553,26 @@ Each entry of `constraints` specifies the following properties:
 | `body_direction` | Direction on the body to which the node slope is constrained, in the body frame | array[3] | -- | Yes, for `NODESLOPE_FRAME` | -- |
 | `node1` | First constrained node | object | -- | Yes, for `NODE_NODE` | -- |
 | `node2` | Second constrained node | object | -- | Yes, for `NODE_NODE` | -- |
+| `lock_rotation` | Whether to constrain also the relative rotation (`NODE_FRAME` and `NODE_NODE`) | boolean | -- | No | `false` |
 
-`NODE_FRAME` connects a node to a body, `NODESLOPE_FRAME` constrains the direction of the node slope (gradient), and
-`NODE_NODE` connects two FEA nodes.
+The constraint types are:
+- `NODE_FRAME` connects a node to a body. The node stays at its initial location relative to the body. With
+  `lock_rotation`, the beam is clamped to the body at that node.
+- `NODE_NODE` connects two nodes, which must be at the same location. With `lock_rotation`, the two beams keep their
+  relative orientation at these nodes, as if they were welded. The beams can be of different types, but `lock_rotation`
+  is not available if both are ANCF beams (`ANCF_CABLE`, `ANCF_3243`, or `ANCF_3333`).
+- `NODESLOPE_FRAME` constrains only the direction of the first slope vector of a node of an ANCF beam (see above), without
+  connecting the node to the body.
+
+What `lock_rotation` constrains depends on the beam type, because their nodes have different coordinates:
+
+| Beam type | Constrained with `lock_rotation` |
+|-----------|----------------------------------|
+| `EULER`, `TIMOSHENKO`, `IGA` | rotation of the node, and with it of the cross-section |
+| `ANCF_3243`, `ANCF_3333` | directions of the two slope vectors in the cross-section |
+| `ANCF_CABLE` | direction of the cable axis; the twist about this axis is not constrained |
+
+Of the nodes of an `IGA` beam, connect only the first and the last one: the other nodes are control points of the spline.
 
 A node reference (`node`, `node1`, `node2`) is an object with the following properties, both required:
 
@@ -592,6 +609,10 @@ The `glyphs` key, if present, specifies the following properties:
 Below is an example of a model with ANCF cable elements:
 
 \include data/yaml/fea/model_cables.yaml
+
+The next example is a model with all types of beams, clamped to the ground and connected to each other:
+
+\include data/yaml/fea/model_beams.yaml
 
 ## YAML schema
 
