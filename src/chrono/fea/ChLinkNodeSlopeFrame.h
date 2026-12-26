@@ -29,9 +29,10 @@ namespace fea {
 /// @addtogroup fea_constraints
 /// @{
 
-/// Constraint between the direction of a FEA node of ChNodeFEAxyzD class, and a ChBodyFrame (frame).
-/// The D direction of the ChNodeFEAxyzD is enforced to stay parallel to a given direction associated to the
-/// ChBodyFrame.
+/// Constraint between the direction of a slope vector of an ANCF node and a ChBodyFrame (frame).
+/// The slope vector is enforced to stay parallel to a given direction associated to the ChBodyFrame; its magnitude is not
+/// constrained. By default, this is the first slope vector of the node. To constrain several slope vectors of the same
+/// node, use one constraint for each.
 class ChApi ChLinkNodeSlopeFrame : public ChLinkBase {
   public:
     ChLinkNodeSlopeFrame();
@@ -54,16 +55,22 @@ class ChApi ChLinkNodeSlopeFrame : public ChLinkBase {
     ChFrame<> GetFrameNodeAbs() const;
 
     /// Initialize this constraint, given the node and body frame to join.
-    /// The constrained direction is the actual direction of the node (unless
+    /// The constrained direction is the actual direction of the slope vector (unless
     /// otherwise defined, using the optional 'dir' parameter).
+    /// The second slope vector requires a node of type ChNodeFEAxyzDD or ChNodeFEAxyzDDD, and the third one a node of type
+    /// ChNodeFEAxyzDDD; an exception is thrown if the node does not have the specified slope vector.
     /// Note: the node and body must belong to the same ChSystem.
-    virtual int Initialize(std::shared_ptr<ChNodeFEAxyzD> node,  ///< xyzD node to join (with the direction)
+    virtual int Initialize(std::shared_ptr<ChNodeFEAxyzD> node,  ///< ANCF node to join (with the direction)
                            std::shared_ptr<ChBodyFrame> body,    ///< body (frame) to join
-                           ChVector3d* dir = nullptr             ///< direction in absolute coordinates
+                           ChVector3d* dir = nullptr,            ///< direction in absolute coordinates
+                           int slope = 1                         ///< constrained slope vector (1, 2, or 3)
     );
 
-    /// Get the connected xyzD node (point).
+    /// Get the connected ANCF node (point).
     virtual std::shared_ptr<ChNodeFEAxyzD> GetConstrainedNode() { return m_node; }
+
+    /// Get the constrained slope vector of the node (1, 2, or 3).
+    int GetConstrainedSlope() const { return m_slope; }
 
     /// Get the connected body (frame).
     virtual std::shared_ptr<ChBodyFrame> GetConstrainedBodyFrame() { return m_body; }
@@ -128,6 +135,9 @@ class ChApi ChLinkNodeSlopeFrame : public ChLinkBase {
     virtual void ConstraintsFetch_react(double factor = 1.) override;
 
   private:
+    /// Get the current value of the constrained slope vector.
+    const ChVector3d& GetSlopeVector() const;
+
     ChVector3d m_react;
 
     // used as an interface to the solver.
@@ -136,9 +146,10 @@ class ChApi ChLinkNodeSlopeFrame : public ChLinkBase {
 
     std::shared_ptr<fea::ChNodeFEAxyzD> m_node;
     std::shared_ptr<ChBodyFrame> m_body;
+    int m_slope;  // constrained slope vector (1, 2, or 3)
 
     // Coordinate system, attached to the body, whose X direction is
-    // constrained to remain parallel to the node's D direction.
+    // constrained to remain parallel to the slope vector of the node.
     ChCoordsys<> m_csys;
 
     /// Get the link frame 1, on the connected node, expressed in the absolute frame.

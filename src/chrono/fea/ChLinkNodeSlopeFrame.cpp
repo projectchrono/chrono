@@ -12,9 +12,12 @@
 // Authors: Alessandro Tasora, Radu Serban
 // =============================================================================
 
+#include <stdexcept>
+
 #include "chrono/physics/ChIndexedNodes.h"
 #include "chrono/physics/ChSystem.h"
 #include "chrono/fea/ChLinkNodeSlopeFrame.h"
+#include "chrono/fea/ChNodeFEAxyzDDD.h"
 
 namespace chrono {
 namespace fea {
@@ -22,10 +25,11 @@ namespace fea {
 // Register into the object factory, to enable run-time dynamic creation and persistence
 CH_FACTORY_REGISTER(ChLinkNodeSlopeFrame)
 
-ChLinkNodeSlopeFrame::ChLinkNodeSlopeFrame() : m_react(VNULL), m_csys(CSYSNORM) {}
+ChLinkNodeSlopeFrame::ChLinkNodeSlopeFrame() : m_react(VNULL), m_slope(1), m_csys(CSYSNORM) {}
 
 ChLinkNodeSlopeFrame::ChLinkNodeSlopeFrame(const ChLinkNodeSlopeFrame& other) : ChLinkBase(other) {
     m_react = other.m_react;
+    m_slope = other.m_slope;
     m_csys = other.m_csys;
 }
 
@@ -47,21 +51,45 @@ void ChLinkNodeSlopeFrame::SetDirectionInAbsoluteCoords(const ChVector3d& dir_ab
     SetDirectionInBodyCoords(dir_loc);
 }
 
-int ChLinkNodeSlopeFrame::Initialize(std::shared_ptr<ChNodeFEAxyzD> node,
-                                     std::shared_ptr<ChBodyFrame> body,
-                                     ChVector3d* dir) {
+int ChLinkNodeSlopeFrame::Initialize(std::shared_ptr<ChNodeFEAxyzD> node, std::shared_ptr<ChBodyFrame> body, ChVector3d* dir, int slope) {
     assert(node && body);
+
+    ChVariables* slope_variables = nullptr;
+    if (slope == 1) {
+        slope_variables = &node->VariablesSlope1();
+    } else if (slope == 2) {
+        if (auto node_DD = std::dynamic_pointer_cast<ChNodeFEAxyzDD>(node))
+            slope_variables = &node_DD->VariablesSlope2();
+    } else if (slope == 3) {
+        if (auto node_DDD = std::dynamic_pointer_cast<ChNodeFEAxyzDDD>(node))
+            slope_variables = &node_DDD->VariablesSlope3();
+    }
+    if (!slope_variables)
+        throw std::invalid_argument("ChLinkNodeSlopeFrame: the node does not have the specified slope vector.");
 
     m_body = body;
     m_node = node;
+    m_slope = slope;
 
-    constraint1.SetVariables(&(node->VariablesSlope1()), &(body->Variables()));
-    constraint2.SetVariables(&(node->VariablesSlope1()), &(body->Variables()));
+    constraint1.SetVariables(slope_variables, &(body->Variables()));
+    constraint2.SetVariables(slope_variables, &(body->Variables()));
 
-    ChVector3d dir_abs = dir ? *dir : node->GetSlope1();
+    ChVector3d dir_abs = dir ? *dir : GetSlopeVector();
     SetDirectionInAbsoluteCoords(dir_abs);
 
     return true;
+}
+
+const ChVector3d& ChLinkNodeSlopeFrame::GetSlopeVector() const {
+    // The type of the node was checked at initialization
+    switch (m_slope) {
+        case 2:
+            return static_cast<const ChNodeFEAxyzDD*>(m_node.get())->GetSlope2();
+        case 3:
+            return static_cast<const ChNodeFEAxyzDDD*>(m_node.get())->GetSlope3();
+        default:
+            return m_node->GetSlope1();
+    }
 }
 
 void ChLinkNodeSlopeFrame::Update(double time, UpdateFlags update_flags) {
@@ -73,7 +101,7 @@ void ChLinkNodeSlopeFrame::Update(double time, UpdateFlags update_flags) {
 
 ChVectorDynamic<> ChLinkNodeSlopeFrame::GetConstraintViolation() const {
     ChMatrix33<> Arw = m_csys.rot >> m_body->GetRot();
-    ChVector3d res = Arw.transpose() * m_node->GetSlope1();
+    ChVector3d res = Arw.transpose() * GetSlopeVector();
     ChVectorN<double, 2> C;
     C(0) = res.y();
     C(1) = res.z();
@@ -86,7 +114,7 @@ ChVector3d ChLinkNodeSlopeFrame::GetReactionOnBody() const {
     ChMatrix33<> C(m_csys.rot);
 
     // (A^T*d)  and  ~(A^T*d)
-    ChVector3d z = A.transpose() * m_node->GetSlope1();
+    ChVector3d z = A.transpose() * GetSlopeVector();
     ChStarMatrix33<> ztilde(z);
 
     // Constraint Jacobians  PhiQ = C^T * ~(A^T*d)
@@ -134,7 +162,7 @@ void ChLinkNodeSlopeFrame::IntLoadConstraint_C(const unsigned int off_L,  // off
         return;
 
     ChMatrix33<> Arw = m_csys.rot >> m_body->GetRot();
-    ChVector3d cres = c * (Arw.transpose() * m_node->GetSlope1());
+    ChVector3d cres = c * (Arw.transpose() * GetSlopeVector());
 
     if (do_clamp) {
         cres.y() = std::min(std::max(cres.y(), -recovery_clamp), recovery_clamp);
@@ -192,7 +220,7 @@ void ChLinkNodeSlopeFrame::ConstraintsBiLoad_C(double factor, double recovery_cl
     //	return;
 
     ChMatrix33<> Arw = m_csys.rot >> m_body->GetRot();
-    ChVector3d res = Arw.transpose() * m_node->GetSlope1();
+    ChVector3d res = Arw.transpose() * GetSlopeVector();
 
     constraint1.SetRightHandSide(constraint1.GetRightHandSide() + factor * res.y());
     constraint2.SetRightHandSide(constraint2.GetRightHandSide() + factor * res.z());
@@ -211,7 +239,7 @@ void ChLinkNodeSlopeFrame::LoadConstraintJacobians() {
     ChMatrix33<> Aro(m_csys.rot);
     ChMatrix33<> Arw(m_csys.rot >> m_body->GetRot());
 
-    ChVector3d Zo = Aow.transpose() * m_node->GetSlope1();
+    ChVector3d Zo = Aow.transpose() * GetSlopeVector();
 
     ChStarMatrix33<> ztilde(Zo);
 
