@@ -240,6 +240,7 @@ void DPCapPress(const std::string& out_dir) {
     my_mesh->AddContactSurface(my_contactsurface);
 
     ChMatrixNM<double, 9, 8> CCPInitial;
+    CCPInitial.setZero();
     for (int k = 0; k < 8; k++) {
         CCPInitial(0, k) = 1;
         CCPInitial(4, k) = 1;
@@ -553,6 +554,7 @@ void ShellBrickContact(const std::string& out_dir) {
 
     // Set reference initial strain tensor for plasticity (initial state, undeformed).
     ChMatrixNM<double, 9, 8> CCPInitial;
+    CCPInitial.setZero();
     for (int k = 0; k < 8; k++) {
         CCPInitial(0, k) = 1;
         CCPInitial(4, k) = 1;
@@ -897,6 +899,7 @@ void SimpleBoxContact(const std::string& out_dir) {
 
     // Set initial configuration as elastic (plastic deformation gradient is identity)
     ChMatrixNM<double, 9, 8> CCPInitial;
+    CCPInitial.setZero();
     for (int k = 0; k < 8; k++) {
         CCPInitial(0, k) = 1;
         CCPInitial(4, k) = 1;
@@ -1183,6 +1186,7 @@ void SoilBin(const std::string& out_dir) {
     my_surfacematerial->SetGn(0.2e2);  // 0.2e4
     my_surfacematerial->SetGt(0.2e2);  // 0.2e4
     ChMatrixNM<double, 9, 8> CCPInitial;
+    CCPInitial.setZero();
     for (int k = 0; k < 8; k++) {
         CCPInitial(0, k) = 1;
         CCPInitial(4, k) = 1;
@@ -1508,6 +1512,7 @@ void AxialDynamics(const std::string& out_dir) {
     material->SetPoissonRatio(nu.x());
 
     ChMatrixNM<double, 9, 8> CCPInitial;
+    CCPInitial.setZero();
     for (int k = 0; k < 8; k++) {
         CCPInitial(0, k) = 1;
         CCPInitial(4, k) = 1;

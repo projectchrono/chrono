@@ -145,11 +145,10 @@ void FEATerrain::Initialize(const ChVector3d& start_point,
     }
     for (int iz = 0; iz < numDiv_z; iz++) {
         for (int iy = 0; iy < N_y; iy++) {
-            auto sidenode = std::dynamic_pointer_cast<ChNodeFEAxyz>(m_mesh->GetNode((iy + iz * N_y) * N_y));
+            auto sidenode = std::dynamic_pointer_cast<ChNodeFEAxyz>(m_mesh->GetNode(iz * N_x * N_y + iy * N_x));
             sidenode->SetFixed(true);
 
-            auto farsidenode =
-                std::dynamic_pointer_cast<ChNodeFEAxyz>(m_mesh->GetNode(numDiv_x + iz * N_x * N_y + iy * N_y));
+            auto farsidenode = std::dynamic_pointer_cast<ChNodeFEAxyz>(m_mesh->GetNode(numDiv_x + iz * N_x * N_y + iy * N_x));
             farsidenode->SetFixed(true);
         }
     }
@@ -171,6 +170,7 @@ void FEATerrain::Initialize(const ChVector3d& start_point,
 
     // Initial plastic deformation tensor: Initially identity (elastic).
     ChMatrixNM<double, 9, 8> CCPInitial;
+    CCPInitial.setZero();
     for (int k = 0; k < 8; k++) {
         CCPInitial(0, k) = 1;
         CCPInitial(4, k) = 1;
