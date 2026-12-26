@@ -94,8 +94,7 @@ static std::vector<Orientation> GetOrientations() {
         {"rotated 30 deg about global Z", ChMatrix33<>(QuatFromAngleZ(30 * CH_DEG_TO_RAD))},
         {"rotated 90 deg about global X", ChMatrix33<>(QuatFromAngleX(90 * CH_DEG_TO_RAD))},
         {"rotated 45 deg about global Y", ChMatrix33<>(QuatFromAngleY(45 * CH_DEG_TO_RAD))},
-        {"rotated 37 deg about (0.3,-0.5,0.8)",
-         ChMatrix33<>(QuatFromAngleAxis(37 * CH_DEG_TO_RAD, ChVector3d(0.3, -0.5, 0.8).GetNormalized()))},
+        {"rotated 37 deg about (0.3,-0.5,0.8)", ChMatrix33<>(QuatFromAngleAxis(37 * CH_DEG_TO_RAD, ChVector3d(0.3, -0.5, 0.8).GetNormalized()))},
     };
 }
 
@@ -170,10 +169,7 @@ static void DeformedState(double amplitude, Coords& q, Coords& q_dt) {
 // configuration; SetState then sets the current configuration and the nodal velocities.
 class SingleElement {
   public:
-    SingleElement(const Coords& q_ref,
-                  StrainFormulation strain,
-                  double alpha,
-                  const ChVector3d& dimensions = ChVector3d(len_x, len_y, len_z)) {
+    SingleElement(const Coords& q_ref, StrainFormulation strain, double alpha, const ChVector3d& dimensions = ChVector3d(len_x, len_y, len_z)) {
         m_sys.SetGravitationalAcceleration(VNULL);
         auto mesh = chrono_types::make_shared<ChMesh>();
         mesh->SetAutomaticGravity(false);
@@ -187,8 +183,7 @@ class SingleElement {
         mesh->AddNode(m_central);
 
         m_element = chrono_types::make_shared<ChElementHexaANCF_3813_9>();
-        m_element->SetNodes(m_nodes[0], m_nodes[1], m_nodes[2], m_nodes[3], m_nodes[4], m_nodes[5], m_nodes[6],
-                            m_nodes[7], m_central);
+        m_element->SetNodes(m_nodes[0], m_nodes[1], m_nodes[2], m_nodes[3], m_nodes[4], m_nodes[5], m_nodes[6], m_nodes[7], m_central);
         m_element->SetDimensions(dimensions);
         m_element->SetMaterial(chrono_types::make_shared<ChContinuumElastic>(young, poisson, density));
         m_element->SetAlphaDamp(alpha);
@@ -261,10 +256,8 @@ static Errors RotationErrors(const ElementResponse& rotated, const ElementRespon
     ChMatrixDynamic<> B = BlockDiagonal(R);
     Errors e;
     e.Fi = (rotated.Fi - B * reference.Fi).lpNorm<Eigen::Infinity>() / reference.Fi.lpNorm<Eigen::Infinity>();
-    e.K = (rotated.K - B * reference.K * B.transpose()).lpNorm<Eigen::Infinity>() /
-          reference.K.lpNorm<Eigen::Infinity>();
-    e.D = (rotated.D - B * reference.D * B.transpose()).lpNorm<Eigen::Infinity>() /
-          reference.D.lpNorm<Eigen::Infinity>();
+    e.K = (rotated.K - B * reference.K * B.transpose()).lpNorm<Eigen::Infinity>() / reference.K.lpNorm<Eigen::Infinity>();
+    e.D = (rotated.D - B * reference.D * B.transpose()).lpNorm<Eigen::Infinity>() / reference.D.lpNorm<Eigen::Infinity>();
     return e;
 }
 
@@ -368,8 +361,7 @@ static void CheckUniaxialStretch(StrainFormulation strain) {
     double lambda = young * poisson / ((1 + poisson) * (1 - 2 * poisson));  // Pa
     double mu = young / (2 * (1 + poisson));                                // Pa
     // First Piola-Kirchhoff stress P_11 (Pa) and the axial force on the face (N)
-    double P11 = (strain == StrainFormulation::GreenLagrange) ? s * (lambda + 2 * mu) * (s * s - 1) / 2
-                                                                : (lambda + 2 * mu) * std::log(s) / s;
+    double P11 = (strain == StrainFormulation::GreenLagrange) ? s * (lambda + 2 * mu) * (s * s - 1) / 2 : (lambda + 2 * mu) * std::log(s) / s;
     double expected = P11 * len_y * len_z;
 
     Coords q = ReferenceCoords();
@@ -460,8 +452,7 @@ static void CheckGeometricStiffness(StrainFormulation strain) {
             ChVectorDynamic<> expected = -W * response.Fi;
             ChVectorDynamic<> K_W_q = response.K * (W * q_vec);
             double error = (K_W_q - expected).lpNorm<Eigen::Infinity>() / expected.lpNorm<Eigen::Infinity>();
-            EXPECT_LT(error, 1e-8) << FormulationName(strain) << ", element " << orientation.name
-                                   << ", rotation about the global axis (" << axis << ")";
+            EXPECT_LT(error, 1e-8) << FormulationName(strain) << ", element " << orientation.name << ", rotation about the global axis (" << axis << ")";
         }
     }
 }
