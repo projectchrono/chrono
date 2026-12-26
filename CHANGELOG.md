@@ -263,6 +263,7 @@ A YAML MBS model can now use all beam types listed in its schema: `EULER`, `TIMO
 - `ANCF_3243` and `ANCF_3333` beams use a material of type `BEAM_ANCF` and the `section_dimensions` of the beam.
 - All these beams require the `up` direction, which is the Y axis of the cross-section.
 - Beams can be connected to bodies (`NODE_FRAME` constraints, for all beam types) and to each other (new `NODE_NODE` constraints). With the option `lock_rotation`, a beam is clamped to the body or welded to the other beam.
+- A beam can start in motion: with the rigid motion of a body (`initial_velocity_body`), or with given linear and angular velocities.
 
 See `data/yaml/fea/model_beams.yaml` and the documentation of the YAML schema for MBS models.
 

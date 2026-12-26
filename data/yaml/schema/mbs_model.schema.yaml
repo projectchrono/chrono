@@ -1024,6 +1024,22 @@ model:
                 type: integer
                 description: Order of the spline (IGA type; default 3)
                 minimum: 1
+              initial_velocity_body:
+                type: string
+                description: |
+                  Name of a body; the beam starts with the rigid motion that this body has at the
+                  start of the simulation. Cannot be combined with `initial_linear_velocity` or
+                  `initial_angular_velocity`.
+              initial_linear_velocity:
+                <<: *VECTOR3D
+                description: Initial linear velocity of the beam at `start_point`, in the model frame
+                default: [0, 0, 0]
+              initial_angular_velocity:
+                <<: *VECTOR3D
+                description: |
+                  Initial angular velocity of the beam (as a rigid body), in the model frame and in
+                  radians per unit of time
+                default: [0, 0, 0]
               visualization:
                 <<: *FEA_VISUALIZATION
                 description: Visualization settings for this beam mesh

@@ -471,6 +471,9 @@ class ChApiParsers ChParserMbsYAML : public ChParserYAML {
         int spline_order;                          ///< spline order (IGA only)
         ChVector2d section_dimensions;             ///< cross-section dimensions, along its Y and Z axes (ANCF_3243 and ANCF_3333 only)
         double struct_damping;                     ///< structural damping coefficient (ANCF_3243 and ANCF_3333 only)
+        std::string velocity_body;                 ///< body whose rigid motion defines the initial velocities (empty: use lin_vel and ang_vel)
+        ChVector3d lin_vel;                        ///< initial linear velocity of the start point (in the model frame)
+        ChVector3d ang_vel;                        ///< initial angular velocity (in the model frame)
         ChVisualShapeFEA::Settings visualization;  ///< run-time visualization settings
         bool output_all_nodes;                     ///< include all beam nodes in output
         std::vector<int> output_nodes;             ///< beam nodes included in output (1-based indices)
@@ -588,6 +591,10 @@ class ChApiParsers ChParserMbsYAML : public ChParserYAML {
 
     /// Find the node with given (0-based) index in the FEA mesh with specified name, in the given model instance.
     std::shared_ptr<fea::ChNodeFEAbase> FindNode(const std::string& mesh_name, int node_index, int model_instance) const;
+
+    /// Set the velocities of the nodes of an FEA mesh to those of a rigid motion.
+    /// The motion is given by the velocity of a reference point and the angular velocity, all expressed in the absolute frame.
+    static void SetRigidMotion(fea::ChMesh& mesh, const ChVector3d& point, const ChVector3d& lin_vel, const ChVector3d& ang_vel);
 
     /// Create the constraints between an FEA node and a frame (a body or another FEA node).
     /// The node keeps its current position relative to the frame and, if requested, also its orientation.

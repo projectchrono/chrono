@@ -980,6 +980,17 @@ void ChParserMbsYAML::LoadFEABeams(const YAML::Node& fea) {
                 FEABeamError(name, "the spline order must be positive");
         }
 
+        // Initial velocities: the rigid motion of a body or specified explicitly
+        if (beams[i]["initial_velocity_body"]) {
+            if (beams[i]["initial_linear_velocity"] || beams[i]["initial_angular_velocity"])
+                FEABeamError(name, "'initial_velocity_body' cannot be combined with 'initial_linear_velocity' or 'initial_angular_velocity'");
+            beam.velocity_body = beams[i]["initial_velocity_body"].as<std::string>();
+        }
+        if (beams[i]["initial_linear_velocity"])
+            beam.lin_vel = ReadVector(beams[i]["initial_linear_velocity"]);
+        if (beams[i]["initial_angular_velocity"])
+            beam.ang_vel = ReadVector(beams[i]["initial_angular_velocity"]);
+
         if (beams[i]["visualization"])
             beam.visualization = ChVisualShapeFEA::Settings::Read(beams[i]["visualization"]);
 
@@ -1374,6 +1385,24 @@ std::shared_ptr<fea::ChNodeFEAxyzrot> ChParserMbsYAML::FindNodeXYZrot(const std:
         throw std::runtime_error("Incorrect FEA node type");
     }
     return node;
+}
+
+void ChParserMbsYAML::SetRigidMotion(fea::ChMesh& mesh, const ChVector3d& point, const ChVector3d& lin_vel, const ChVector3d& ang_vel) {
+    for (auto& node : mesh.GetNodes()) {
+        if (auto node_xyzrot = std::dynamic_pointer_cast<fea::ChNodeFEAxyzrot>(node)) {
+            node_xyzrot->SetPosDt(lin_vel + ang_vel.Cross(node_xyzrot->GetPos() - point));
+            node_xyzrot->SetAngVelParent(ang_vel);
+        } else if (auto node_xyz = std::dynamic_pointer_cast<fea::ChNodeFEAxyz>(node)) {
+            node_xyz->SetPosDt(lin_vel + ang_vel.Cross(node_xyz->GetPos() - point));
+            // The slope vectors of an ANCF node rotate with the beam
+            if (auto node_D = std::dynamic_pointer_cast<fea::ChNodeFEAxyzD>(node))
+                node_D->SetSlope1Dt(ang_vel.Cross(node_D->GetSlope1()));
+            if (auto node_DD = std::dynamic_pointer_cast<fea::ChNodeFEAxyzDD>(node))
+                node_DD->SetSlope2Dt(ang_vel.Cross(node_DD->GetSlope2()));
+            if (auto node_DDD = std::dynamic_pointer_cast<fea::ChNodeFEAxyzDDD>(node))
+                node_DDD->SetSlope3Dt(ang_vel.Cross(node_DDD->GetSlope3()));
+        }
+    }
 }
 
 std::vector<std::shared_ptr<ChLinkBase>> ChParserMbsYAML::ConnectNode(std::shared_ptr<fea::ChNodeFEAbase> node, std::shared_ptr<ChBodyFrame> frame, bool lock_rotation) {
@@ -1791,6 +1820,14 @@ int ChParserMbsYAML::Populate(ChSystem& sys, const ChFramed& model_frame, const 
                 );
                 break;
             }
+        }
+
+        // Initial velocities
+        if (!item.second.velocity_body.empty()) {
+            auto body = FindBodyByName(item.second.velocity_body);
+            SetRigidMotion(*mesh, body->GetPos(), body->GetPosDt(), body->GetAngVelParent());
+        } else {
+            SetRigidMotion(*mesh, start, model_frame.TransformDirectionLocalToParent(item.second.lin_vel), model_frame.TransformDirectionLocalToParent(item.second.ang_vel));
         }
 
         sys.AddMesh(mesh);
@@ -2414,7 +2451,8 @@ void ChParserMbsYAML::MotorParams::PrintInfo(const std::string& name) const {
 
 #ifdef CHRONO_FEA
 
-ChParserMbsYAML::FEABeamParams::FEABeamParams() : type(FEABeamType::EULER), up(VECT_Y), num_elements(0), spline_order(3), struct_damping(0), output_all_nodes(false) {}
+ChParserMbsYAML::FEABeamParams::FEABeamParams()
+    : type(FEABeamType::EULER), up(VECT_Y), num_elements(0), spline_order(3), struct_damping(0), lin_vel(VNULL), ang_vel(VNULL), output_all_nodes(false) {}
 
 ChParserMbsYAML::FEAConstraintParams::FEAConstraintParams() : type(FEAConstraintType::NODE_NODE), lock_rotation(false) {}
 
@@ -2453,6 +2491,12 @@ void ChParserMbsYAML::FEABeamParams::PrintInfo(const std::string& name) const {
     cout << "     num elements: " << num_elements << endl;
     if (type == FEABeamType::IGA)
         cout << "     spline order: " << spline_order << endl;
+    if (!velocity_body.empty()) {
+        cout << "     init. motion: that of body " << velocity_body << endl;
+    } else {
+        cout << "     init. lin. vel.: " << lin_vel << endl;
+        cout << "     init. ang. vel.: " << ang_vel << endl;
+    }
     if (output_all_nodes) {
         cout << "     output nodes: all" << endl;
     } else if (!output_nodes.empty()) {

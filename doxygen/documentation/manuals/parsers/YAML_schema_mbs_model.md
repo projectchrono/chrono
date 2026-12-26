@@ -523,8 +523,16 @@ referenced by name from the FEA constraints.
 | `up` | Direction of the Y axis of the cross-section; must not be parallel to the beam | array[3] | -- | Yes, except for `ANCF_CABLE` | -- |
 | `struct_damping` | Structural damping coefficient (`ANCF_3243` and `ANCF_3333`) | double | -- | No | 0 |
 | `spline_order` | Order of the spline (`IGA`) | integer | -- | No | 3 |
+| `initial_velocity_body` | Name of a body whose rigid motion the beam has initially | string | -- | No | -- |
+| `initial_linear_velocity` | Initial linear velocity of the beam at `start_point` | array[3] | -- | No | [0, 0, 0] |
+| `initial_angular_velocity` | Initial angular velocity of the beam, in radians per unit of time | array[3] | -- | No | [0, 0, 0] |
 | `visualization` | Visualization settings for this beam mesh | object | -- | No | no visualization |
 | `output_nodes` | Beam nodes included in the simulation output | string or array[int] | `all` or a list of node indices | No | no output |
+
+The initial velocities of the beam nodes are those of a rigid motion of the undeformed beam. This motion is either that of a
+body, at the initial velocities of the body (`initial_velocity_body`), or specified by the linear velocity of the first beam
+node and the angular velocity, in the same frame as `start_point`. These two options cannot be combined. For a beam attached
+to a moving body, use `initial_velocity_body`, so that the velocities satisfy the constraints from the start.
 
 The beam nodes are numbered from 1 (the node at `start_point`) to the number of nodes (the node at `end_point`), which
 depends on the beam type:
