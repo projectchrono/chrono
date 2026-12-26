@@ -1201,7 +1201,7 @@ std::shared_ptr<fea::ChMesh> ChParserMbsYAML::FindMeshByName(const std::string& 
     ////    return s->second.mesh[model_instance];
 
     cerr << "[ChParserMbsYAML::FindMeshByName] Error: Cannot find FEA mesh with name: " << name << endl;
-    throw std::runtime_error("Invalid body name");
+    throw std::runtime_error("Invalid FEA mesh name");
 }
 
 std::vector<std::shared_ptr<fea::ChMesh>> ChParserMbsYAML::FindMeshesByName(const std::string& name) const {
@@ -1217,20 +1217,27 @@ std::vector<std::shared_ptr<fea::ChMesh>> ChParserMbsYAML::FindMeshesByName(cons
     return empty;
 }
 
+std::shared_ptr<fea::ChNodeFEAbase> ChParserMbsYAML::FindNode(const std::string& mesh_name, int node_index, int model_instance) const {
+    auto mesh = FindMeshByName(mesh_name, model_instance);
+    int num_nodes = (int)mesh->GetNumNodes();
+    if (node_index < 0 || node_index >= num_nodes) {
+        cerr << "[ChParserMbsYAML::FindNode] Error: Invalid node index " << node_index << " (0-based) for FEA mesh '" << mesh_name << "' with " << num_nodes << " nodes" << endl;
+        throw std::runtime_error("Invalid FEA node index");
+    }
+    return mesh->GetNodes()[node_index];
+}
+
 std::shared_ptr<fea::ChNodeFEAxyz> ChParserMbsYAML::FindNodeXYZ(const std::string& mesh_name, int node_index) const {
     return FindNodeXYZ(mesh_name, node_index, m_crt_instance);
 }
 
 std::shared_ptr<fea::ChNodeFEAxyz> ChParserMbsYAML::FindNodeXYZ(const std::string& mesh_name, int node_index, int model_instance) const {
-    if (model_instance >= GetNumInstances()) {
-        cerr << "[ChParserMbsYAML::FindNodeXYZ] Error: incorrect model instance number" << endl;
-        throw std::runtime_error("Incorrect model instance number");
+    auto node = std::dynamic_pointer_cast<fea::ChNodeFEAxyz>(FindNode(mesh_name, node_index, model_instance));
+    if (!node) {
+        cerr << "[ChParserMbsYAML::FindNodeXYZ] Error: The nodes of FEA mesh '" << mesh_name << "' are not XYZ nodes" << endl;
+        throw std::runtime_error("Incorrect FEA node type");
     }
-    auto b = m_beam_params.find(mesh_name);
-    if (b != m_beam_params.end())
-        return b->second.nodesXYZ[node_index];
-    cerr << "[ChParserMbsYAML::FindNodeXYZ] Error: Cannot find FEA mesh with name: " << mesh_name << endl;
-    throw std::runtime_error("Invalid body name");
+    return node;
 }
 
 std::shared_ptr<fea::ChNodeFEAxyzrot> ChParserMbsYAML::FindNodeXYZrot(const std::string& mesh_name, int node_index) const {
@@ -1238,15 +1245,12 @@ std::shared_ptr<fea::ChNodeFEAxyzrot> ChParserMbsYAML::FindNodeXYZrot(const std:
 }
 
 std::shared_ptr<fea::ChNodeFEAxyzrot> ChParserMbsYAML::FindNodeXYZrot(const std::string& mesh_name, int node_index, int model_instance) const {
-    if (model_instance >= GetNumInstances()) {
-        cerr << "[ChParserMbsYAML::FindNodeXYZrot] Error: incorrect model instance number" << endl;
-        throw std::runtime_error("Incorrect model instance number");
+    auto node = std::dynamic_pointer_cast<fea::ChNodeFEAxyzrot>(FindNode(mesh_name, node_index, model_instance));
+    if (!node) {
+        cerr << "[ChParserMbsYAML::FindNodeXYZrot] Error: The nodes of FEA mesh '" << mesh_name << "' are not XYZrot nodes" << endl;
+        throw std::runtime_error("Incorrect FEA node type");
     }
-    auto b = m_beam_params.find(mesh_name);
-    if (b != m_beam_params.end())
-        return b->second.nodesXYZrot[node_index];
-    cerr << "[ChParserMbsYAML::FindNodeXYZrot] Error: Cannot find FEA mesh with name: " << mesh_name << endl;
-    throw std::runtime_error("Invalid body name");
+    return node;
 }
 
 #endif
@@ -1489,25 +1493,22 @@ int ChParserMbsYAML::Populate(ChSystem& sys, const ChFramed& model_frame, const 
         auto mesh = chrono_types::make_shared<fea::ChMesh>();
         mesh->SetName(model_prefix + item.first);
 
-        // Nodes of this beam instance, in order from the start to the end point
-        std::vector<std::shared_ptr<fea::ChNodeFEAbase>> beam_nodes;
+        // Beam geometry, expressed in the absolute frame
+        auto start = model_frame.TransformPointLocalToParent(item.second.start);
+        auto end = model_frame.TransformPointLocalToParent(item.second.end);
+        auto up = model_frame.TransformDirectionLocalToParent(item.second.up);
 
+        // Note: the builders add the beam nodes to the mesh in order, from the start to the end point
         switch (item.second.type) {
             case FEABeamType::EULER: {
                 fea::ChBuilderBeamEuler builder;
                 builder.BuildBeam(mesh,                                                                    // container FEA mesh
                                   std::static_pointer_cast<fea::ChBeamSectionEuler>(item.second.section),  // cable section
                                   item.second.num_elements,                                                // number of cable elements
-                                  item.second.start,                                                       // point A (start of beam)
-                                  item.second.end,                                                         // point B (end of beam)
-                                  item.second.up                                                           // beam up direction
+                                  start,                                                                   // point A (start of beam)
+                                  end,                                                                     // point B (end of beam)
+                                  up                                                                       // beam up direction
                 );
-                for (const auto& n : builder.GetLastBeamNodes()) {
-                    item.second.nodesXYZrot.push_back(n);
-                    beam_nodes.push_back(n);
-                }
-                for (const auto& e : builder.GetLastBeamElements())
-                    item.second.elements.push_back(e);
                 break;
             }
             case FEABeamType::ANCF_CABLE: {
@@ -1515,15 +1516,9 @@ int ChParserMbsYAML::Populate(ChSystem& sys, const ChFramed& model_frame, const 
                 builder.BuildBeam(mesh,                                                                        // container FEA mesh
                                   std::static_pointer_cast<fea::ChBeamSectionCableANCF>(item.second.section),  // cable section
                                   item.second.num_elements,                                                    // number of cable elements
-                                  item.second.start,                                                           // point A (start of beam)
-                                  item.second.end                                                              // point B (end of beam)
+                                  start,                                                                       // point A (start of beam)
+                                  end                                                                          // point B (end of beam)
                 );
-                for (const auto& n : builder.GetLastBeamNodes()) {
-                    item.second.nodesXYZ.push_back(n);
-                    beam_nodes.push_back(n);
-                }
-                for (const auto& e : builder.GetLastBeamElements())
-                    item.second.elements.push_back(e);
                 break;
             }
             case FEABeamType::ANCF_3243: {
@@ -1553,6 +1548,7 @@ int ChParserMbsYAML::Populate(ChSystem& sys, const ChFramed& model_frame, const 
 
         // Register the selected beam nodes for output
         if (item.second.output_all_nodes || !item.second.output_nodes.empty()) {
+            const auto& beam_nodes = mesh->GetNodes();
             ChAssembly::Components::MeshNodes mesh_nodes;
             mesh_nodes.mesh = mesh;
             std::vector<int> ids = item.second.output_nodes;
@@ -1591,7 +1587,7 @@ int ChParserMbsYAML::Populate(ChSystem& sys, const ChFramed& model_frame, const 
 
     // Create FEA constraints
     if (m_verbose && !m_fea_constraint_params.empty())
-        cout << "create FEA constraints...                " << m_beam_params.size() << endl;
+        cout << "create FEA constraints...                " << m_fea_constraint_params.size() << endl;
 
     for (auto& item : m_fea_constraint_params) {
         switch (item.second.type) {
@@ -1599,8 +1595,9 @@ int ChParserMbsYAML::Populate(ChSystem& sys, const ChFramed& model_frame, const 
                 auto node = FindNodeXYZ(item.second.node1.first, item.second.node1.second - 1);
                 auto body = FindBodyByName(item.second.body);
                 auto constraint = chrono_types::make_shared<fea::ChLinkNodeFrame>();
-                constraint->Initialize(std::static_pointer_cast<fea::ChNodeFEAxyz>(node), body);
+                constraint->Initialize(node, body);
                 sys.Add(constraint);
+                item.second.constraint.push_back(constraint);
                 break;
             }
             case FEAConstraintType::NODESLOPE_FRAME: {
@@ -1611,6 +1608,7 @@ int ChParserMbsYAML::Populate(ChSystem& sys, const ChFramed& model_frame, const 
                 constraint->Initialize(std::static_pointer_cast<fea::ChNodeFEAxyzD>(node), body);
                 constraint->SetDirectionInBodyCoords(dir);
                 sys.Add(constraint);
+                item.second.constraint.push_back(constraint);
                 break;
             }
             case FEAConstraintType::NODE_NODE: {
@@ -1681,6 +1679,20 @@ void ChParserMbsYAML::Depopulate(ChSystem& sys, int instance_index) {
         sys.Remove(item.second.rsda[instance_index]);
         item.second.rsda.erase(item.second.rsda.begin() + instance_index);
     }
+
+#ifdef CHRONO_FEA
+    for (auto& item : m_fea_constraint_params) {
+        ChAssertAlways(item.second.constraint.size() > instance_index);
+        sys.Remove(item.second.constraint[instance_index]);
+        item.second.constraint.erase(item.second.constraint.begin() + instance_index);
+    }
+
+    for (auto& item : m_beam_params) {
+        ChAssertAlways(item.second.mesh.size() > instance_index);
+        sys.Remove(item.second.mesh[instance_index]);
+        item.second.mesh.erase(item.second.mesh.begin() + instance_index);
+    }
+#endif
 }
 
 // -----------------------------------------------------------------------------
@@ -2976,8 +2988,7 @@ void ChParserMbsYAML::CreateFEAVisualizationAssets() {
             vis->SetColormapRange(vis_settings.data_range);
             vis->SetSmoothFaces(vis_settings.smooth_faces);
             vis->SetWireframe(vis_settings.wireframe);
-            for (auto& mesh : item.second.mesh)
-                mesh->AddVisualShapeFEA(vis);
+            item.second.mesh.back()->AddVisualShapeFEA(vis);
         }
 
         if (vis_settings.glyph_type != ChVisualShapeFEA::GlyphType::NONE) {
@@ -2986,8 +2997,7 @@ void ChParserMbsYAML::CreateFEAVisualizationAssets() {
             vis->SetFEMglyphType(vis_settings.glyph_type);
             vis->SetSymbolsThickness(vis_settings.glyph_size);
             vis->SetDefaultSymbolsColor(vis_settings.glyph_color);
-            for (auto& mesh : item.second.mesh)
-                mesh->AddVisualShapeFEA(vis);
+            item.second.mesh.back()->AddVisualShapeFEA(vis);
         }
     }
 

@@ -41,7 +41,6 @@
     #include "chrono/fea/ChMesh.h"
     #include "chrono/fea/ChNodeFEAxyz.h"
     #include "chrono/fea/ChNodeFEAxyzrot.h"
-    #include "chrono/fea/ChElementBeam.h"
     #include "chrono/fea/ChBeamSection.h"
     #include "chrono/fea/ChMaterialFEA.h"
 #endif
@@ -183,12 +182,14 @@ class ChApiParsers ChParserMbsYAML : public ChParserYAML {
     std::vector<std::shared_ptr<fea::ChMesh>> FindMeshesByName(const std::string& name) const;
 
     /// Find the XYZ node with given index in the FEA mesh with specified name, in the current model instance.
+    /// The node index is 0-based. Throws an error if there is no such node or if it is not an XYZ node.
     std::shared_ptr<fea::ChNodeFEAxyz> FindNodeXYZ(const std::string& mesh_name, int node_index) const;
 
     /// Find the XYZ node with given index in the FEA mesh with specified name, in the given model instance.
     std::shared_ptr<fea::ChNodeFEAxyz> FindNodeXYZ(const std::string& mesh_name, int node_index, int model_instance) const;
 
     /// Find the XYZrot node with given index in the FEA mesh with specified name, in the current model instance.
+    /// The node index is 0-based. Throws an error if there is no such node or if it is not an XYZrot node.
     std::shared_ptr<fea::ChNodeFEAxyzrot> FindNodeXYZrot(const std::string& mesh_name, int node_index) const;
 
     /// Find the XYZrot node with given index in the FEA mesh with specified name, in the given model instance.
@@ -473,11 +474,6 @@ class ChApiParsers ChParserMbsYAML : public ChParserYAML {
 
         std::vector<std::shared_ptr<fea::ChMesh>> mesh;  ///< underlying Chrono FEA meshes (one per instance)
 
-        //// TODO - deal with multiple instances
-        std::vector<std::shared_ptr<fea::ChNodeFEAxyz>> nodesXYZ;        ///< FEA XYZ nodes (if present)
-        std::vector<std::shared_ptr<fea::ChNodeFEAxyzrot>> nodesXYZrot;  ///< FEA XYZrot nodes (if present)
-        std::vector<std::shared_ptr<fea::ChElementBeam>> elements;       ///< FEA elements
-
         std::shared_ptr<fea::ChBeamSection> section;   ///< beam section (if used by the FEA element type)
         std::shared_ptr<fea::ChMaterialFEA> material;  ///< beam material (if used by the FEA element type)
     };
@@ -486,6 +482,8 @@ class ChApiParsers ChParserMbsYAML : public ChParserYAML {
     struct FEAConstraintParams {
         FEAConstraintParams();
         void PrintInfo(const std::string& name) const;
+
+        std::vector<std::shared_ptr<ChLinkBase>> constraint;  ///< underlying Chrono constraints (one per instance)
 
         FEAConstraintType type;             ///< constraint type
         std::pair<std::string, int> node1;  ///< node specification
@@ -584,6 +582,10 @@ class ChApiParsers ChParserMbsYAML : public ChParserYAML {
     /// Load and return the FEA constraint type from the specified node.
     FEAConstraintType ReadFEAConstraintType(const YAML::Node& a);
 
+    /// Find the node with given (0-based) index in the FEA mesh with specified name, in the given model instance.
+    std::shared_ptr<fea::ChNodeFEAbase> FindNode(const std::string& mesh_name, int node_index, int model_instance) const;
+
+    /// Create the visualization assets for the FEA meshes in the last model instance.
     void CreateFEAVisualizationAssets();
 
 #endif
