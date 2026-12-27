@@ -1332,6 +1332,10 @@ from a user program (see `demo_YAML_wheel_rig`):
   (`ChWheelTestRig::GetOutputChannels`), which are written to the Chrono output database through the
   new named scalar channels of `ChOutput`. A YAML specification can also request Gnuplot plots of
   these channels.
+  Positions and forces are reported at the wheel center. The channels include the vertical load
+  applied to the wheel hub, the vertical motion of the rig chassis, and the horizontal wheel force
+  along and normal to the wheel heading. A custom wheel assembly can add its own channels and provide
+  the lowest point of the wheel, for a direct measure of sinkage.
 - A simulation can end when the wheel reaches the end of the terrain patch
   (`ChWheelTestRig::PatchEndReached`), and a test specification can override the normal load of the
   rig model.

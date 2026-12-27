@@ -127,6 +127,8 @@ class VehicleWheelAssembly : public ChWheelTestRig::WheelAssembly {
 
     virtual TerrainForce ReportForces(ChTerrain& terrain) const override;
 
+    virtual std::shared_ptr<ChLink> GetHubBearing() const override { return suspension ? suspension->GetRevolute(VehicleSide::LEFT) : nullptr; }
+
     virtual void RemoveFromSystem() override;
 
   private:
@@ -915,6 +917,7 @@ void ChWheelTestRig::CreateWheelMechanism(double dim) {
     auto revolute = chrono_types::make_shared<ChLinkLockRevolute>();
     AddItem(revolute);
     revolute->Initialize(m_wheel_assembly->GetHub(), m_slip_body, ChFrame<>(ChVector3d(0, 3 * dim, -4 * dim), z2y));
+    m_hub_bearing = revolute;
 }
 
 void ChWheelTestRig::CreateWheelSuspensionMechanism(double dim) {
@@ -933,6 +936,9 @@ void ChWheelTestRig::CreateWheelSuspensionMechanism(double dim) {
 
     // Record the hub height relative to the chassis in the design configuration (reference for suspension travel)
     m_hub_offset0 = m_wheel_assembly->GetHub()->GetPos().z() - m_chassis_body->GetPos().z();
+
+    // Joint connecting the hub to the suspension (if provided)
+    m_hub_bearing = m_wheel_assembly->GetHubBearing();
 
     // Steering actuator (if any), held at zero unless a steering input is specified (TEST mode only)
     m_steer_actuator = m_wheel_assembly->GetSteeringActuator();
@@ -1237,6 +1243,26 @@ TerrainForce ChWheelTestRig::ReportWheelForce() const {
     return m_wheel_assembly->ReportForces(*m_terrain);
 }
 
+double ChWheelTestRig::GetVerticalLoad() const {
+    if (!m_hub_bearing)
+        return 0;
+
+    // Reaction force on the hub, expressed in the global frame
+    auto hub = m_wheel_assembly->GetHub();
+    auto hub_reaction = [&hub](const ChLink& link) {
+        if (link.GetBody1() == hub.get())
+            return link.GetFrame1Abs().TransformDirectionLocalToParent(link.GetReaction1().force);
+        return link.GetFrame2Abs().TransformDirectionLocalToParent(link.GetReaction2().force);
+    };
+
+    // While the suspension travel is held, the travel actuator also supports the hub
+    ChVector3d force = hub_reaction(*m_hub_bearing);
+    if (m_travel_motor && !m_travel_motor->IsDisabled())
+        force += hub_reaction(*m_travel_motor);
+
+    return -force.z();
+}
+
 double ChWheelTestRig::GetDBP() const {
     if (!m_output || !m_lin_motor)
         return 0;
@@ -1280,9 +1306,15 @@ double ChWheelTestRig::GetSteeringActuatorCoordinate() const {
 
 std::vector<ChOutput::Channel> ChWheelTestRig::GetOutputChannels() const {
     auto hub = m_wheel_assembly->GetHub();
-    const auto& hub_pos = hub->GetPos();
+    const auto hub_pos = GetWheelPos();
     auto tforce = ReportWheelForce();
     double drive_torque = (m_output && m_rot_motor) ? m_rot_motor->GetMotorLoad() : 0;
+
+    // Terrain force in the horizontal plane, along and normal to the wheel heading
+    ChVector3d lat_dir = hub->GetRotMat().GetAxisY();
+    lat_dir.z() = 0;
+    lat_dir.Normalize();
+    ChVector3d long_dir = Vcross(lat_dir, ChVector3d(0, 0, 1));
 
     std::vector<ChOutput::Channel> channels = {
         {"measuring", "-", m_output ? 1.0 : 0.0},                                           //
@@ -1294,6 +1326,8 @@ std::vector<ChOutput::Channel> ChWheelTestRig::GetOutputChannels() const {
         {"wheel_force_x", "N", tforce.force.x()},                                           //
         {"wheel_force_y", "N", tforce.force.y()},                                           //
         {"wheel_force_z", "N", tforce.force.z()},                                           //
+        {"wheel_force_long", "N", Vdot(tforce.force, long_dir)},                            //
+        {"wheel_force_lat", "N", Vdot(tforce.force, lat_dir)},                              //
         {"wheel_moment_x", "N.m", tforce.moment.x()},                                       //
         {"wheel_moment_y", "N.m", tforce.moment.y()},                                       //
         {"wheel_moment_z", "N.m", tforce.moment.z()},                                       //
@@ -1302,11 +1336,22 @@ std::vector<ChOutput::Channel> ChWheelTestRig::GetOutputChannels() const {
         {"wheel_angular_speed", "rad/s", hub->GetAngVelLocal().y()},                        //
         {"carrier_speed", "m/s", m_carrier_body->GetPosDt().x()},                           //
         {"carrier_position", "m", m_carrier_body->GetPos().x()},                            //
+        {"chassis_speed_z", "m/s", m_chassis_body->GetPosDt().z()},                         //
+        {"chassis_position_z", "m", m_chassis_body->GetPos().z()},                          //
         {"hub_position_x", "m", hub_pos.x()},                                               //
         {"hub_position_y", "m", hub_pos.y()},                                               //
         {"hub_position_z", "m", hub_pos.z()},                                               //
         {"sinkage", "m", m_terrain_height - (hub_pos.z() - m_wheel_assembly->GetRadius())}  //
     };
+
+    // Sinkage from the lowest point of the wheel (if provided by the wheel assembly)
+    double lowest_point;
+    if (m_wheel_assembly->CalcLowestPoint(lowest_point))
+        channels.push_back({"sinkage_lowest_point", "m", m_terrain_height - lowest_point});
+
+    // Vertical load applied to the hub (if the hub bearing is available)
+    if (m_hub_bearing)
+        channels.push_back({"vertical_load", "N", GetVerticalLoad()});
 
     // Suspension travel: hub height relative to the chassis, measured from the design configuration
     if (m_wheel_assembly->HasSuspension())

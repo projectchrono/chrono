@@ -371,10 +371,11 @@ plots:
     (output.format NONE). For each figure, a Gnuplot script (plot_<n>.gpl) and, for PNG or PDF output, the plot image
     (plot_<n>.png or plot_<n>.pdf) are written to the output directory.
     Available channels: measuring, long_slip, slip_angle, camber_angle, steering_angle, steering_actuator,
-    wheel_force_x, wheel_force_y, wheel_force_z, wheel_moment_x, wheel_moment_y, wheel_moment_z, drawbar_pull,
-    drive_torque, wheel_angular_speed, carrier_speed, carrier_position, hub_position_x, hub_position_y, hub_position_z,
-    sinkage, suspension_travel (wheel assemblies with suspension only), plus any channels specific to a custom wheel
-    assembly. Quantities are in SI units, with angles in radians.
+    wheel_force_x, wheel_force_y, wheel_force_z, wheel_force_long, wheel_force_lat, wheel_moment_x, wheel_moment_y,
+    wheel_moment_z, drawbar_pull, drive_torque, wheel_angular_speed, carrier_speed, carrier_position, chassis_speed_z,
+    chassis_position_z, hub_position_x, hub_position_y, hub_position_z, sinkage, sinkage_lowest_point and vertical_load
+    (if supported by the wheel assembly), suspension_travel (wheel assemblies with suspension only), plus any channels
+    specific to a custom wheel assembly. Quantities are in SI units, with angles in radians.
   type: object
   required: [figures]
   properties:

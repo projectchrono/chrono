@@ -266,8 +266,8 @@ The output database contains the rig output channels listed below, each with its
 #### Output channels
 
 All quantities are in SI units, with angles in radians. Forces and moments are expressed in the global frame and
-reported at the wheel hub. Quantities marked as measurements are zero until rig measurements are enabled (see
-[operation modes](@ref YAML_wheel_rig_modes)).
+reported at the wheel center, unless noted otherwise. Quantities marked as measurements are zero until rig measurements
+are enabled (see [operation modes](@ref YAML_wheel_rig_modes)).
 
 | Channel | Description | Units |
 |---------|-------------|-------|
@@ -278,14 +278,19 @@ reported at the wheel hub. Quantities marked as measurements are zero until rig 
 | `steering_angle` | Steering angle, relative to the loaded configuration; 0 for a wheel without a suspension (measurement) | rad |
 | `steering_actuator` | Steering actuator coordinate (0 without a steering actuator) | actuator specific |
 | `wheel_force_x`, `wheel_force_y`, `wheel_force_z` | Terrain force on the wheel (measurement) | N |
+| `wheel_force_long`, `wheel_force_lat` | Horizontal terrain force on the wheel, along and normal to the wheel heading (positive forward and to the left) (measurement) | N |
 | `wheel_moment_x`, `wheel_moment_y`, `wheel_moment_z` | Terrain moment on the wheel (measurement) | N.m |
 | `drawbar_pull` | Drawbar pull, from the carrier motor force (measurement; 0 if the carrier is not actuated) | N |
 | `drive_torque` | Wheel drive torque, from the wheel motor (measurement; 0 if the wheel is not actuated) | N.m |
 | `wheel_angular_speed` | Wheel angular speed about its spin axis | rad/s |
 | `carrier_speed` | Carrier longitudinal speed | m/s |
 | `carrier_position` | Carrier longitudinal position | m |
-| `hub_position_x`, `hub_position_y`, `hub_position_z` | Wheel hub position | m |
+| `chassis_speed_z` | Vertical speed of the rig chassis | m/s |
+| `chassis_position_z` | Vertical position of the rig chassis, relative to its initial position | m |
+| `hub_position_x`, `hub_position_y`, `hub_position_z` | Position of the wheel center | m |
 | `sinkage` | Wheel sinkage below the initial terrain surface, from the hub height | m |
+| `sinkage_lowest_point` | Wheel sinkage below the initial terrain surface, from the lowest point of the wheel (only wheel assemblies that provide this point) | m |
+| `vertical_load` | Vertical load applied to the wheel hub by the rig or by the suspension, positive downward; it does not include the weight of the wheel (only wheel assemblies that provide the hub bearing) | N |
 | `suspension_travel` | Vertical hub displacement relative to the rig chassis, measured from the design configuration (wheel assemblies with a suspension only) | m |
 
 An application-provided wheel assembly may append its own channels to this list.

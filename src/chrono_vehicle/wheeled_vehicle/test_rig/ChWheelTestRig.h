@@ -107,8 +107,9 @@ class CH_VEHICLE_API ChWheelTestRig {
 
     /// Definition of a wheel assembly for rig testing.
     /// Requirements for a wheel assembly implementation:
-    /// - GetHub() must return the body carrying the wheel, with the wheel spin axis along the body Y axis; the rig
-    ///   calculates the slip, camber, and steering angles from its orientation.
+    /// - GetHub() must return the body carrying the wheel, with the origin of the body reference frame at the wheel center
+    ///   and the wheel spin axis along the body Y axis; the rig calculates the slip, camber, and steering angles from its
+    ///   orientation.
     /// - GetMass() must return the total mass supported by the wheel (wheel and, if present, suspension and steering
     ///   mechanism), as available after Initialize(). GetWheelMass() is used only to size rig bodies.
     /// - GetRadius() and GetWidth() must be available after Initialize().
@@ -163,6 +164,16 @@ class CH_VEHICLE_API ChWheelTestRig {
 
         /// Report the current resultant terrain forces and torques as applied to the hub.
         virtual TerrainForce ReportForces(ChTerrain& terrain) const { return TerrainForce(); }
+
+        /// Return the joint that connects the hub to the suspension, or null if not available (default).
+        /// This function is called after Initialize(), only for an assembly with a suspension. The rig uses this joint to
+        /// report the vertical load applied to the wheel (see ChWheelTestRig::GetVerticalLoad).
+        virtual std::shared_ptr<ChLink> GetHubBearing() const { return nullptr; }
+
+        /// Calculate the height of the lowest point of the wheel in its current configuration.
+        /// Return false if not implemented (default). If implemented, the rig reports the corresponding wheel sinkage (see
+        /// ChWheelTestRig::GetOutputChannels); this is of interest for a wheel that deforms or is not axisymmetric.
+        virtual bool CalcLowestPoint(double& height) const { return false; }
 
         /// Append assembly-specific output channels to the given list (default: none).
         /// The set of channels (names and order) must be the same at every call. Values should be in SI units.
@@ -471,8 +482,8 @@ class CH_VEHICLE_API ChWheelTestRig {
     /// Get current carrier body position.
     const ChVector3d& GetPos() const { return m_carrier_body->GetPos(); }
 
-    /// Get current wheel position.
-    ChVector3d GetWheelPos() const { return m_wheel_assembly->GetHub()->GetPos(); }
+    /// Get current position of the wheel center (origin of the hub reference frame).
+    ChVector3d GetWheelPos() const { return m_wheel_assembly->GetHub()->GetFrameRefToAbs().GetPos(); }
 
     /// Return true if the wheel has reached either end of the terrain patch.
     /// The patch end is reached when the wheel hub is within one wheel radius of the patch boundary, measured along the
@@ -481,6 +492,13 @@ class CH_VEHICLE_API ChWheelTestRig {
 
     /// Get the current terrain forces acting on the wheel as applied to the wheel hub.
     TerrainForce ReportWheelForce() const;
+
+    /// Get the current vertical load applied to the wheel hub by the rig or by the suspension (positive downward).
+    /// This load is obtained from the reaction forces on the hub and is available in all phases of a test. It does not
+    /// include the weight of the wheel itself: for a wheel in equilibrium, the vertical terrain force is the sum of this load
+    /// and of the wheel weight. Returns zero for a wheel assembly with a suspension that does not provide its hub bearing
+    /// (see WheelAssembly::GetHubBearing).
+    double GetVerticalLoad() const;
 
     /// Calculate the resultant terrain force and moment on the specified bodies, applied at the given point.
     /// The force and moment are expressed in the global frame. The interaction forces are obtained from the FSI system
@@ -640,6 +658,7 @@ class CH_VEHICLE_API ChWheelTestRig {
     std::shared_ptr<ChLinkLockLock> m_slip_lock;           ///< slip angle actuator
     std::shared_ptr<ChLinkMotorLinearPosition> m_travel_motor;  ///< suspension travel actuator during the drop phase
     std::shared_ptr<SteeringActuator> m_steer_actuator;         ///< steering actuator of the wheel assembly
+    std::shared_ptr<ChLink> m_hub_bearing;                      ///< joint supporting the hub (null if not available)
     bool m_drop_force_reported;                                 ///< terrain force reported during the drop phase
     double m_hub_offset0;                                       ///< hub height relative to chassis in design configuration
 };
