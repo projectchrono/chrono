@@ -33,7 +33,7 @@ If the `output` key is present, it must specify a YAML object with the following
 
 | Property | Description | Type | Available Values | Required | Default | 
 |----------|-------------|------|------------------|----------|---------|
-| `format` | Output DB format | enum | `NONE`,`ASCII`,`HDF5`  | Yes | -- |
+| `format` | Output DB format | enum | `NONE`,`ASCII`,`CSV`,`HDF5`  | Yes | -- |
 | `mode` | Output mode (one file per output frame, or a single time-series file) | enum | `FRAMES`,`SERIES`  | No | `FRAMES` |
 | `fps` | Output frequency (FPS or Hz) | double | -- | No | 100 |
 

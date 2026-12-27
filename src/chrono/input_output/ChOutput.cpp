@@ -72,6 +72,8 @@ void ChOutput::Write(int frame, double time, const std::vector<const ChAssembly:
             if (!channels.empty())
                 WriteChannels(channels);
 
+            WriteFrameEnd();
+
             break;
 
         case Mode::SERIES:
@@ -262,6 +264,8 @@ std::string ChOutput::GetFormatAsString(Format type) {
             return "NONE";
         case Format::ASCII:
             return "ASCII";
+        case Format::CSV:
+            return "CSV";
         case Format::HDF5:
             return "HDF5";
     }
@@ -301,6 +305,8 @@ static ChOutput::Format ReadOutputFormat(const YAML::Node& a) {
     auto type = ChToUpper(a.as<std::string>());
     if (type == "ASCII")
         return ChOutput::Format::ASCII;
+    if (type == "CSV")
+        return ChOutput::Format::CSV;
     if (type == "HDF5")
         return ChOutput::Format::HDF5;
     return ChOutput::Format::NONE;
@@ -347,7 +353,8 @@ void ChOutput::Settings::PrintInfo() const {
 
     cout << "output" << endl;
     cout << "  format:               " << ChOutput::GetFormatAsString(format) << endl;
-    cout << "  mode:                 " << ChOutput::GetModeAsString(mode) << endl;
+    if (format != ChOutput::Format::CSV)
+        cout << "  mode:                 " << ChOutput::GetModeAsString(mode) << endl;
     cout << "  output FPS:           " << fps << endl;
 }
 

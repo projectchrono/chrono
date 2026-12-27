@@ -22,6 +22,7 @@
 #endif
 
 #include "chrono/input_output/ChOutputASCII.h"
+#include "chrono/input_output/ChOutputCSV.h"
 #ifdef CHRONO_HAS_HDF5
     #include "chrono/input_output/ChOutputHDF5.h"
 #endif
@@ -965,6 +966,9 @@ void ChPreciceAdapter::WriteOutput(int frame, double time) {
         switch (m_output_settings.format) {
             case ChOutput::Format::ASCII:
                 m_output_db = chrono_types::make_unique<ChOutputASCII>(m_output_dir, "mbs_results", m_output_settings.mode);
+                break;
+            case ChOutput::Format::CSV:
+                m_output_db = chrono_types::make_unique<ChOutputCSV>(m_output_dir, "mbs_results");
                 break;
             case ChOutput::Format::HDF5:
 #ifdef CHRONO_HAS_HDF5

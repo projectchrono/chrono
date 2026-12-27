@@ -37,14 +37,15 @@ namespace chrono {
 class ChApi ChOutput {
   public:
     /// Output database type.
-    /// Currently supported options are ASCII and HDF5.
+    /// Currently supported options are ASCII, CSV, and HDF5.
     enum class Format {
         ASCII,  ///< ASCII text
+        CSV,    ///< comma-separated values (one row per output frame, one column per quantity)
         HDF5,   ///< HDF-5
         NONE    ///< no output
     };
 
-    /// Output mode options.
+    /// Output mode options (not applicable to the CSV format).
     /// - FRAMES: output is organized in groups for each separate frame;
     ///           suitable for postprocessing (e.g., rendering).
     /// - SERIES: output is organized by model components, each of them containing time-series for their various output quantities;
@@ -138,6 +139,9 @@ class ChApi ChOutput {
     virtual void WriteMeshNodes(const std::vector<ChAssembly::Components::MeshNodes>& mesh_nodes) = 0;
 #endif
     virtual void WriteChannels(const std::vector<Channel>& channels) {}
+
+    /// Function called after all data for an output frame was written (default: no-op).
+    virtual void WriteFrameEnd() {}
 
   protected:
     // Data and functions for Mode::SERIES

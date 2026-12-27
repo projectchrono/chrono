@@ -12,6 +12,7 @@ Change Log
   - [\[Fixed\] Structural damping of the IGA beam element](#fixed-structural-damping-of-the-iga-beam-element)
   - [\[Fixed\] Convergence reported by the static analyses](#fixed-convergence-reported-by-the-static-analyses)
   - [\[Fixed\] Initial velocities of bodies in YAML models](#fixed-initial-velocities-of-bodies-in-yaml-models)
+  - [\[Added\] CSV output format](#added-csv-output-format)
   - [\[Added\] FEA beam elements in YAML models](#added-fea-beam-elements-in-yaml-models)
   - [\[Added\] Soil settling and initial soil pressure for CRM terrain](#added-soil-settling-and-initial-soil-pressure-for-crm-terrain)
   - [\[Added\] Joint limits in YAML models](#added-joint-limits-in-yaml-models)
@@ -259,6 +260,10 @@ The virtual function `ChStaticAnalysis::StaticAnalysis()` now returns `bool` ins
 ## [Fixed] Initial velocities of bodies in YAML models
 
 The initial velocities of a body in a YAML MBS model are now those of its reference frame, as documented; they were applied to the center of mass frame. The initial linear velocity is now expressed in the model frame, so it rotates with the frame passed to `Populate()`. Results change for models with initial velocities if the center of mass frame of the body differs from its reference frame, or if the model is created in a rotated frame.
+
+## [Added] CSV output format
+
+The new class `ChOutputCSV` writes simulation output as comma-separated values: one row per output frame and one column per output quantity, with the column names in the first row. Each row is written as the simulation proceeds, so results are not lost if a simulation is interrupted. This format is available wherever an output format can be selected: `ChOutput::Format::CSV` in C++ (e.g., in `ChVehicle::SetOutput()`), and `format: CSV` in the `output` section of a YAML simulation file. The output mode (`FRAMES` or `SERIES`) does not apply to it.
 
 ## [Added] FEA beam elements in YAML models
 

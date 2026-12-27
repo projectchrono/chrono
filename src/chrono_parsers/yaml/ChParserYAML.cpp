@@ -15,6 +15,7 @@
 #include "chrono/physics/ChSystem.h"
 
 #include "chrono/input_output/ChOutputASCII.h"
+#include "chrono/input_output/ChOutputCSV.h"
 #ifdef CHRONO_HAS_HDF5
     #include "chrono/input_output/ChOutputHDF5.h"
 #endif
@@ -140,6 +141,9 @@ void ChParserYAML::PrintOutputFileName(const std::string& label, const std::stri
         case ChOutput::Format::ASCII:
             cout << label << filename << ".txt" << endl;
             break;
+        case ChOutput::Format::CSV:
+            cout << label << m_output_dir << "/" << file_stem << ".csv" << endl;
+            break;
         case ChOutput::Format::HDF5:
 #ifdef CHRONO_HAS_HDF5
             cout << label << filename << ".h5" << endl;
@@ -159,6 +163,9 @@ void ChParserYAML::WriteOutput(int frame, double time) {
         switch (m_output_settings.format) {
             case ChOutput::Format::ASCII:
                 m_output_db = chrono_types::make_shared<ChOutputASCII>(m_output_dir, m_name, m_output_settings.mode);
+                break;
+            case ChOutput::Format::CSV:
+                m_output_db = chrono_types::make_shared<ChOutputCSV>(m_output_dir, m_name);
                 break;
             case ChOutput::Format::HDF5:
 #ifdef CHRONO_HAS_HDF5

@@ -1307,6 +1307,7 @@ source_group(utils FILES ${Chrono_utils_SOURCES} ${Chrono_utils_HEADERS})
 set(Chrono_inputoutput_HEADERS
     input_output/ChOutput.h
     input_output/ChOutputASCII.h
+    input_output/ChOutputCSV.h
     input_output/ChCheckpoint.h
     input_output/ChCheckpointBlock.h
     input_output/ChCheckpointASCII.h
@@ -1317,6 +1318,7 @@ set(Chrono_inputoutput_HEADERS
 set(Chrono_inputoutput_SOURCES
     input_output/ChOutput.cpp
     input_output/ChOutputASCII.cpp
+    input_output/ChOutputCSV.cpp
     input_output/ChCheckpoint.cpp
     input_output/ChCheckpointBlock.cpp
     input_output/ChCheckpointASCII.cpp

@@ -26,6 +26,7 @@
 #include "chrono_vehicle/tracked_vehicle/ChTrackAssembly.h"
 
 #include "chrono/input_output/ChOutputASCII.h"
+#include "chrono/input_output/ChOutputCSV.h"
 #ifdef CHRONO_HAS_HDF5
     #include "chrono/input_output/ChOutputHDF5.h"
 #endif
@@ -374,6 +375,17 @@ void ChTrackAssembly::InitializeOutput(ChOutput::Format output_format, ChOutput:
                 m_out_suspensions[i].db = chrono_types::make_unique<ChOutputASCII>(out_dir, out_name + "_suspension_" + std::to_string(i), out_mode);
             for (size_t i = 0; i < m_rollers.size(); i++)
                 m_out_rollers[i].db = chrono_types::make_unique<ChOutputASCII>(out_dir, out_name + "_roller_" + std::to_string(i), out_mode);
+            break;
+        case ChOutput::Format::CSV:
+            m_out_sprocket.db = chrono_types::make_unique<ChOutputCSV>(out_dir, out_name + "_sprocket");
+            m_out_brake.db = chrono_types::make_unique<ChOutputCSV>(out_dir, out_name + "_brake");
+            m_out_idler.db = chrono_types::make_unique<ChOutputCSV>(out_dir, out_name + "_idler");
+            if (GetNumTrackShoes() > 0)
+                m_out_shoe.db = chrono_types::make_unique<ChOutputCSV>(out_dir, out_name + "_shoe_0");
+            for (size_t i = 0; i < m_suspensions.size(); i++)
+                m_out_suspensions[i].db = chrono_types::make_unique<ChOutputCSV>(out_dir, out_name + "_suspension_" + std::to_string(i));
+            for (size_t i = 0; i < m_rollers.size(); i++)
+                m_out_rollers[i].db = chrono_types::make_unique<ChOutputCSV>(out_dir, out_name + "_roller_" + std::to_string(i));
             break;
         case ChOutput::Format::HDF5:
 #ifdef CHRONO_HAS_HDF5

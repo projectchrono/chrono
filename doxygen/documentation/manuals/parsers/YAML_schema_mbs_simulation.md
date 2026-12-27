@@ -60,17 +60,20 @@ If the `output` key is present, it must specify a YAML object with the following
 
 | Property | Description | Type | Available Values | Required | Default | 
 |----------|-------------|------|------------------|----------|---------|
-| `format` | Output DB format | enum | `NONE`,`ASCII`,`HDF5`  | Yes | -- |
+| `format` | Output DB format | enum | `NONE`,`ASCII`,`CSV`,`HDF5`  | Yes | -- |
 | `mode` | Output mode (one file per output frame, or a single time-series file) | enum | `FRAMES`,`SERIES`  | No | `FRAMES` |
 | `fps` | Output frequency (FPS or Hz) | double | -- | No | 100 |
 
 Note that `format` is required whenever the `output` key is present.
 `HDF5` output silently falls back to `NONE` in a build without HDF5 support.
+`CSV` output is a single table with one row per output frame and one column per output quantity, written as the simulation
+proceeds (see @ref chrono::ChOutputCSV "ChOutputCSV"); the `mode` property does not apply to it.
 
 FEA mesh nodes are included in output only if selected in the model specification file (see the `output_nodes`
 property of FEA beams). Each selected node is identified by the mesh (beam) name and its node index:
 - `ASCII` output: one `FEA node` entry per node, with its position and velocity, orientation and angular velocity
   (nodes with rotational coordinates), or slope (nodes with slope coordinates).
+- `CSV` output: columns `<name>.node_<index>.pos_x` and similar, with the same quantities.
 - `HDF5` output, `FRAMES` mode: one data set `FEA Mesh <name>` per mesh and output frame, with one record per selected
   node (fields not applicable to a node type are set to NaN).
 - `HDF5` output, `SERIES` mode: one group `/FEA_Nodes/<name>/node_<index>` per selected node, with time series

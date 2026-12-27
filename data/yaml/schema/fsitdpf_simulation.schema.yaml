@@ -75,11 +75,11 @@ output:
      format:
         type: string
         description: Output DB format
-        enum: [NONE, ASCII, HDF5]
+        enum: [NONE, ASCII, CSV, HDF5]
         default: NONE
      mode:
         type: string
-        description: Output mode (one file per output frame, or a single time-series file)
+        description: Output mode (one file per output frame, or a single time-series file); not applicable to CSV output
         enum: [FRAMES, SERIES]
         default: FRAMES
      fps:

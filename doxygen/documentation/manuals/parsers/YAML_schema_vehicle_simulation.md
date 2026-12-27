@@ -50,12 +50,14 @@ If the `output` key is present, it must specify a YAML object with the following
 
 | Property | Description | Type | Available Values | Required | Default | 
 |----------|-------------|------|------------------|----------|---------|
-| `format` | Output DB format | enum | `NONE`,`ASCII`,`HDF5`  | Yes | -- |
+| `format` | Output DB format | enum | `NONE`,`ASCII`,`CSV`,`HDF5`  | Yes | -- |
 | `mode` | Output mode (one file per output frame, or a single time-series file) | enum | `FRAMES`,`SERIES`  | No | `FRAMES` |
 | `fps` | Output frequency (FPS or Hz) | double | -- | No | 100 |
 
 Note that `format` is required whenever the `output` key is present.
 `HDF5` output silently falls back to `NONE` in a build without HDF5 support.
+`CSV` output is a single table with one row per output frame and one column per output quantity, written as the simulation
+proceeds (see @ref chrono::ChOutputCSV "ChOutputCSV"); the `mode` property does not apply to it.
 
 When output is enabled, it is generated for all vehicle subsystems (chassis, driveline, axles, steering mechanisms, and subchassis for a wheeled vehicle; chassis, driveline, and track assemblies for a tracked vehicle), with a separate output file for each subsystem (e.g., `<name>_chassis`, `<name>_axle_0`, `<name>_LEFT_sprocket`).
 

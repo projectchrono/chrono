@@ -22,6 +22,7 @@
 #include "chrono_vehicle/ChConfigVehicle.h"
 
 #include "chrono/input_output/ChOutputASCII.h"
+#include "chrono/input_output/ChOutputCSV.h"
 #ifdef CHRONO_HAS_HDF5
     #include "chrono/input_output/ChOutputHDF5.h"
 #endif
