@@ -24,28 +24,28 @@ mkdir download_openvdb
 @rem Download dependencies
 echo "Cloning TBB from GitHub"
 powershell -Command "Invoke-WebRequest -UserAgent 'Wget' -Uri https://github.com/oneapi-src/oneTBB/archive/refs/tags/v2020.3.zip -OutFile download_openvdb/tbb.zip"
-powershell -Command "Expand-Archive -Force download_openvdb/tbb.zip download_openvdb"
+cmake -E chdir download_openvdb cmake -E tar xf tbb.zip
 git clone https://github.com/oneapi-src/oneTBB.git download_openvdb/oneTBB
 set TBB_SOURCE_DIR="download_openvdb/oneTBB"
 
 echo "Downloading boost 1.80.0 release from SourceForge"
 powershell -Command "Invoke-WebRequest -UserAgent 'Wget' -Uri https://sourceforge.net/projects/boost/files/boost/1.80.0/boost_1_80_0.zip -OutFile download_openvdb/boost.zip"
-powershell -Command "Expand-Archive -Force download_openvdb/boost.zip download_openvdb"
+cmake -E chdir download_openvdb cmake -E tar xf boost.zip
 set BOOST_SOURCE_DIR="download_openvdb/boost_1_80_0"
 
 echo "Downloading latest zlib release from SourceForge"
 powershell -Command "Invoke-WebRequest -UserAgent 'Wget' -Uri https://www.zlib.net/zlib131.zip -OutFile download_openvdb/zlib.zip"
-powershell -Command "Expand-Archive -Force download_openvdb/zlib.zip download_openvdb"
+cmake -E chdir download_openvdb cmake -E tar xf zlib.zip
 set ZLIB_SOURCE_DIR="download_openvdb/zlib-1.3.1"
 
 echo "Downloading latest blosc release from GitHub"
 powershell -Command "Invoke-WebRequest -UserAgent 'Wget' -Uri https://github.com/Blosc/c-blosc/archive/refs/tags/v1.21.5.zip -OutFile download_openvdb/blosc.zip"
-powershell -Command "Expand-Archive -Force download_openvdb/blosc.zip download_openvdb"
+cmake -E chdir download_openvdb cmake -E tar xf blosc.zip
 set BLOSC_SOURCE_DIR="download_openvdb/c-blosc-1.21.5"
 
 echo "Downloading OpenVDB 11.0.0 release from GitHub"
 powershell -Command "Invoke-WebRequest -UserAgent 'Wget' -Uri https://github.com/AcademySoftwareFoundation/openvdb/archive/refs/tags/v11.0.0.zip -OutFile download_openvdb/openvdb.zip"
-powershell -Command "Expand-Archive -Force download_openvdb/openvdb.zip download_openvdb"
+cmake -E chdir download_openvdb cmake -E tar xf openvdb.zip
 set OPENVDB_SOURCE_DIR="download_openvdb/openvdb-11.0.0"
 )
 

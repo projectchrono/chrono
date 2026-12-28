@@ -39,7 +39,7 @@ if "%~1" NEQ "" (
     mkdir download_crg
 
     powershell -Command "Invoke-WebRequest -UserAgent 'Wget' -Uri https://github.com/hlrs-vis/opencrg/archive/refs/tags/v1.1.2.zip  -OutFile download_crg/crg.zip"
-    powershell -Command "Expand-Archive -Force download_crg/crg.zip download_crg"
+    cmake -E chdir download_crg cmake -E tar xf crg.zip
     set CRG_SOURCE_DIR="../download_crg/opencrg-1.1.2"
     set REV=1.1.2
 ) else (
