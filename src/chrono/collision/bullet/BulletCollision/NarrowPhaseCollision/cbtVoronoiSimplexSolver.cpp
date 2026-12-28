@@ -422,7 +422,8 @@ int cbtVoronoiSimplexSolver::pointOutsideOfPlane(const cbtVector3& p, const cbtV
 		return -1;
 	}
 #else
-	if (signd * signd < (cbtScalar(1e-4) * cbtScalar(1e-4)))
+	/* ***CHRONO*** Length cubed. The Bullet value (1e-4) rejects valid tetrahedra smaller than about 0.05 length units. */
+	if (signd * signd < (cbtScalar(1e-12) * cbtScalar(1e-12)))
 	{
 		//		printf("affine dependent/degenerate\n");//
 		return -1;

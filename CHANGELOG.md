@@ -5,6 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Fixed\] Contact distances between small shapes with the Bullet collision system](#fixed-contact-distances-between-small-shapes-with-the-bullet-collision-system)
   - [\[Fixed\] Wrong solutions of stiff problems with the SparseQR solver](#fixed-wrong-solutions-of-stiff-problems-with-the-sparseqr-solver)
   - [\[Fixed\] ANCF brick element 3813_9 and FEA terrain](#fixed-ancf-brick-element-3813_9-and-fea-terrain)
   - [\[Fixed\] Composite ANCF shells 3443 and 3833 and 8-node ANCF tires](#fixed-composite-ancf-shells-3443-and-3833-and-8-node-ancf-tires)
@@ -209,6 +210,10 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Fixed] Contact distances between small shapes with the Bullet collision system
+
+The Bullet-based collision system could report wrong distances between convex shapes, or miss their contacts, if the shapes were smaller than about one length unit (1 m in SI units) and Bullet was built in single precision (the default). For example, a sphere of radius 27 mm that penetrated the flat face of a cylinder of radius 170 mm by 0.1 mm was reported as separated by 6.4 mm. Two absolute tolerances of the Bullet distance algorithm were too large for such shapes and are now much smaller. Results of simulations with contacts between small shapes can change.
 
 ## [Fixed] Wrong solutions of stiff problems with the SparseQR solver
 

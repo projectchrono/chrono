@@ -26,7 +26,8 @@ subject to the following restrictions:
 #ifdef BT_USE_DOUBLE_PRECISION
 #define VORONOI_DEFAULT_EQUAL_VERTEX_THRESHOLD 1e-12f
 #else
-#define VORONOI_DEFAULT_EQUAL_VERTEX_THRESHOLD 0.0001f
+/* ***CHRONO*** Squared length. The Bullet value (0.0001f) merges support points up to 0.01 length units apart. */
+#define VORONOI_DEFAULT_EQUAL_VERTEX_THRESHOLD 1e-12f
 #endif  //BT_USE_DOUBLE_PRECISION
 
 struct cbtUsageBitfield
