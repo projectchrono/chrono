@@ -30,12 +30,7 @@
 namespace chrono {
 namespace vehicle {
 
-ObsModTerrain::ObsModTerrain(ChSystem* system,
-                             double height,
-                             float friction,
-                             double aa,
-                             double obslength,
-                             double obsheight)
+ObsModTerrain::ObsModTerrain(ChSystem* system, double height, float friction, double aa, double obslength, double obsheight)
     : m_height(height),
       m_width(6.0),
       m_aa(aa),
@@ -44,7 +39,10 @@ ObsModTerrain::ObsModTerrain(ChSystem* system,
       m_obsheight(obsheight),
       m_xmin(0.0),
       m_nx(4),
-      m_ny(4) {
+      m_ny(4),
+      m_collision_mesh(false),
+      m_start_length(0),
+      m_sweep_sphere_radius(0) {
     m_x.resize(m_nx);
     m_y.resize(m_ny);
     m_y[0] = -m_width / 2.0;
