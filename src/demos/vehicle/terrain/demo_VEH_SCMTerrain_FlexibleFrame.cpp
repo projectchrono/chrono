@@ -61,12 +61,13 @@
 // the mounts in m, and for the fixed links between FFRF bodies also the rotation part); the largest normalized residual
 // of the FFRF bodies' mean-axis conditions. Also one component file per FFRF body, and with --movie the images in frames/.
 //
-// With --frame mesh the same beam mesh runs unreduced, for comparison. On this course, the FFRF frame's largest twist is
-// about 2 % below the unreduced mesh's and its largest sag and rail moment while driving about 5 % above, for one, two
-// or four FFRF bodies with 8 or 16 modes each. The unreduced mesh runs faster here, because this frame's mesh is small
-// (76 nodes). FFRF bodies are meant for large component meshes (solid or shell models, or a model from another finite
-// element code): for a given number of kept modes and boundary nodes, the cost of solving an FFRF body's equations does
-// not depend on the size of its source mesh (the recovery of the full field for output and display does).
+// With --frame mesh the same beam mesh runs unreduced, for comparison. On this course, the FFRF frame's largest twist,
+// sag and rail moment while driving are within about 0.5 % of the unreduced mesh's, for one, two or four FFRF bodies
+// with 8 or 16 modes each. The two run at similar speeds here (which one is faster depends on the machine), because this
+// frame's mesh is small (76 nodes). FFRF bodies are meant for large component meshes (solid or shell models, or a model
+// from another finite element code): for a given number of kept modes and boundary nodes, the cost of solving an FFRF
+// body's equations does not depend on the size of its source mesh (the recovery of the full field for output and display
+// does).
 //
 // =============================================================================
 
@@ -98,7 +99,6 @@
 #include "chrono/fea/ChMesh.h"
 #include "chrono/geometry/ChTriangleMeshConnected.h"
 #include "chrono/physics/ChLinkMate.h"
-#include "chrono/physics/ChSystemNSC.h"
 #include "chrono/physics/ChSystemSMC.h"
 #include "chrono/solver/ChDirectSolverLS.h"
 #include "chrono/timestepper/ChTimestepperHHT.h"
@@ -478,7 +478,9 @@ class FlexibleFrameConnector : public ChChassisConnector {
         std::vector<std::map<int, std::shared_ptr<ChNodeFEAxyzrot>>> ports(m_pieces.size());
         for (int p = 0; p < (int)m_pieces.size(); ++p) {
             auto& piece = m_pieces[p];
-            ChSystemNSC source;  // holds the source mesh during the reduction only
+            // Holds the source mesh during the reduction only. Its contact method must be that of the vehicle's system: a
+            // system's constructor sets the default collision envelope for all shapes created later, here the tires.
+            ChSystemSMC source;
             auto mesh = chrono_types::make_shared<ChMesh>();
             std::map<int, std::shared_ptr<ChNodeFEAxyzrot>> nodes;
             std::vector<int> boundary_ids;
@@ -768,7 +770,7 @@ int Run(int argc, char* argv[]) {
     sys.SetSolver(solver);
     // Time stepping. The default, linearized implicit Euler (one linearized solve per step) at 1 ms, gives this run's
     // peaks of frame twist, sag and rail moment within 1 % of HHT at a step 16 times smaller (checked with the unreduced
-    // mesh and with one and four FFRF bodies), and costs about 60 % of HHT at 1 ms, which takes about four Newton
+    // mesh and with one and four FFRF bodies), and costs about 40 to 60 % of HHT at 1 ms, which takes about four Newton
     // iterations per step.
     std::shared_ptr<ChTimestepperHHT> hht;
     if (euler) {
