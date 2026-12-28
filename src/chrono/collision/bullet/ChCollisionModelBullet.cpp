@@ -105,6 +105,8 @@ void ChCollisionModelBullet::Populate() {
     auto safe_margin = GetSafeMargin();
     auto full_margin = GetSuggestedFullMargin();
 
+    // The safe margin is reduced for small shapes. For shapes with dimensions that include the Bullet margin (boxes, cylinders), the
+    // reduced value must also be used in the Bullet margin; otherwise, the shape core (without the margin) can have negative dimensions.
     for (const auto& shape_instance : model->GetShapeInstances()) {
         const auto& shape = shape_instance.shape;
         const auto& frame = shape_instance.frame;
@@ -136,7 +138,7 @@ void ChCollisionModelBullet::Populate() {
                 auto len = shape_box->GetLengths();
                 model->SetSafeMargin(std::min((double)safe_margin, 0.1 * std::min(std::min(len.x(), len.y()), len.z())));
                 auto bt_shape = chrono_types::make_shared<cbtBoxShape>(cbtVector3CH(len / 2 + ChVector3d(envelope)));
-                bt_shape->setMargin((cbtScalar)full_margin);
+                bt_shape->setMargin(GetSuggestedFullMargin());
                 InjectShape(shape, bt_shape, frame);
                 break;
             }
@@ -147,7 +149,7 @@ void ChCollisionModelBullet::Populate() {
                 model->SetSafeMargin(std::min((double)safe_margin, 0.2 * std::min(radius, height / 2)));
                 ChVector3d size(radius, radius, height / 2);
                 auto bt_shape = chrono_types::make_shared<cbtCylinderShapeZ>(cbtVector3CH(size + ChVector3d(envelope)));
-                bt_shape->setMargin((cbtScalar)full_margin);
+                bt_shape->setMargin(GetSuggestedFullMargin());
                 InjectShape(shape, bt_shape, frame);
                 break;
             }
@@ -167,9 +169,10 @@ void ChCollisionModelBullet::Populate() {
                 auto height = shape_rcyl->GetHeight();
                 auto radius = shape_rcyl->GetRadius();
                 auto sradius = shape_rcyl->GetSweepRadius();
-                model->SetSafeMargin(std::min((double)safe_margin, 0.2 * std::min(radius, height / 2)));
+                auto min_hdim = std::min(radius, height / 2);
+                model->SetSafeMargin(std::min((double)safe_margin, std::min(0.2 * min_hdim, min_hdim - sradius)));
                 auto bt_shape = chrono_types::make_shared<cbtRoundedCylinderShape>((cbtScalar)(radius + envelope), (cbtScalar)(height / 2 + envelope), sradius);
-                bt_shape->setMargin((cbtScalar)full_margin);
+                bt_shape->setMargin(GetSuggestedFullMargin());
                 InjectShape(shape, bt_shape, frame);
                 break;
             }
@@ -177,9 +180,10 @@ void ChCollisionModelBullet::Populate() {
                 auto shape_rbox = std::static_pointer_cast<ChCollisionShapeRoundedBox>(shape);
                 auto len = shape_rbox->GetLengths();
                 auto sradius = shape_rbox->GetSweepRadius();
-                model->SetSafeMargin(std::min((double)safe_margin, 0.1 * std::min(std::min(len.x(), len.y()), len.z())));
+                auto min_hdim = std::min(std::min(len.x(), len.y()), len.z()) / 2;
+                model->SetSafeMargin(std::min((double)safe_margin, std::min(0.2 * min_hdim, min_hdim - sradius)));
                 auto bt_shape = chrono_types::make_shared<cbtRoundedBoxShape>(cbtVector3CH(len / 2 + ChVector3d(envelope)), sradius);
-                bt_shape->setMargin((cbtScalar)full_margin);
+                bt_shape->setMargin(GetSuggestedFullMargin());
                 InjectShape(shape, bt_shape, frame);
                 break;
             }
@@ -393,9 +397,6 @@ void ChCollisionModelBullet::InjectPath2D(std::shared_ptr<ChCollisionShapePath2D
 void ChCollisionModelBullet::InjectConvexHull(std::shared_ptr<ChCollisionShapeConvexHull> shape_hull, const ChFrame<>& frame) {
     const auto& points = shape_hull->GetPoints();
 
-    auto safe_margin = GetSafeMargin();
-    auto full_margin = GetSuggestedFullMargin();
-
     // adjust default inward margin (if object too thin)
     ChAABB aabb;
     for (size_t i = 0; i < points.size(); ++i) {
@@ -405,19 +406,30 @@ void ChCollisionModelBullet::InjectConvexHull(std::shared_ptr<ChCollisionShapeCo
     auto aabb_size = aabb.Size();
     double approx_chord = std::min(std::min(aabb_size.x(), aabb_size.y()), aabb_size.z());
 
-    // override the inward margin if larger than 0.2 chord:
-    model->SetSafeMargin((cbtScalar)std::min((double)safe_margin, approx_chord * 0.2));
-
-    // shrink the convex hull by GetSafeMargin()
     ChTriangleMeshConnected mmesh;
     bt_utils::ChConvexHullLibraryWrapper::ComputeHull(points, mmesh);
-    mmesh.MakeOffset(-safe_margin);
+
+    // include the hull widths normal to its faces (a thin hull may be inclined relative to the axes)
+    for (unsigned int it = 0; it < mmesh.GetNumTriangles(); it++) {
+        auto triangle = mmesh.GetTriangle(it);
+        auto normal = triangle.GetNormal();
+        double width = 0;
+        for (const auto& v : mmesh.m_vertices)
+            width = std::max(width, std::abs(Vdot(v - triangle.p1, normal)));
+        approx_chord = std::min(approx_chord, width);
+    }
+
+    // override the inward margin if larger than 0.2 chord:
+    model->SetSafeMargin((cbtScalar)std::min((double)GetSafeMargin(), approx_chord * 0.2));
+
+    // shrink the convex hull by GetSafeMargin()
+    mmesh.MakeOffset(-GetSafeMargin());
 
     auto bt_shape = chrono_types::make_shared<cbtConvexHullShape>();
     for (unsigned int i = 0; i < mmesh.m_vertices.size(); i++) {
         bt_shape->addPoint(cbtVector3((cbtScalar)mmesh.m_vertices[i].x(), (cbtScalar)mmesh.m_vertices[i].y(), (cbtScalar)mmesh.m_vertices[i].z()));
     }
-    bt_shape->setMargin((cbtScalar)full_margin);
+    bt_shape->setMargin(GetSuggestedFullMargin());
     bt_shape->recalcLocalAabb();
 
     InjectShape(shape_hull, bt_shape, frame);

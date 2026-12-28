@@ -213,7 +213,11 @@ Change Log
 
 ## [Fixed] Contact distances between small shapes with the Bullet collision system
 
-The Bullet-based collision system could report wrong distances between convex shapes, or miss their contacts, if the shapes were smaller than about one length unit (1 m in SI units) and Bullet was built in single precision (the default). For example, a sphere of radius 27 mm that penetrated the flat face of a cylinder of radius 170 mm by 0.1 mm was reported as separated by 6.4 mm. Two absolute tolerances of the Bullet distance algorithm were too large for such shapes and are now much smaller. Results of simulations with contacts between small shapes can change.
+The Bullet-based collision system could report wrong distances between convex shapes, or miss their contacts, if the shapes were smaller than about one length unit (1 m in SI units) and Bullet was built in single precision (the default). For example, a sphere of radius 27 mm that penetrated the flat face of a cylinder of radius 170 mm by 0.1 mm was reported as separated by 6.4 mm. Two absolute tolerances of the Bullet distance algorithm were too large for such shapes and are now much smaller.
+
+In addition, the inward safe margin (see `ChCollisionModel::SetSafeMargin()`) was not reduced correctly for boxes, cylinders, rounded boxes, rounded cylinders, and convex hulls that are thin compared to it. With the default margin of 0.01, a cylinder of height 10 mm resting on a flat floor could settle tilted and several millimeters too high. The margin is now reduced for these shapes, including convex hulls that are thin in a direction not aligned with the axes of the collision model.
+
+Results of simulations with contacts between small shapes can change.
 
 ## [Fixed] Wrong solutions of stiff problems with the SparseQR solver
 
