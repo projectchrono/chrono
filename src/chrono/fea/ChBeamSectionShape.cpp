@@ -33,7 +33,7 @@ void ChBeamSectionShape::GetAABB(double& ymin, double& ymax, double& zmin, doubl
     for (unsigned int nl = 0; nl < GetNumLines(); ++nl) {
         std::vector<ChVector3d> mpoints(GetNumPoints(nl));
         GetPoints(nl, mpoints);
-        for (unsigned int np = 0; np < GetNumPoints(nl); ++nl) {
+        for (unsigned int np = 0; np < GetNumPoints(nl); ++np) {
             if (mpoints[np].y() < ymin)
                 ymin = mpoints[np].y();
             if (mpoints[np].y() > ymax)

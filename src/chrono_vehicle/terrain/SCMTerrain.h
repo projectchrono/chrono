@@ -377,9 +377,10 @@ class CH_VEHICLE_API SCMTerrain : public ChTerrain {
     /// The initial undeformed terrain profile is provided via the specified Wavefront OBJ mesh file.
     /// The dimensions of the terrain patch in the horizontal plane of the SCM frame is set to the range of the x and y
     /// mesh vertex coordinates, respectively.  The SCM grid resolution is specified through 'delta' and initial heights
-    /// at grid points are obtained through linear interpolation (outside the mesh footprint, the height of a grid node
-    /// is set to the height of the closest point on the mesh).  A visualization mesh is created from the original mesh
-    /// resampled at the grid node points.
+    /// at grid points are obtained through linear interpolation of the mesh's z coordinates (a grid node outside the
+    /// projection of the mesh onto the x-y plane is set to the mesh's lowest z plus the level set with SetBaseMeshLevel,
+    /// by default -1000).  The mesh must describe a continuous, single-valued height field over the x-y plane.  A
+    /// visualization mesh is created from the original mesh resampled at the grid node points.
     void Initialize(const std::string& mesh_file,  ///< [in] filename for the mesh (Wavefront OBJ)
                     double delta                   ///< [in] grid spacing (may be slightly decreased)
     );
@@ -388,9 +389,10 @@ class CH_VEHICLE_API SCMTerrain : public ChTerrain {
     /// The initial undeformed terrain profile is provided via the specified triangular mesh.
     /// The dimensions of the terrain patch in the horizontal plane of the SCM frame is set to the range of the x and y
     /// mesh vertex coordinates, respectively.  The SCM grid resolution is specified through 'delta' and initial heights
-    /// at grid points are obtained through linear interpolation (outside the mesh footprint, the height of a grid node
-    /// is set to the height of the closest point on the mesh).  A visualization mesh is created from the original mesh
-    /// resampled at the grid node points.
+    /// at grid points are obtained through linear interpolation of the mesh's z coordinates (a grid node outside the
+    /// projection of the mesh onto the x-y plane is set to the mesh's lowest z plus the level set with SetBaseMeshLevel,
+    /// by default -1000).  The mesh must describe a continuous, single-valued height field over the x-y plane.  A
+    /// visualization mesh is created from the original mesh resampled at the grid node points.
     void Initialize(const ChTriangleMeshConnected& trimesh,  ///< [in] surface triangular mesh
                     double delta                             ///< [in] grid spacing
     );
