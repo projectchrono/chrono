@@ -43,7 +43,9 @@ cbtScalar cbtCollisionShape::getContactBreakingThreshold(cbtScalar defaultContac
 {
     /* ***CHRONO*** Adjust to be comparable to Bullet margin */
     ////return getAngularMotionDisc() * defaultContactThreshold; // <-- original!
-	return cbtScalar(0.3) * getMargin();
+	// The lower limit, relative to the shape size, is needed for shapes with a zero margin. With a zero threshold, contact points
+	// are discarded or duplicated because of roundoff. The limit must be larger than the relative accuracy of the GJK algorithm.
+	return cbtMax(cbtScalar(0.3) * getMargin(), cbtScalar(1e-3) * getAngularMotionDisc());
 }
 
 cbtScalar cbtCollisionShape::getAngularMotionDisc() const

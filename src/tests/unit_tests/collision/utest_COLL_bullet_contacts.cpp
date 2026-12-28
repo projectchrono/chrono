@@ -17,7 +17,8 @@
 // A sphere is placed at a known signed distance (gap) from the surface of another
 // shape, and the distance and normal of the reported contact are compared with the
 // exact values. The tests cover small shapes, shapes that are thin compared to the
-// safe margin, barrel shapes, and the custom sphere-cylinder algorithm.
+// safe margin, barrel shapes, the custom sphere-cylinder algorithm, and shapes with
+// zero collision envelope and margin.
 //
 // =============================================================================
 
@@ -46,6 +47,7 @@ struct Tolerances {
 
 const Tolerances default_tol = {0.03, 0.01};
 const Tolerances small_tol = {1e-3, 5e-4};
+const Tolerances zero_tol = {0, 0};
 
 // Signed distances from the sphere to the shape surface
 const std::vector<double> gaps = {-1e-3, -5e-4, 5e-4};
@@ -75,13 +77,15 @@ std::shared_ptr<ChContactMaterial> GetMaterial() {
 }
 
 // Find the contact between a shape and a sphere at the given position in the shape frame.
-Contact FindContact(std::shared_ptr<ChCollisionShape> shape,
-                    const ChFramed& shape_frame,
-                    const ChQuaterniond& body_rot,
-                    double sphere_radius,
-                    const ChVector3d& sphere_pos,
-                    const Tolerances& tol,
-                    bool sphere_first) {
+// Collision detection is performed the specified number of times, without moving the bodies.
+std::vector<Contact> FindContacts(std::shared_ptr<ChCollisionShape> shape,
+                                  const ChFramed& shape_frame,
+                                  const ChQuaterniond& body_rot,
+                                  double sphere_radius,
+                                  const ChVector3d& sphere_pos,
+                                  const Tolerances& tol,
+                                  bool sphere_first,
+                                  int num_evaluations) {
     ChSystemNSC sys;
     sys.SetCollisionSystemType(ChCollisionSystem::Type::BULLET);
 
@@ -105,9 +109,15 @@ Contact FindContact(std::shared_ptr<ChCollisionShape> shape,
 
     auto collector = chrono_types::make_shared<ContactCollector>();
     sys.GetCollisionSystem()->RegisterNarrowphaseCallback(collector);
-    sys.ComputeCollisions();
 
-    return collector->contact;
+    std::vector<Contact> contacts;
+    for (int i = 0; i < num_evaluations; i++) {
+        collector->contact = Contact();
+        sys.ComputeCollisions();
+        contacts.push_back(collector->contact);
+    }
+
+    return contacts;
 }
 
 // Check contacts with a sphere placed at several distances from a point on the surface of a shape.
@@ -133,7 +143,7 @@ void CheckContacts(std::shared_ptr<ChCollisionShape> shape,
             for (bool sphere_first : {false, true}) {
                 const auto& shape_frame = config.first;
                 const auto& body_rot = config.second;
-                auto contact = FindContact(shape, shape_frame, body_rot, sphere_radius, point + (sphere_radius + gap) * normal, tol, sphere_first);
+                auto contact = FindContacts(shape, shape_frame, body_rot, sphere_radius, point + (sphere_radius + gap) * normal, tol, sphere_first, 1)[0];
                 ASSERT_EQ(contact.num_contacts, 1) << "gap: " << gap;
                 EXPECT_NEAR(contact.distance, gap, tol_distance);
                 // The contact normal may point from either object to the other
@@ -280,6 +290,39 @@ TEST(BulletContacts, sphere_cylinder) {
                 for (double alpha : {0.3, 1.2}) {
                     ChVector3d normal = std::cos(alpha) * radial - std::sin(alpha) * VECT_Z;
                     CheckContacts(shape, radius * radial - ChVector3d(0, 0, height / 2), normal, sphere_radius, tol, 1e-6, 1e-5);
+                }
+            }
+        }
+    }
+}
+
+// Zero collision envelope and margin: a single contact must be found every time, for as long as the bodies do not move.
+TEST(BulletContacts, zero_margin) {
+    const double hlen = 0.1;
+    const double hthick = 0.03;
+    const double sphere_radius = 0.02;
+    const double gap = -5e-4;
+    const ChVector3d hdims(hlen, hlen, hthick);
+
+    std::vector<std::pair<std::string, std::shared_ptr<ChCollisionShape>>> shapes = {
+        {"box", chrono_types::make_shared<ChCollisionShapeBox>(GetMaterial(), 2.0 * hdims)},
+        {"cylinder", chrono_types::make_shared<ChCollisionShapeCylinder>(GetMaterial(), hlen, 2 * hthick)},
+        {"rounded cylinder", chrono_types::make_shared<ChCollisionShapeRoundedCylinder>(GetMaterial(), hlen, 2 * hthick, 0.01)},
+        {"convex hull", CreateBoxHull(hdims, 0)}  //
+    };
+
+    for (const auto& shape : shapes) {
+        SCOPED_TRACE(shape.first);
+        for (double x : {0.01, 0.03, 0.06}) {
+            for (double angle : {0.0, 0.5, 2.0}) {
+                for (bool sphere_first : {false, true}) {
+                    auto body_rot = QuatFromAngleAxis(angle, ChVector3d(1, 2, 3).GetNormalized());
+                    ChVector3d sphere_pos(x, 0.02, hthick + sphere_radius + gap);
+                    auto contacts = FindContacts(shape.second, ChFramed(), body_rot, sphere_radius, sphere_pos, zero_tol, sphere_first, 5);
+                    for (const auto& contact : contacts) {
+                        ASSERT_EQ(contact.num_contacts, 1);
+                        EXPECT_NEAR(contact.distance, gap, 1e-4);
+                    }
                 }
             }
         }

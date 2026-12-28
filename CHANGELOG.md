@@ -5,6 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Fixed\] Contacts of shapes with zero collision envelope and margin](#fixed-contacts-of-shapes-with-zero-collision-envelope-and-margin)
   - [\[Changed\] Sphere-cylinder contacts with the Bullet collision system](#changed-sphere-cylinder-contacts-with-the-bullet-collision-system)
   - [\[Fixed\] Barrel collision shapes](#fixed-barrel-collision-shapes)
   - [\[Fixed\] Contact distances between small shapes with the Bullet collision system](#fixed-contact-distances-between-small-shapes-with-the-bullet-collision-system)
@@ -212,6 +213,10 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Fixed] Contacts of shapes with zero collision envelope and margin
+
+With the Bullet-based collision system, contacts of shapes for which both the collision envelope and the safe margin were zero could be missed at some time steps, or be reported several times (with SMC, this multiplied the contact forces). The distance used to discard and merge contact points, which was proportional to the sum of the envelope and the margin, now has a lower limit of 0.001 times the size of the shape. This limit can also have a small effect on contacts of bodies larger than about 300 times the sum of the envelope and the margin.
 
 ## [Changed] Sphere-cylinder contacts with the Bullet collision system
 
