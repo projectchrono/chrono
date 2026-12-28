@@ -63,8 +63,8 @@ class cbtCapsuleBoxCollisionAlgorithm : public cbtActivatingCollisionAlgorithm {
 // ================================================================================================
 
 /// Custom override of the default Bullet algorithm for sphere-cylinder collision.
-/// This replaces the default GJK algorithm in Bullet which is inaccurate if the cylinder is much larger than the
-/// sphere.
+/// This replaces the default GJK algorithm in Bullet, which is slower and can be inaccurate for small shapes or if the
+/// cylinder is much larger than the sphere. The cylinder edges are sharp (not rounded by the safe margin).
 class cbtSphereCylinderCollisionAlgorithm : public cbtActivatingCollisionAlgorithm {
   public:
     cbtSphereCylinderCollisionAlgorithm(cbtPersistentManifold* mf,

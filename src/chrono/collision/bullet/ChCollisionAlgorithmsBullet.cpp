@@ -12,6 +12,8 @@
 // Authors: Alessandro Tasora, Radu Serban
 // =============================================================================
 
+#include <cmath>
+
 #include "chrono/collision/bullet/ChCollisionAlgorithmsBullet.h"
 #include "chrono/collision/bullet/ChCollisionModelBullet.h"
 #include "chrono/collision/bullet/ChCollisionUtilsBullet.h"
@@ -233,12 +235,14 @@ cbtSphereCylinderCollisionAlgorithm ::~cbtSphereCylinderCollisionAlgorithm() {
     }
 }
 
+// Sphere-cylinder intersection test.
+// The closest point to the sphere center is found on the actual cylinder, i.e., without the collision envelope: a small sphere in contact
+// with the cylinder can have its center inside the inflated cylinder, where the closest point can be on a different face.
 void cbtSphereCylinderCollisionAlgorithm::processCollision(const cbtCollisionObjectWrapper* body0,
                                                            const cbtCollisionObjectWrapper* body1,
                                                            const cbtDispatcherInfo& dispatchInfo,
                                                            cbtManifoldResult* resultOut) {
     (void)dispatchInfo;
-    (void)resultOut;
     if (!m_manifoldPtr)
         return;
 
@@ -247,67 +251,56 @@ void cbtSphereCylinderCollisionAlgorithm::processCollision(const cbtCollisionObj
 
     resultOut->setPersistentManifold(m_manifoldPtr);
 
-    const cbtSphereShape* sphere0 = (cbtSphereShape*)sphereObjWrap->getCollisionShape();
+    const cbtSphereShape* sphere = (cbtSphereShape*)sphereObjWrap->getCollisionShape();
     const cbtCylinderShape* cylinder = (cbtCylinderShape*)cylObjWrap->getCollisionShape();
 
-    const cbtTransform& m44T = cylObjWrap->getCollisionObject()->getWorldTransform();
-    cbtVector3 diff =
-        m44T.invXform(sphereObjWrap->getCollisionObject()->getWorldTransform().getOrigin());  // col0->getWorldTransform().getOrigin()-  col1->getWorldTransform().getOrigin();
-    cbtScalar radius0 = sphere0->getRadius();
-    cbtScalar radius1 = cylinder->getHalfExtentsWithMargin().getX();  // cylinder->getRadius();
-    cbtScalar H1 = cylinder->getHalfExtentsWithMargin().getY();
+    // Cylinder dimensions, without the envelope (the sphere radius includes the envelope of the sphere)
+    const auto cylModel = static_cast<const ChCollisionModelBullet*>(cylObjWrap->getCollisionObject()->getUserPointer());
+    const cbtScalar envelope = cylModel->GetEnvelope();
+    const cbtVector3 hdims = cylinder->getHalfExtentsWithMargin();
+    const int axis = cylinder->getUpAxis();
+    const int radial1 = (axis + 1) % 3;
+    const int radial2 = (axis + 2) % 3;
+    const cbtScalar radius = hdims[radial1] - envelope;
+    const cbtScalar hlen = hdims[axis] - envelope;
 
-    cbtVector3 r1 = diff;
-    r1.setY(0);
+    // Express the sphere center in the cylinder frame
+    const cbtTransform& cylTransform = cylObjWrap->getWorldTransform();
+    const cbtVector3 center = cylTransform.invXform(sphereObjWrap->getWorldTransform().getOrigin());
+    const cbtScalar r = std::sqrt(center[radial1] * center[radial1] + center[radial2] * center[radial2]);
 
-    cbtScalar y1 = diff.y();
+    // Signed distances from the sphere center to the lateral surface and to the plane of the closest end face (positive if outside)
+    const cbtScalar dist_r = r - radius;
+    const cbtScalar dist_h = std::abs(center[axis]) - hlen;
 
-    cbtScalar r1_len = r1.length();
-
-    cbtVector3 pos1;
-    cbtVector3 normalOnSurfaceB(1, 0, 0);
+    // Signed distance to the cylinder and radial and axial components of the outward normal
     cbtScalar dist;
-
-    // Case A
-    if ((y1 <= H1) && (y1 >= -H1)) {
-        /// iff distance positive, don't generate a new contact
-        if (r1_len > (radius0 + radius1)) {
-            resultOut->refreshContactPoints();
-            return;
-        }
-        /// distance (negative means penetration)
-        dist = r1_len - (radius0 + radius1);
-
-        cbtVector3 localnormalOnSurfaceB;
-        if (r1_len > SIMD_EPSILON) {
-            localnormalOnSurfaceB = r1 / r1_len;
-            normalOnSurfaceB = m44T.getBasis() * localnormalOnSurfaceB;
-        }
-        /// point on B (worldspace)
-        pos1 = m44T(cbtVector3(0, y1, 0)) + radius1 * normalOnSurfaceB;
+    cbtScalar normal_r = 0;
+    cbtScalar normal_h = 0;
+    if (dist_r > 0 && dist_h > 0) {
+        // Closest to an edge
+        dist = std::sqrt(dist_r * dist_r + dist_h * dist_h);
+        normal_r = dist_r / dist;
+        normal_h = dist_h / dist;
+    } else if (dist_r > dist_h) {
+        // Closest to the lateral surface
+        dist = dist_r;
+        normal_r = 1;
     } else {
-        cbtScalar side = 1;
-        if (y1 < -H1)
-            side = -1;
-
-        if (r1_len > radius1) {
-            // case B
-            cbtVector3 pos_loc = r1.normalized() * radius1 + cbtVector3(0, H1 * side, 0);
-            pos1 = m44T(pos_loc);
-            cbtVector3 d = sphereObjWrap->getCollisionObject()->getWorldTransform().getOrigin() - pos1;
-            normalOnSurfaceB = d.normalized();
-            dist = d.length() - radius0;
-        } else {
-            // case C
-            normalOnSurfaceB = m44T.getBasis() * cbtVector3(0, 1 * side, 0);
-            cbtVector3 pos_loc = r1 + cbtVector3(0, H1 * side, 0);
-            pos1 = m44T(pos_loc);
-            dist = side * (y1 - H1) - radius0;
-        }
+        // Closest to an end face
+        dist = dist_h;
+        normal_h = 1;
     }
-    /// report a contact. internally this will be kept persistent, and contact reduction is done
-    resultOut->addContactPoint(normalOnSurfaceB, pos1, dist);
 
+    // Outward normal and closest point on the cylinder (all radial directions are equivalent for a sphere center on the cylinder axis)
+    cbtVector3 normal;
+    normal[radial1] = r > 0 ? normal_r * center[radial1] / r : normal_r;
+    normal[radial2] = r > 0 ? normal_r * center[radial2] / r : cbtScalar(0);
+    normal[axis] = center[axis] > 0 ? normal_h : -normal_h;
+    const cbtVector3 point = center - dist * normal;
+
+    // Report the contact between the inflated shapes (ignored if the distance is larger than the contact breaking threshold)
+    resultOut->addContactPoint(cylTransform.getBasis() * normal, cylTransform(point + envelope * normal), dist - sphere->getRadius() - envelope);
     resultOut->refreshContactPoints();
 }
 

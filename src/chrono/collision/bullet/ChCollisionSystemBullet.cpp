@@ -51,13 +51,12 @@ ChCollisionSystemBullet::ChCollisionSystemBullet() : m_debug_drawer(nullptr) {
     bt_broadphase = new cbtDbvtBroadphase();
     bt_collision_world = new cbtCollisionWorld(bt_dispatcher, bt_broadphase, bt_collision_configuration);
 
-    // custom collision for cylinder-sphere case, for improved precision
-    ////cbtCollisionAlgorithmCreateFunc* m_collision_sph_cyl = new cbtSphereCylinderCollisionAlgorithm::CreateFunc;
-    ////cbtCollisionAlgorithmCreateFunc* m_collision_cyl_sph = new cbtSphereCylinderCollisionAlgorithm::CreateFunc;
-    ////m_collision_cyl_sph->m_swapped = true;
-    ////bt_dispatcher->registerCollisionCreateFunc(SPHERE_SHAPE_PROXYTYPE, CYLINDER_SHAPE_PROXYTYPE,
-    /// m_collision_sph_cyl); /bt_dispatcher->registerCollisionCreateFunc(CYLINDER_SHAPE_PROXYTYPE,
-    /// SPHERE_SHAPE_PROXYTYPE, m_collision_cyl_sph);
+    // custom collision for sphere-cylinder
+    m_collision_sph_cyl = new cbtSphereCylinderCollisionAlgorithm::CreateFunc;
+    m_collision_cyl_sph = new cbtSphereCylinderCollisionAlgorithm::CreateFunc;
+    m_collision_cyl_sph->m_swapped = true;
+    bt_dispatcher->registerCollisionCreateFunc(SPHERE_SHAPE_PROXYTYPE, CYLINDER_SHAPE_PROXYTYPE, m_collision_sph_cyl);
+    bt_dispatcher->registerCollisionCreateFunc(CYLINDER_SHAPE_PROXYTYPE, SPHERE_SHAPE_PROXYTYPE, m_collision_cyl_sph);
 
     // custom collision for capsule-box
     m_collision_capsule_box = new cbtCapsuleBoxCollisionAlgorithm::CreateFunc;
@@ -104,6 +103,8 @@ ChCollisionSystemBullet::~ChCollisionSystemBullet() {
 
     delete m_debug_drawer;
 
+    delete m_collision_sph_cyl;
+    delete m_collision_cyl_sph;
     delete m_collision_capsule_box;
     delete m_collision_box_capsule;
     delete m_collision_arc_seg;

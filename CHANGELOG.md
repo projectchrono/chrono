@@ -5,6 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Changed\] Sphere-cylinder contacts with the Bullet collision system](#changed-sphere-cylinder-contacts-with-the-bullet-collision-system)
   - [\[Fixed\] Barrel collision shapes](#fixed-barrel-collision-shapes)
   - [\[Fixed\] Contact distances between small shapes with the Bullet collision system](#fixed-contact-distances-between-small-shapes-with-the-bullet-collision-system)
   - [\[Fixed\] Wrong solutions of stiff problems with the SparseQR solver](#fixed-wrong-solutions-of-stiff-problems-with-the-sparseqr-solver)
@@ -211,6 +212,12 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Changed] Sphere-cylinder contacts with the Bullet collision system
+
+The Bullet-based collision system now uses an analytical algorithm for contacts between spheres and cylinders, instead of the general algorithm for convex shapes. The new algorithm is faster and remains accurate for small shapes and for spheres that are much smaller than the cylinder.
+
+In contacts with spheres, the edges of a cylinder are now sharp. Previously, they were rounded by the safe margin, so a sphere in contact with an edge could be up to about 4 mm closer to the cylinder with the default margin of 0.01. Contacts of cylinders with other shapes are not affected.
 
 ## [Fixed] Barrel collision shapes
 

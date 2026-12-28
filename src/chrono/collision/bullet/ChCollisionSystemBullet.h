@@ -142,6 +142,8 @@ class ChApi ChCollisionSystemBullet : public ChCollisionSystem {
     cbtBroadphaseInterface* bt_broadphase;
     cbtCollisionWorld* bt_collision_world;
 
+    cbtCollisionAlgorithmCreateFunc* m_collision_sph_cyl;
+    cbtCollisionAlgorithmCreateFunc* m_collision_cyl_sph;
     cbtCollisionAlgorithmCreateFunc* m_collision_capsule_box;
     cbtCollisionAlgorithmCreateFunc* m_collision_box_capsule;
     cbtCollisionAlgorithmCreateFunc* m_collision_arc_seg;
