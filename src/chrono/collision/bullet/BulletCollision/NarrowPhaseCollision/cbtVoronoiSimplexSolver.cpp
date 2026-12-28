@@ -159,6 +159,12 @@ bool cbtVoronoiSimplexSolver::updateClosestVectorAndPoints()
 				const cbtVector3& c = m_simplexVectorW[2];
 
 				closestPtPointTriangle(p, a, b, c, m_cachedBC);
+
+				/* ***CHRONO*** Keep the last valid closest points if the triangle is degenerate (almost collinear vertices) */
+				m_cachedValidClosest = m_cachedBC.isValid();
+				if (!m_cachedValidClosest)
+					break;
+
 				m_cachedP1 = m_simplexPointsP[0] * m_cachedBC.m_barycentricCoords[0] +
 							 m_simplexPointsP[1] * m_cachedBC.m_barycentricCoords[1] +
 							 m_simplexPointsP[2] * m_cachedBC.m_barycentricCoords[2];
@@ -170,7 +176,6 @@ bool cbtVoronoiSimplexSolver::updateClosestVectorAndPoints()
 				m_cachedV = m_cachedP1 - m_cachedP2;
 
 				reduceVertices(m_cachedBC.m_usedVertices);
-				m_cachedValidClosest = m_cachedBC.isValid();
 
 				break;
 			}
@@ -187,6 +192,11 @@ bool cbtVoronoiSimplexSolver::updateClosestVectorAndPoints()
 
 				if (hasSeparation)
 				{
+					/* ***CHRONO*** Keep the last valid closest points if the closest face is degenerate */
+					m_cachedValidClosest = m_cachedBC.isValid();
+					if (!m_cachedValidClosest)
+						break;
+
 					m_cachedP1 = m_simplexPointsP[0] * m_cachedBC.m_barycentricCoords[0] +
 								 m_simplexPointsP[1] * m_cachedBC.m_barycentricCoords[1] +
 								 m_simplexPointsP[2] * m_cachedBC.m_barycentricCoords[2] +

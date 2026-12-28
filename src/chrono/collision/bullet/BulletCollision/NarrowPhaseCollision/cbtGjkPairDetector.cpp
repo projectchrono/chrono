@@ -930,6 +930,7 @@ void cbtGjkPairDetector::getClosestPointsNonVirtual(const ClosestPointInput &inp
 				if (previousSquaredDistance - squaredDistance <= SIMD_EPSILON * previousSquaredDistance)
 				{
 					//				m_simplexSolver->backup_closest(m_cachedSeparatingAxis);
+					squaredDistance = previousSquaredDistance; /* ***CHRONO*** This step is rejected */
 					checkSimplex = true;
 					m_degenerateSimplex = 12;
 
@@ -937,6 +938,7 @@ void cbtGjkPairDetector::getClosestPointsNonVirtual(const ClosestPointInput &inp
 				}
 
 				m_cachedSeparatingAxis = newCachedSeparatingAxis;
+				m_simplexSolver->compute_points(pointOnA, pointOnB); /* ***CHRONO*** Closest points for this separating axis */
 
 				//degeneracy, this is typically due to invalid/uninitialized worldtransforms for a cbtCollisionObject
 				if (m_curIter++ > gGjkMaxIter)
@@ -970,7 +972,10 @@ void cbtGjkPairDetector::getClosestPointsNonVirtual(const ClosestPointInput &inp
 
 			if (checkSimplex)
 			{
-				m_simplexSolver->compute_points(pointOnA, pointOnB);
+				/* ***CHRONO*** If the last step was rejected (degenerate simplex or no improvement because of roundoff), the points in
+				   the simplex solver do not correspond to the separating axis; use the points from the last accepted step. */
+				if (m_degenerateSimplex != 3 && m_degenerateSimplex != 12)
+					m_simplexSolver->compute_points(pointOnA, pointOnB);
 				normalInB = m_cachedSeparatingAxis;
 
 				cbtScalar lenSqr = m_cachedSeparatingAxis.length2();

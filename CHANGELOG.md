@@ -239,6 +239,8 @@ The Bullet-based collision system could report wrong distances between convex sh
 
 In addition, the inward safe margin (see `ChCollisionModel::SetSafeMargin()`) was not reduced correctly for boxes, cylinders, rounded boxes, rounded cylinders, and convex hulls that are thin compared to it. With the default margin of 0.01, a cylinder of height 10 mm resting on a flat floor could settle tilted and several millimeters too high. The margin is now reduced for these shapes, including convex hulls that are thin in a direction not aligned with the axes of the collision model.
 
+Finally, the Bullet distance algorithm could report the contact points of a rejected iteration, not consistent with the contact distance and normal. This was rare and also affected large shapes; it could displace a contact point or discard the contact.
+
 Results of simulations with contacts between small shapes can change.
 
 ## [Fixed] Wrong solutions of stiff problems with the SparseQR solver

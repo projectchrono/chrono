@@ -15,10 +15,10 @@
 // Unit test for contact distances with the Bullet-based collision system.
 //
 // A sphere is placed at a known signed distance (gap) from the surface of another
-// shape, and the distance and normal of the reported contact are compared with the
-// exact values. The tests cover small shapes, shapes that are thin compared to the
-// safe margin, barrel shapes, the custom sphere-cylinder algorithm, and shapes with
-// zero collision envelope and margin.
+// shape, and the distance, normal, and points of the reported contact are compared
+// with the exact values. The tests cover small shapes, shapes that are thin compared
+// to the safe margin, barrel shapes, the custom sphere-cylinder algorithm, shapes with
+// zero collision envelope and margin, and many orientations of rounded shapes.
 //
 // =============================================================================
 
@@ -57,6 +57,8 @@ struct Contact {
     int num_contacts = 0;
     double distance = 0;
     ChVector3d normal;
+    ChVector3d point_shape;   // contact point on the shape
+    ChVector3d point_sphere;  // contact point on the sphere
 };
 
 class ContactCollector : public ChCollisionSystem::NarrowphaseCallback {
@@ -65,6 +67,9 @@ class ContactCollector : public ChCollisionSystem::NarrowphaseCallback {
         contact.num_contacts++;
         contact.distance = cinfo.distance;
         contact.normal = cinfo.vN;
+        bool sphere_first = cinfo.shapeA->GetType() == ChCollisionShape::Type::SPHERE;
+        contact.point_shape = sphere_first ? cinfo.vpB : cinfo.vpA;
+        contact.point_sphere = sphere_first ? cinfo.vpA : cinfo.vpB;
         return true;
     }
 
@@ -129,7 +134,8 @@ void CheckContacts(std::shared_ptr<ChCollisionShape> shape,
                    double sphere_radius,
                    const Tolerances& tol,
                    double tol_distance = 1e-4,
-                   double tol_normal = 1e-4) {
+                   double tol_normal = 1e-4,
+                   double tol_point = 2e-3) {
     // Shape frame relative to the body and body orientation
     const std::vector<std::pair<ChFramed, ChQuaterniond>> configs = {
         {ChFramed(), QUNIT},                     // aligned with the global frame
@@ -149,6 +155,10 @@ void CheckContacts(std::shared_ptr<ChCollisionShape> shape,
                 // The contact normal may point from either object to the other
                 ChVector3d normal_abs = body_rot.Rotate(shape_frame.TransformDirectionLocalToParent(normal));
                 EXPECT_NEAR(std::abs(Vdot(contact.normal, normal_abs)), 1.0, tol_normal);
+                // Contact points
+                ChVector3d point_abs = body_rot.Rotate(shape_frame.TransformPointLocalToParent(point));
+                EXPECT_LT((contact.point_shape - point_abs).Length(), tol_point);
+                EXPECT_LT((contact.point_sphere - (point_abs + gap * normal_abs)).Length(), tol_point);
             }
         }
     }
@@ -325,6 +335,47 @@ TEST(BulletContacts, zero_margin) {
                     }
                 }
             }
+        }
+    }
+}
+
+// Rounded shapes in many orientations. The support points of the closest feature (a face or an edge) are almost coplanar or
+// collinear, so roundoff errors in the GJK algorithm depend on the orientation.
+TEST(BulletContacts, orientations) {
+    const double sphere_radius = 0.1;
+    const double gap = 0.02;
+    const Tolerances tol = {0.05, 0.001};
+
+    // Points on the shape surface (centers of a box face, a box edge, and a line on the cylinder) and surface normals
+    const double srad = 0.2;
+    const ChVector3d hdims(0.5, 0.3, 0.7);
+    const ChVector3d n_edge = ChVector3d(1, 1, 0).GetNormalized();
+    auto rbox = chrono_types::make_shared<ChCollisionShapeRoundedBox>(GetMaterial(), 2.0 * hdims, srad);
+    auto rcyl = chrono_types::make_shared<ChCollisionShapeRoundedCylinder>(GetMaterial(), 0.8, 1.5, 0.25);
+    struct Case {
+        std::string name;
+        std::shared_ptr<ChCollisionShape> shape;
+        ChVector3d point;
+        ChVector3d normal;
+    };
+    const std::vector<Case> cases = {
+        {"box face", rbox, ChVector3d(hdims.x(), 0, 0), VECT_X},
+        {"box edge", rbox, ChVector3d(hdims.x() - srad, hdims.y() - srad, 0) + srad * n_edge, n_edge},
+        {"cylinder side", rcyl, ChVector3d(0.8, 0, 0), VECT_X}  //
+    };
+
+    const int num_orientations = 1000;
+    for (const auto& c : cases) {
+        SCOPED_TRACE(c.name);
+        for (int i = 0; i < num_orientations; i++) {
+            auto rot = QuatFromAngleZ(0.37 * i) * QuatFromAngleX(0.59 * i) * QuatFromAngleY(0.83 * i);
+            auto contact = FindContacts(c.shape, ChFramed(), rot, sphere_radius, c.point + (sphere_radius + gap) * c.normal, tol, i % 2 == 0, 1)[0];
+            ChVector3d normal = rot.Rotate(c.normal);
+            ASSERT_EQ(contact.num_contacts, 1) << "orientation " << i;
+            ASSERT_NEAR(contact.distance, gap, 1e-3) << "orientation " << i;
+            // The closest points on a face or an edge are unique, since the other shape is a sphere
+            ASSERT_LT((contact.point_sphere - rot.Rotate(c.point) - gap * normal).Length(), 1e-2) << "orientation " << i;
+            ASSERT_LT((contact.point_shape - rot.Rotate(c.point)).Length(), 1e-2) << "orientation " << i;
         }
     }
 }
