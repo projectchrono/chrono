@@ -1,6 +1,7 @@
 set(TESTS
     utest_COLL_bullet_utils
     utest_COLL_bullet_rayhit
+    utest_COLL_bullet_contacts
     utest_COLL_rounded_shapes
 )
 
