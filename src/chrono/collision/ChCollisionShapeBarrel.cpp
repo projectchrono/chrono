@@ -37,9 +37,10 @@ ChCollisionShapeBarrel::ChCollisionShapeBarrel(std::shared_ptr<ChContactMaterial
 }
 
 ChAABB ChCollisionShapeBarrel::GetBoundingBox() const {
-    double y_min = std::min(Y_low, -axis_vert / 2);
-    double y_max = std::max(Y_high, +axis_vert/2);
-    return ChAABB(ChVector3d(-axis_hor / 2, y_min, -axis_hor / 2), ChVector3d(+axis_hor / 2, y_max, +axis_hor / 2));
+    double y_min = std::max(Y_low, -axis_vert / 2);
+    double y_max = std::min(Y_high, +axis_vert / 2);
+    double radius = axis_hor / 2 + R_offset;
+    return ChAABB(ChVector3d(-radius, y_min, -radius), ChVector3d(+radius, y_max, +radius));
 }
 
 void ChCollisionShapeBarrel::ArchiveOut(ChArchiveOut& archive_out) {

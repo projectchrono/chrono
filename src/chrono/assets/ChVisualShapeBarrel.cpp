@@ -26,9 +26,10 @@ ChVisualShapeBarrel::ChVisualShapeBarrel(double Y_low, double Y_high, double axi
     : ChVisualShape(Type::BARREL), Hlow(Y_low), Hsup(Y_high), Rvert(axis_vert / 2), Rhor(axis_hor / 2), Roffset(R_offset) {}
 
 ChAABB ChVisualShapeBarrel::GetBoundingBox() const {
-    double y_min = std::min(Hlow, -Rvert);
-    double y_max = std::max(Hsup, +Rvert);
-    return ChAABB(ChVector3d(-Rhor, y_min, -Rhor), ChVector3d(+Rhor, y_max, +Rhor));
+    double y_min = std::max(Hlow, -Rvert);
+    double y_max = std::min(Hsup, +Rvert);
+    double radius = Rhor + Roffset;
+    return ChAABB(ChVector3d(-radius, y_min, -radius), ChVector3d(+radius, y_max, +radius));
 }
 
 void ChVisualShapeBarrel::ArchiveOut(ChArchiveOut& archive_out) {

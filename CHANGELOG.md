@@ -5,6 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Fixed\] Barrel collision shapes](#fixed-barrel-collision-shapes)
   - [\[Fixed\] Contact distances between small shapes with the Bullet collision system](#fixed-contact-distances-between-small-shapes-with-the-bullet-collision-system)
   - [\[Fixed\] Wrong solutions of stiff problems with the SparseQR solver](#fixed-wrong-solutions-of-stiff-problems-with-the-sparseqr-solver)
   - [\[Fixed\] ANCF brick element 3813_9 and FEA terrain](#fixed-ancf-brick-element-3813_9-and-fea-terrain)
@@ -210,6 +211,15 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Fixed] Barrel collision shapes
+
+Two defects of the barrel collision shape (`ChCollisionShapeBarrel`) with the Bullet-based collision system were fixed:
+
+- The barrel collided as if it were larger by the sum of the collision envelope and the safe margin (0.04 with the default values), in all directions. Results of all simulations with barrel shapes, such as `demo_MBS_mecanum`, change.
+- Contacts on the end discs were not detected if the barrel axis was vertical. For example, a barrel standing on a horizontal floor fell through it.
+
+The bounding boxes of `ChCollisionShapeBarrel` and `ChVisualShapeBarrel` now include the radial offset and the end discs.
 
 ## [Fixed] Contact distances between small shapes with the Bullet collision system
 

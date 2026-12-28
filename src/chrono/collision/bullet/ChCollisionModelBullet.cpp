@@ -194,14 +194,14 @@ void ChCollisionModelBullet::Populate() {
                 auto axis_vert = shape_barrel->axis_vert;
                 auto axis_hor = shape_barrel->axis_hor;
                 auto R_offset = shape_barrel->R_offset;
-                model->SetSafeMargin(std::min((double)safe_margin, 0.15 * std::min(std::min(axis_vert / 2, axis_hor / 2), Y_high - Y_low)));
-                auto sY_low = (cbtScalar)(Y_low - envelope);
-                auto sY_high = (cbtScalar)(Y_high + envelope);
-                auto sR_vert = (cbtScalar)(axis_vert / 2 + envelope);
-                auto sR_hor = (cbtScalar)(axis_hor / 2 + envelope);
-                auto sR_offset = (cbtScalar)(R_offset);
-                auto bt_shape = chrono_types::make_shared<cbtBarrelShape>(sY_low, sY_high, sR_vert, sR_hor, sR_offset);
-                bt_shape->setMargin((cbtScalar)full_margin);
+                // A Bullet barrel does not include the collision margin in its dimensions (unlike boxes and cylinders).
+                // Offset the core shape inward by the safe margin, so that the core plus the full margin extends one envelope beyond
+                // the barrel surface.
+                auto bt_shape =
+                    chrono_types::make_shared<cbtBarrelShape>((cbtScalar)Y_low, (cbtScalar)Y_high, (cbtScalar)(axis_vert / 2), (cbtScalar)(axis_hor / 2), (cbtScalar)R_offset);
+                model->SetSafeMargin(std::min((double)safe_margin, 0.2 * bt_shape->getMaxInset()));
+                bt_shape->setInset(GetSafeMargin());
+                bt_shape->setMargin(GetSuggestedFullMargin());
                 InjectShape(shape, bt_shape, frame);
                 break;
             }
