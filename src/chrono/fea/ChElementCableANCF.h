@@ -149,9 +149,11 @@ class ChApi ChElementCableANCF : public ChElementANCF, public ChElementBeam, pub
     /// Notes that eta=-1 at node1, eta=+1 at node2.
     virtual void EvaluateSectionFrame(const double eta, ChVector3d& point, ChQuaternion<>& rot) override;
 
-    /// Evaluate the force (traction x, shear y, shear z) and the torque (torsion on x, bending on y, on bending on z) at a section along the beam line.
-    /// Results are not corotated, and are expressed in the reference system of beam.
-    /// This is not mandatory for the element to work, but it can be useful for plotting, showing results, etc.
+    /// Evaluate the elastic force and moment at a section along the cable.
+    /// The components are the axial force (x) and the shear forces (y and z), and the bending moments about y and z, expressed in
+    /// the frame of the section (see EvaluateSectionFrame). The torque about x is always zero, because the element has no torsional
+    /// stiffness. The force is the resultant transmitted by the element between its nodes, the same (in the absolute frame) at all
+    /// sections of the element. The force and moment do not include structural damping and are zero in the initial configuration.
     /// Note that eta=-1 at node1, eta=+1 at node2.
     virtual void EvaluateSectionForceTorque(const double eta, ChVector3d& force, ChVector3d& torque) override;
 
@@ -261,6 +263,7 @@ class ChApi ChElementCableANCF : public ChElementANCF, public ChElementBeam, pub
     std::shared_ptr<ChBeamSectionCableANCF> m_section;     ///< section properties
     bool m_section_damping;                                ///< use the Rayleigh damping of the section (otherwise m_alpha)
     double m_alpha;                                        ///< structural damping coefficient set for this element
+    ChMatrixNM<double, 4, 3> m_initial_coords;             ///< nodal coordinates at initial configuration
     ChVectorN<double, 12> m_GenForceVec0;                  ///< internal forces at initial configuration
     ChMatrixNM<double, 12, 12> m_JacobianMatrix;           ///< Jacobian matrix (Kfactor*[K] + Rfactor*[R])
     ChMatrixNM<double, 12, 12> m_MassMatrix;               ///< mass matrix

@@ -40,8 +40,8 @@ model:
       # output_nodes: all
       visualization:
         data:
-          type: ELEM_BEAM_MZ
-          range: [-0.4, 0.4]
+          type: ELEM_BEAM_MY
+          range: [-25, 25]
           colormap: JET
           smooth_faces: true
           wireframe: false

@@ -255,8 +255,8 @@ std::shared_ptr<ChMesh> CreateFlexibleCable(ChSystem& sysMBS, const ChVector3d& 
 
     // Add FEA visualization
     auto vis_cable = chrono_types::make_shared<ChVisualShapeFEA>();
-    vis_cable->SetFEMdataType(ChVisualShapeFEA::DataType::ELEM_BEAM_MZ);
-    vis_cable->SetColormapRange(-0.4, 0.4);
+    vis_cable->SetFEMdataType(ChVisualShapeFEA::DataType::ELEM_BEAM_MY);
+    vis_cable->SetColormapRange(-5, 5);
     vis_cable->SetSmoothFaces(true);
     vis_cable->SetWireframe(false);
     mesh->AddVisualShapeFEA(vis_cable);

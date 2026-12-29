@@ -464,8 +464,8 @@ std::shared_ptr<ChMesh> CreateFlexibleCable(ChSystem& sysMBS, double loc_x, doub
     sysMBS.Add(mesh);
 
     auto vis_mesh = chrono_types::make_shared<ChVisualShapeFEA>();
-    vis_mesh->SetFEMdataType(ChVisualShapeFEA::DataType::ELEM_BEAM_MZ);
-    vis_mesh->SetColormapRange(-0.4, 0.4);
+    vis_mesh->SetFEMdataType(ChVisualShapeFEA::DataType::ELEM_BEAM_MY);
+    vis_mesh->SetColormapRange(-50, 50);
     vis_mesh->SetSmoothFaces(true);
     vis_mesh->SetWireframe(false);
     mesh->AddVisualShapeFEA(vis_mesh);

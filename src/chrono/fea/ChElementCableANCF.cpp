@@ -430,6 +430,12 @@ void ChElementCableANCF::SetupInitial(ChSystem* system) {
     length = (m_nodes[1]->GetX0() - m_nodes[0]->GetX0()).Length();
     mass = length * m_section->Area * m_section->density;
 
+    // Save the nodal coordinates in the initial configuration
+    m_initial_coords.row(0) = m_nodes[0]->GetPos().eigen();
+    m_initial_coords.row(1) = m_nodes[0]->GetSlope1().eigen();
+    m_initial_coords.row(2) = m_nodes[1]->GetPos().eigen();
+    m_initial_coords.row(3) = m_nodes[1]->GetSlope1().eigen();
+
     // Here we calculate the internal forces in the initial configuration
     // Contribution of initial configuration in elastic forces is automatically subtracted
     // (evaluated at zero velocity, so that it does not include damping forces due to initial velocities)
@@ -759,16 +765,83 @@ void ChElementCableANCF::EvaluateSectionFrame(const double eta, ChVector3d& poin
     rot = msect.GetQuaternion();
 }
 
+// The force and moment are derived from the strain energy of the element, which is, per unit of undeformed length,
+//   1/2 * E * A * (e - e0)^2 + 1/2 * E * I * (k - k0)^2
+// where e is the axial strain and k is the magnitude of the curvature vector, r_x x r_xx / |r_x|^3 (e0 and k0 are the values in the
+// initial configuration).
+// The moment is that at the given section. The force is the resultant that the element transmits between its nodes, i.e. the
+// derivative of the strain energy with respect to the position of the second node. The local value of E * A * (e - e0) is not used,
+// because the axial strain oscillates along a bent element, and small strains correspond to large axial forces.
 void ChElementCableANCF::EvaluateSectionForceTorque(const double eta, ChVector3d& Fforce, ChVector3d& Mtorque) {
     assert(m_section);
 
-    ////ShapeVector N;
-    ////ShapeVector Nd;
-    ////ShapeVector Ndd;
-    ////double xi = (eta*2 - 1.0);
-    ////double xi = (eta + 1.0) / 2.0;
+    double EA = m_section->E * m_section->Area;
+    double EI = m_section->E * m_section->I;
 
-    /* To be completed*/
+    ChMatrixNM<double, 4, 3> coords;
+    coords.row(0) = m_nodes[0]->GetPos().eigen();
+    coords.row(1) = m_nodes[0]->GetSlope1().eigen();
+    coords.row(2) = m_nodes[1]->GetPos().eigen();
+    coords.row(3) = m_nodes[1]->GetSlope1().eigen();
+
+    // Derivatives of the position vector and curvature vector at the given abscissa, for the given nodal coordinates
+    struct Kinematics {
+        ShapeVector Nd;
+        ShapeVector Ndd;
+        ChVector3d r_x;
+        ChVector3d r_xx;
+        ChVector3d kappa;
+    };
+    auto kinematics = [this](const ChMatrixNM<double, 4, 3>& d, double xi) {
+        Kinematics kin;
+        ShapeFunctionsDerivatives(kin.Nd, xi);
+        ShapeFunctionsDerivatives2(kin.Ndd, xi);
+        kin.r_x = ChVector3d(d.transpose() * kin.Nd.transpose());
+        kin.r_xx = ChVector3d(d.transpose() * kin.Ndd.transpose());
+        kin.kappa = Vcross(kin.r_x, kin.r_xx) / std::pow(kin.r_x.Length(), 3);
+        return kin;
+    };
+
+    // Bending moment, in the direction of the curvature vector (zero if this direction is undefined)
+    double xi = (eta + 1.0) * 0.5;
+    ChVector3d M = VNULL;
+    {
+        auto kin = kinematics(coords, xi);
+        double k = kin.kappa.Length();
+        double k0 = kinematics(m_initial_coords, xi).kappa.Length();
+        if (k > 0)
+            M = kin.kappa * (EI * (1 - k0 / k) / kin.r_x.Length());
+    }
+
+    // Force transmitted by the element, calculated with the same integration orders as the internal forces
+    const auto& roots = ChQuadrature::GetStaticTables()->Lroots;
+    const auto& weights = ChQuadrature::GetStaticTables()->Weight;
+    ChVector3d F = VNULL;
+    for (int i = 0; i < 5; i++) {
+        double x = (roots[4][i] + 1) * 0.5;
+        auto kin = kinematics(coords, x);
+        double strain = 0.5 * (kin.r_x.Length2() - kinematics(m_initial_coords, x).r_x.Length2());
+        F += kin.r_x * (0.5 * weights[4][i] * length * EA * strain * kin.Nd(2));
+    }
+    for (int i = 0; i < 3; i++) {
+        double x = (roots[2][i] + 1) * 0.5;
+        auto kin = kinematics(coords, x);
+        double k = kin.kappa.Length();
+        double k0 = kinematics(m_initial_coords, x).kappa.Length();
+        if (k > 0) {
+            ChVector3d dir = kin.kappa / k;
+            double g = kin.r_x.Length();
+            ChVector3d dk = (Vcross(kin.r_xx, dir) * kin.Nd(2) + Vcross(dir, kin.r_x) * kin.Ndd(2)) / (g * g * g) - kin.r_x * (3 * k * kin.Nd(2) / (g * g));
+            F += dk * (0.5 * weights[2][i] * length * EI * (k - k0));
+        }
+    }
+
+    // Express in the frame of the section
+    ChVector3d point;
+    ChQuaternion<> rot;
+    EvaluateSectionFrame(eta, point, rot);
+    Fforce = rot.RotateBack(F);
+    Mtorque = rot.RotateBack(M);
 }
 
 void ChElementCableANCF::EvaluateSectionStrain(const double eta, ChVector3d& StrainV) {

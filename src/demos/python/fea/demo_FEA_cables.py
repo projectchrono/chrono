@@ -47,7 +47,7 @@ sys.Add(mesh)
 # postprocessor that can handle a colored ChVisualShapeTriangleMesh).
 
 colormap_type = chrono.ChColormap.Type_JET
-colormap_range = chrono.ChVector2d(-0.01, 0.01)
+colormap_range = chrono.ChVector2d(-0.4, 0.4)
 
 vis_beam_A = chrono.ChVisualShapeFEA()
 vis_beam_A.SetFEMdataType(chrono.ChVisualShapeFEA.DataType_ELEM_BEAM_MZ)
@@ -74,7 +74,7 @@ vis.AddLogo(chrono.GetChronoDataFile('logo_chrono_alpha.png'))
 vis.AddSkyBox()
 vis.AddCamera(chrono.ChVector3d(0, 0.6, -1))
 vis.AddTypicalLights()
-vis.AddGuiColorbar('Mz (Nm)', colormap_range, colormap_type, False, chrono.ChVector2i(10, 100))
+vis.AddGuiColorbar('Mz', colormap_range, colormap_type, False, chrono.ChVector2i(10, 100))
 
 # Set solver and solver settings
 

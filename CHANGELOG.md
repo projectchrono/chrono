@@ -6,6 +6,7 @@ Change Log
 
 - [Unreleased (development branch)](#unreleased-development-branch)
   - [\[Added\] Rotations and torques of FEA nodes in preCICE simulations](#added-rotations-and-torques-of-fea-nodes-in-precice-simulations)
+  - [\[Added\] Section forces and moments of ANCF cables](#added-section-forces-and-moments-of-ancf-cables)
   - [\[Fixed\] Structural damping of ANCF cables](#fixed-structural-damping-of-ancf-cables)
   - [\[Fixed\] Contacts of shapes with zero collision envelope and margin](#fixed-contacts-of-shapes-with-zero-collision-envelope-and-margin)
   - [\[Changed\] Sphere-cylinder contacts with the Bullet collision system](#changed-sphere-cylinder-contacts-with-the-bullet-collision-system)
@@ -221,6 +222,10 @@ Change Log
 The preCICE adapter for Chrono multibody systems (`ChPreciceAdapterMbs`) can now exchange rotational data on a `FEA_MESH_NODES` coupling mesh: it receives `TORQUES` and sends `ROTATIONS`, `ANGULAR_VELOCITIES` and `ANGULAR_ACCELERATIONS`, in addition to the forces and the linear quantities. This requires that all nodes of the coupling FEA meshes have rotational degrees of freedom, as the nodes of Euler, Timoshenko and IGA beams do. All quantities are expressed in the absolute frame, as for rigid bodies.
 
 The preCICE adapter for Chrono::FSI-SPH fluid systems (`ChPreciceAdapterSph`) can use the rotations of beam nodes as exact node directions (`node_directions: EXACT`), to place the BCE markers of a beam along its deformed shape. The new example `flexible_beam` (`data/precice/flexible_beam`, `demo_PRECICE_flexible_beam`) uses this option.
+
+## [Added] Section forces and moments of ANCF cables
+
+`ChElementCableANCF::EvaluateSectionForceTorque` now calculates the axial force, the shear forces, and the bending moments of the cable, in the frame of the section. This function was empty, so that the beam data types of `ChVisualShapeFEA` for forces and moments (e.g., `ELEM_BEAM_MY` and `ELEM_BEAM_TX`) had no effect for cables. Note that the Y axis of a cable section is as close as possible to the global Y axis: a cable that deforms in the global XZ plane has its bending moment about the section Y axis (`ELEM_BEAM_MY`).
 
 ## [Fixed] Structural damping of ANCF cables
 

@@ -65,10 +65,10 @@ int main(int argc, char* argv[]) {
     // elements. Such a triangle mesh can be rendered by any visual system that can handle a colored ChVisualShapeTriangleMesh.
 
     ChColormap::Type colormap_type = ChColormap::Type::JET;
-    ChVector2d colormap_range(-0.01, 0.01);
+    ChVector2d colormap_range(-0.4, 0.4);
 
     auto vis_beam_A = chrono_types::make_shared<ChVisualShapeFEA>();
-    vis_beam_A->SetFEMdataType(ChVisualShapeFEA::DataType::ELEM_BEAM_MZ);
+    vis_beam_A->SetFEMdataType(ChVisualShapeFEA::DataType::ELEM_BEAM_MY);
     vis_beam_A->SetColormap(colormap_type);
     vis_beam_A->SetColormapRange(colormap_range);
     vis_beam_A->SetSmoothFaces(true);
@@ -132,7 +132,7 @@ int main(int argc, char* argv[]) {
     // Create the run-time visualization system
     auto vis = CreateVisualizationSystem(vis_type, CameraVerticalDir::Z, sys, "Cables FEM",        //
                                          ChVector3d(-0.8, -1.8, -0.3), ChVector3d(0, -0.3, -0.4),  //
-                                         true, "Mz (Nm)", colormap_range, colormap_type);
+                                         true, "My", colormap_range, colormap_type);
 
     // Set integrator
     sys.SetTimestepperType(ChTimestepper::Type::EULER_IMPLICIT_LINEARIZED);
