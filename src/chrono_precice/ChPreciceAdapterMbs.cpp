@@ -329,6 +329,20 @@ size_t ChPreciceAdapterMbs::GetNumFsiBodies() const {
     return m_coupling_bodies.size();
 }
 
+void ChPreciceAdapterMbs::CheckRotationalData(CouplingMeshType mesh_type, CouplingDataType data_type, const std::string& direction) const {
+    if (mesh_type != CouplingMeshType::FEA_MESH_NODES && mesh_type != CouplingMeshType::FEA_MESH_POINTS)
+        return;
+#ifdef CHRONO_FEA
+    if (mesh_type == CouplingMeshType::FEA_MESH_NODES && FeaNodesHaveRotations())
+        return;
+#endif
+    if (m_verbose)
+        cout << "FAIL" << endl;
+    cerr << "\nERROR: Invalid Chrono MBS " << direction << " data type (" << GetCouplingDataTypeAsString(data_type) << ") on FEA mesh. ";
+    cerr << "This data can be exchanged only if all nodes of the coupling FEA meshes have rotational degrees of freedom (e.g., Euler, Timoshenko, and IGA beams)." << endl;
+    throw std::runtime_error("Invalid Chrono MBS " + direction + " data type");
+}
+
 void ChPreciceAdapterMbs::InitializeParticipant() {
     // For each interface mesh:
     // - check that coupling meshes have dimension 2 or 3 (as reported by preCICE)
@@ -363,13 +377,8 @@ void ChPreciceAdapterMbs::InitializeParticipant() {
                     ChAssertAlways(data_dim == mesh_dim);
                     break;
                 case CouplingDataType::TORQUES:
-                    // Torques can only be applied to rigid bodies
-                    if (mesh_info.type == CouplingMeshType::FEA_MESH_NODES || mesh_info.type == CouplingMeshType::FEA_MESH_POINTS) {
-                        if (m_verbose)
-                            cout << "FAIL" << endl;
-                        cerr << "\nERROR: Invalid Chrono MBS read data type (" << GetCouplingDataTypeAsString(data_type) << ") on FEA mesh" << endl;
-                        throw std::runtime_error("Invalid Chrono MBS read data type");
-                    }
+                    // Torques can only be applied to rigid bodies and to FEA nodes with rotational degrees of freedom
+                    CheckRotationalData(mesh_info.type, data_type, "read");
                     // Torques must be 3D for a 3D mesh and 1D for a 2D mesh
                     ChAssertAlways((mesh_dim == 3 && data_dim == 3) || (mesh_dim == 2 && data_dim == 1));
                     break;
@@ -411,14 +420,16 @@ void ChPreciceAdapterMbs::InitializeParticipant() {
                 case CouplingDataType::ROTATIONS:
                 case CouplingDataType::ANGULAR_VELOCITIES:
                 case CouplingDataType::ANGULAR_ACCELERATIONS:
-                    if (mesh_info.type == CouplingMeshType::RIGID_BODY_REFS) {
-                        ChAssertAlways((mesh_dim == 3 && data_dim == 3) || (mesh_dim == 2 && data_dim == 1));
-                    } else {
+                    // Rotational data is available only for body reference frames and FEA nodes with rotational degrees of freedom
+                    if (mesh_info.type == CouplingMeshType::GENERIC || mesh_info.type == CouplingMeshType::RIGID_BODY_POINTS) {
                         if (m_verbose)
                             cout << "FAIL" << endl;
                         cerr << "\nERROR: Invalid Chrono MBS write data type (" << GetCouplingDataTypeAsString(data_type) << ")" << endl;
                         throw std::runtime_error("Invalid Chrono MBS write data type");
                     }
+                    CheckRotationalData(mesh_info.type, data_type, "write");
+                    // Rotational data must be 3D for a 3D mesh and 1D for a 2D mesh
+                    ChAssertAlways((mesh_dim == 3 && data_dim == 3) || (mesh_dim == 2 && data_dim == 1));
                     break;
                 case CouplingDataType::FORCES:
                 case CouplingDataType::TORQUES:
@@ -1015,6 +1026,16 @@ void ChPreciceAdapterMbs::WriteBodyMeshData(const std::string& mesh_name, Coupli
 
 #ifdef CHRONO_FEA
 
+bool ChPreciceAdapterMbs::FeaNodesHaveRotations() const {
+    for (const auto& c_mesh : m_coupling_fea) {
+        for (const auto& c_node : c_mesh->nodes) {
+            if (!c_node.node_xyzrot)
+                return false;
+        }
+    }
+    return true;
+}
+
 void ChPreciceAdapterMbs::RegisterFeaMeshEdges(const std::string& mesh_name) {
     // preCICE ignores connectivity on meshes for which no mapping requires it
     if (!m_participant->requiresMeshConnectivityFor(mesh_name))
@@ -1099,6 +1120,29 @@ void ChPreciceAdapterMbs::ReadFeaNodeData(const std::string& mesh_name, const Co
                 }
                 break;
             }
+            case CouplingDataType::TORQUES: {
+                assert((GetCouplingMeshDimensions(mesh_name) == 3 && data_dim == 3) || (GetCouplingMeshDimensions(mesh_name) == 2 && data_dim == 1));
+                size_t i_data = 0;
+                for (auto& c_mesh : m_coupling_fea) {
+                    for (auto& c_node : c_mesh->nodes) {
+                        ChVector3d torque_abs;
+                        if (data_dim == 1) {
+                            torque_abs.x() = 0;
+                            torque_abs.y() = 0;
+                            torque_abs.z() = data_values[i_data + 0];
+                            i_data += 1;
+                        } else {
+                            torque_abs.x() = data_values[i_data + 0];
+                            torque_abs.y() = data_values[i_data + 1];
+                            torque_abs.z() = data_values[i_data + 2];
+                            i_data += 3;
+                        }
+                        // All nodes have rotational degrees of freedom (checked at initialization)
+                        c_node.node_xyzrot->AccumulateTorque(c_node.accumulator_index, torque_abs, false);
+                    }
+                }
+                break;
+            }
             default:
                 cerr << "\nERROR: Invalid Chrono MBS read data type (" << GetCouplingDataTypeAsString(data_type) << ")" << endl;
                 throw std::runtime_error("Invalid Chrono MBS read data type");
@@ -1115,7 +1159,6 @@ void ChPreciceAdapterMbs::WriteFeaNodeData(const std::string& mesh_name, Couplin
         auto& data_values = data_info.values;
         auto data_dim = GetCouplingDataDimensions(mesh_name, data_name);
         assert(data_values.size() == data_dim * GetNumVertices(mesh_name));
-        assert(data_dim == GetCouplingMeshDimensions(mesh_name));
         size_t i_data = 0;
         for (const auto& c_mesh : m_coupling_fea) {
             for (const auto& c_node : c_mesh->nodes) {
@@ -1133,11 +1176,25 @@ void ChPreciceAdapterMbs::WriteFeaNodeData(const std::string& mesh_name, Couplin
                     case CouplingDataType::LINEAR_ACCELERATIONS:
                         value = c_node.GetPosDt2();
                         break;
+                    // For the rotational data, all nodes have rotational degrees of freedom (checked at initialization)
+                    case CouplingDataType::ROTATIONS:
+                        value = RotVecFromQuat(c_node.node_xyzrot->GetRot());
+                        break;
+                    case CouplingDataType::ANGULAR_VELOCITIES:
+                        value = c_node.node_xyzrot->GetAngVelParent();
+                        break;
+                    case CouplingDataType::ANGULAR_ACCELERATIONS:
+                        value = c_node.node_xyzrot->GetAngAccParent();
+                        break;
                     default:
                         cerr << "\nERROR: Invalid Chrono MBS write data type (" << GetCouplingDataTypeAsString(data_type) << ")" << endl;
                         throw std::runtime_error("Invalid Chrono MBS write data type");
                 }
-                if (data_dim == 2) {
+                if (data_dim == 1) {
+                    // Rotational data on a 2D mesh
+                    data_values[i_data + 0] = value.z();
+                    i_data += 1;
+                } else if (data_dim == 2) {
                     data_values[i_data + 0] = value.x();
                     data_values[i_data + 1] = value.y();
                     i_data += 2;

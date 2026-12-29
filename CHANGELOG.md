@@ -5,6 +5,7 @@ Change Log
 ==========
 
 - [Unreleased (development branch)](#unreleased-development-branch)
+  - [\[Added\] Rotations and torques of FEA nodes in preCICE simulations](#added-rotations-and-torques-of-fea-nodes-in-precice-simulations)
   - [\[Fixed\] Contacts of shapes with zero collision envelope and margin](#fixed-contacts-of-shapes-with-zero-collision-envelope-and-margin)
   - [\[Changed\] Sphere-cylinder contacts with the Bullet collision system](#changed-sphere-cylinder-contacts-with-the-bullet-collision-system)
   - [\[Fixed\] Barrel collision shapes](#fixed-barrel-collision-shapes)
@@ -213,6 +214,10 @@ Change Log
 - [Release 4.0.0 (2019-02-22)](#release-400-2019-02-22)
 
 # Unreleased (development branch) 
+
+## [Added] Rotations and torques of FEA nodes in preCICE simulations
+
+The preCICE adapter for Chrono multibody systems (`ChPreciceAdapterMbs`) can now exchange rotational data on a `FEA_MESH_NODES` coupling mesh: it receives `TORQUES` and sends `ROTATIONS`, `ANGULAR_VELOCITIES` and `ANGULAR_ACCELERATIONS`, in addition to the forces and the linear quantities. This requires that all nodes of the coupling FEA meshes have rotational degrees of freedom, as the nodes of Euler, Timoshenko and IGA beams do. All quantities are expressed in the absolute frame, as for rigid bodies.
 
 ## [Fixed] Contacts of shapes with zero collision envelope and margin
 

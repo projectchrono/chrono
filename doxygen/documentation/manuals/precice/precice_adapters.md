@@ -56,23 +56,30 @@ a surface mesh can drive the exchange directly. FEA meshes are added with `AddCo
 name under `meshes` in a YAML specification) and are exchanged through a `FEA_MESH_NODES` mesh whose vertices
 are the mesh nodes with position degrees of freedom (`ChNodeFEAxyz` and derived types, and
 `ChNodeFEAxyzrot`), in the order in which the meshes were added and, within each mesh, in node order. FEA
-nodes can receive forces (but not torques) and send positions, displacements (relative to the initial node
-position), velocities, and accelerations. When a mapping in the preCICE configuration requires mesh
+nodes can receive forces and send positions, displacements (relative to the initial node position), velocities,
+and accelerations. If all nodes of all coupling FEA meshes have rotational degrees of freedom (`ChNodeFEAxyzrot`:
+the nodes of Euler, Timoshenko, and IGA beams, and of Reissner shells), they can also receive torques and send rotations,
+angular velocities, and angular accelerations. When a mapping in the preCICE configuration requires mesh
 connectivity, such as `nearest-projection`, each 2-node element (beam or cable) is registered as an edge of the
 `FEA_MESH_NODES` mesh. The other participant can then interpolate the node data along the elements onto a much
 finer mesh of its own (for example, the face centers of a CFD boundary patch around a cable) and map its forces
 back to the nodes conservatively, so only the FEA nodes are exchanged.
 
 **Applying received loads.** Forces and torques arriving from the fluid participant are applied through a
-Chrono force accumulator held per coupling body, and forces on FEA nodes through a force accumulator held per
-coupling node. The accumulators are emptied at the start of each read, so the loads replace rather than
+Chrono force accumulator held per coupling body, and forces and torques on FEA nodes through an accumulator held per
+coupling node. A conservative preCICE mapping only distributes the forces of the other participant among the nodes; it
+does not generate the torques of forces applied away from the beam centerline. If these matter (e.g., for the torsion of a
+blade), the other participant must calculate them and send them as `TORQUES`. The accumulators are emptied at the start of each read, so the loads replace rather than
 accumulate across windows, and they remain applied while the multibody system takes its step. Since they are
 dedicated accumulators, they add to (and do not overwrite) any other loads applied on the same bodies and nodes.
 
 **Data it can send.** `POSITIONS`, `ROTATIONS` (as rotation vectors), `DISPLACEMENTS` (relative to the
 initial pose), `LINEAR_VELOCITIES`, `ANGULAR_VELOCITIES`, `LINEAR_ACCELERATIONS`, and `ANGULAR_ACCELERATIONS`.
-Rotations and angular quantities are only available on a `RIGID_BODY_REFS` mesh; the linear quantities on a
-`RIGID_BODY_POINTS` mesh are those of the individual body points. Which of these are actually exchanged is
+Rotations and angular quantities are available on a `RIGID_BODY_REFS` mesh and, for nodes with rotational degrees of freedom,
+on a `FEA_MESH_NODES` mesh; the linear quantities on a `RIGID_BODY_POINTS` mesh are those of the individual body points.
+Rotations are those of the body reference frame or of the FEA node relative to the absolute frame, not relative to the initial
+configuration. For a beam created from a YAML specification, the X axis of a node is initially along the beam and the Y axis along
+the `up` direction. All angular quantities and torques are expressed in the absolute frame. Which of these are actually exchanged is
 decided by the preCICE XML; a CFD partner driving a moving wall typically wants displacements, while a
 potential-flow partner wants absolute positions and velocities, and an SPH partner also uses accelerations.
 

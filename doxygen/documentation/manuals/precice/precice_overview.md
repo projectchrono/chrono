@@ -70,7 +70,8 @@ sends one resultant force and torque per body and receives one pose, velocity, a
 with `RIGID_BODY_POINTS` the exchange is distributed over a point cloud on the body surface, which is what a
 CFD code coupled through a moving wall needs. The `sphere_drop` and `rm3_reg_waves` examples use the former,
 `flap_openfoam` the latter. For flexible solids, `FEA_MESH_NODES` exchanges one force per FEA mesh node and
-one position, velocity, and (optionally) acceleration per node, as in the `flexible_cable` example;
+one position, velocity, and (optionally) acceleration per node, as in the `flexible_cable` example. For beams with rotational
+degrees of freedom, it can also exchange one torque and one rotation, angular velocity, and angular acceleration per node;
 `FEA_MESH_POINTS`, for points distributed over the FEA mesh elements, is not yet implemented.
 
 Each data block declared on a mesh carries a type, which is how the adapter knows what to do with the

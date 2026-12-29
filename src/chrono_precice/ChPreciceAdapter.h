@@ -63,14 +63,14 @@ class ChApiPrecice ChPreciceAdapter {
     enum class CouplingDataType {
         GENERIC,                ///< generic data
         POSITIONS,              ///< 3D positions (of body ref frames, body points, or FEA nodes)
-        ROTATIONS,              ///< 3D rotations (of body ref frames, expressed as rotation vectors)
+        ROTATIONS,              ///< 3D rotations (of body ref frames or FEA nodes, expressed as rotation vectors)
         DISPLACEMENTS,          ///< 3D displacements (relative to initial position)
         LINEAR_VELOCITIES,      ///< 3D velocities (of body ref frames, body points, or FEA nodes)
-        ANGULAR_VELOCITIES,     ///< 3D angular velocities (of body ref frames)
+        ANGULAR_VELOCITIES,     ///< 3D angular velocities (of body ref frames or FEA nodes)
         LINEAR_ACCELERATIONS,   ///< 3D accelerations (of body ref frames, body points, or FEA nodes)
-        ANGULAR_ACCELERATIONS,  ///< 3D angular accelerations (of body ref frames)
+        ANGULAR_ACCELERATIONS,  ///< 3D angular accelerations (of body ref frames or FEA nodes)
         FORCES,                 ///< 3D forces (on body ref frames, body points, or FEA nodes)
-        TORQUES                 ///< 3D torques (on body ref frames)
+        TORQUES                 ///< 3D torques (on body ref frames or FEA nodes)
     };
 
     /// Point within the coupling time window at which data from other participants is sampled.

@@ -79,8 +79,10 @@ class ChApiPrecice ChPreciceAdapterMbs : public ChPreciceAdapter {
 #ifdef CHRONO_FEA
     /// Add the specified FEA mesh as a preCICE interface object.
     /// All mesh nodes with position degrees of freedom (ChNodeFEAxyz and derived types, and ChNodeFEAxyzrot) are
-    /// exchanged through coupling meshes of type FEA_MESH_NODES; other mesh nodes are ignored. Forces received from
-    /// preCICE are applied through a dedicated force accumulator on each node. If a preCICE mapping requires mesh
+    /// exchanged through coupling meshes of type FEA_MESH_NODES; other mesh nodes are ignored. Forces and torques received
+    /// from preCICE are applied through a dedicated accumulator on each node. Torques, rotations, angular velocities, and
+    /// angular accelerations can be exchanged only if all nodes of all coupling FEA meshes have rotational degrees of
+    /// freedom (ChNodeFEAxyzrot, e.g., the nodes of Euler, Timoshenko, and IGA beams). If a preCICE mapping requires mesh
     /// connectivity (e.g., nearest-projection), each 2-node element (beam or cable) with both nodes in the coupling
     /// interface is registered as an edge of the coupling mesh; other elements provide no connectivity.
     /// Notes:
@@ -188,7 +190,7 @@ class ChApiPrecice ChPreciceAdapterMbs : public ChPreciceAdapter {
         std::shared_ptr<fea::ChNodeFEAxyz> node_xyz;        ///< coupling node (ChNodeFEAxyz or derived)
         std::shared_ptr<fea::ChNodeFEAxyzrot> node_xyzrot;  ///< coupling node (ChNodeFEAxyzrot)
         ChVector3d init_pos;                                ///< initial node position (absolute)
-        unsigned int accumulator_index;                     ///< index of associated force accumulator
+        unsigned int accumulator_index;                     ///< index of associated force and torque accumulator
 
         ChVector3d GetPos() const { return node_xyz ? node_xyz->GetPos() : node_xyzrot->GetPos(); }
         ChVector3d GetPosDt() const { return node_xyz ? node_xyz->GetPosDt() : node_xyzrot->GetPosDt(); }
@@ -209,6 +211,9 @@ class ChApiPrecice ChPreciceAdapterMbs : public ChPreciceAdapter {
     void LoadAddedMassYAML(const YAML::Node& added_mass, const parsers::ChParserMbsYAML& parser);
 #endif
 
+    /// Throw an exception if the given rotational data (e.g., torques) cannot be exchanged on a coupling mesh of the given type.
+    void CheckRotationalData(CouplingMeshType mesh_type, CouplingDataType data_type, const std::string& direction) const;
+
     void ReadBodyRefData(const std::string& mesh_name, const CouplingMeshInfo& mesh_info);
     void WriteBodyRefData(const std::string& mesh_name, CouplingMeshInfo& mesh_info);
 
@@ -216,6 +221,7 @@ class ChApiPrecice ChPreciceAdapterMbs : public ChPreciceAdapter {
     void WriteBodyMeshData(const std::string& mesh_name, CouplingMeshInfo& mesh_info);
 
 #ifdef CHRONO_FEA
+    bool FeaNodesHaveRotations() const;
     void RegisterFeaMeshEdges(const std::string& mesh_name);
     void ReadFeaNodeData(const std::string& mesh_name, const CouplingMeshInfo& mesh_info);
     void WriteFeaNodeData(const std::string& mesh_name, CouplingMeshInfo& mesh_info);
