@@ -58,7 +58,8 @@ class ChApi ChBeamSectionCableANCF : public ChBeamSection {
 
     //// TODO also mass-proportional term
 
-    /// Set the Rayleigh damping ratio r (as in: R = r * K ).
+    /// Set the Rayleigh damping coefficient r (as in: R = r * K). Default: 0.
+    /// This damping applies to all elements using this section, except those with their own value (see ChElementCableANCF::SetAlphaDamp).
     void SetRayleighDamping(double mr) { rdamping = mr; }
     double GetRayleighDamping() const { return rdamping; }
 

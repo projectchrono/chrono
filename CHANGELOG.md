@@ -6,6 +6,7 @@ Change Log
 
 - [Unreleased (development branch)](#unreleased-development-branch)
   - [\[Added\] Rotations and torques of FEA nodes in preCICE simulations](#added-rotations-and-torques-of-fea-nodes-in-precice-simulations)
+  - [\[Fixed\] Structural damping of ANCF cables](#fixed-structural-damping-of-ancf-cables)
   - [\[Fixed\] Contacts of shapes with zero collision envelope and margin](#fixed-contacts-of-shapes-with-zero-collision-envelope-and-margin)
   - [\[Changed\] Sphere-cylinder contacts with the Bullet collision system](#changed-sphere-cylinder-contacts-with-the-bullet-collision-system)
   - [\[Fixed\] Barrel collision shapes](#fixed-barrel-collision-shapes)
@@ -218,6 +219,16 @@ Change Log
 ## [Added] Rotations and torques of FEA nodes in preCICE simulations
 
 The preCICE adapter for Chrono multibody systems (`ChPreciceAdapterMbs`) can now exchange rotational data on a `FEA_MESH_NODES` coupling mesh: it receives `TORQUES` and sends `ROTATIONS`, `ANGULAR_VELOCITIES` and `ANGULAR_ACCELERATIONS`, in addition to the forces and the linear quantities. This requires that all nodes of the coupling FEA meshes have rotational degrees of freedom, as the nodes of Euler, Timoshenko and IGA beams do. All quantities are expressed in the absolute frame, as for rigid bodies.
+
+## [Fixed] Structural damping of ANCF cables
+
+`ChElementCableANCF` ignored the Rayleigh damping of its section (`ChBeamSectionCableANCF::SetRayleighDamping`), and the `Rayleigh_damping` of `ANCF_CABLE` sections in YAML models: a cable was damped only if `SetAlphaDamp` was called for each element. The damping of the section is now used by all its elements. A value set with `SetAlphaDamp` replaces it for that element, and a value of 0 disables the damping of the element. Results change for models that set a nonzero section damping. The default section damping is now 0 (it was 0.01, without effect), so that models that do not set it are still undamped.
+
+The damping force of the element is also corrected:
+- The bending damping of an almost straight cable acts in all directions. Before, it acted only in the current direction of the curvature, which gave a discontinuous force and could make the HHT integrator diverge.
+- Initial node velocities no longer cause a constant force in a cable with damping.
+
+The public members `m_use_damping` and `m_alpha` of `ChElementCableANCF` were removed; use `SetAlphaDamp` and `GetAlphaDamp`.
 
 ## [Fixed] Contacts of shapes with zero collision envelope and margin
 

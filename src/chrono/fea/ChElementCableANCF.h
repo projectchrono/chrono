@@ -39,9 +39,6 @@ class ChApi ChElementCableANCF : public ChElementANCF, public ChElementBeam, pub
   public:
     using ShapeVector = ChMatrixNM<double, 1, 4>;
 
-    bool m_use_damping;  ///< Boolean indicating whether internal damping is added
-    double m_alpha;      ///< Scaling factor for internal damping
-
     ChElementCableANCF();
     ~ChElementCableANCF() {}
 
@@ -121,9 +118,9 @@ class ChApi ChElementCableANCF : public ChElementANCF, public ChElementBeam, pub
     virtual void ComputeKRMmatricesGlobal(ChMatrixRef H, double Kfactor, double Rfactor = 0, double Mfactor = 0) override;
 
     /// Add the element damping matrix times w into R, scaled by c: R += c * Re * w.
-    /// Nothing is added if the internal damping is disabled.
+    /// Nothing is added if the element has no internal damping.
     virtual void EleIntLoadResidual_Rv(ChVectorDynamic<>& R, const ChVectorDynamic<>& w, const double c) override {
-        if (m_use_damping)
+        if (GetAlphaDamp() != 0)
             LoadResidualRvFromKRM(R, w, c);
     }
 
@@ -164,8 +161,13 @@ class ChApi ChElementCableANCF : public ChElementANCF, public ChElementBeam, pub
     /// Note that eta=-1 at node1, eta=+1 at node2.
     virtual void EvaluateSectionStrain(const double eta, ChVector3d& strain) override;
 
-    /// Set structural damping.
+    /// Set the structural damping coefficient of this element.
+    /// This value replaces, for this element only, the Rayleigh damping of the section.
     void SetAlphaDamp(double a);
+
+    /// Get the structural damping coefficient of this element.
+    /// This is the value set with SetAlphaDamp or, if that function was not called, the Rayleigh damping of the section.
+    double GetAlphaDamp() const { return m_section_damping ? m_section->GetRayleighDamping() : m_alpha; }
 
     // Functions for interfacing to the solver
     //            (***not needed, thank to bookkeeping in parent class ChElementGeneric)
@@ -236,6 +238,12 @@ class ChApi ChElementCableANCF : public ChElementANCF, public ChElementBeam, pub
     /// Initial setup: precompute mass and matrices that do not change during the simulation.
     virtual void SetupInitial(ChSystem* system) override;
 
+    /// Add the damping matrix, scaled by the given factor, to the element Jacobian matrix.
+    void AddDampingMatrix(double factor);
+
+    /// Return the weight of the curvature vector in the bending damping (1 for a straight cable, 0 for large curvatures).
+    double StraightCableWeight(double curvature) const;
+
     /// Worker function for computing the internal forces.
     /// This function takes the nodal coordinates as arguments and is therefore thread-safe.
     /// (Typically invoked by ComputeInternalForces. Used explicitly in the FD Jacobian approximation).
@@ -251,6 +259,8 @@ class ChApi ChElementCableANCF : public ChElementANCF, public ChElementBeam, pub
 
     std::vector<std::shared_ptr<ChNodeFEAxyzD> > m_nodes;  ///< element nodes
     std::shared_ptr<ChBeamSectionCableANCF> m_section;     ///< section properties
+    bool m_section_damping;                                ///< use the Rayleigh damping of the section (otherwise m_alpha)
+    double m_alpha;                                        ///< structural damping coefficient set for this element
     ChVectorN<double, 12> m_GenForceVec0;                  ///< internal forces at initial configuration
     ChMatrixNM<double, 12, 12> m_JacobianMatrix;           ///< Jacobian matrix (Kfactor*[K] + Rfactor*[R])
     ChMatrixNM<double, 12, 12> m_MassMatrix;               ///< mass matrix

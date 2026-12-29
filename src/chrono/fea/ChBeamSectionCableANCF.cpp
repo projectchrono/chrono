@@ -15,7 +15,7 @@
 namespace chrono {
 namespace fea {
 
-ChBeamSectionCableANCF::ChBeamSectionCableANCF() : E(1e7), density(1000), rdamping(0.01) {
+ChBeamSectionCableANCF::ChBeamSectionCableANCF() : E(1e7), density(1000), rdamping(0) {
     SetDiameter(0.01);
 }
 

@@ -22,7 +22,7 @@
 namespace chrono {
 namespace fea {
 
-ChElementCableANCF::ChElementCableANCF() : m_alpha(0), m_use_damping(false) {
+ChElementCableANCF::ChElementCableANCF() : m_section_damping(true), m_alpha(0) {
     m_nodes.resize(2);
 }
 
@@ -95,8 +95,6 @@ void ChElementCableANCF::ComputeInternalJacobians(double Kfactor, double Rfactor
         ChVectorDynamic<> F0(12);
         ChVectorDynamic<> F1(12);
 
-        ComputeInternalForces(F0);
-
         // Create local copies of the nodal coordinates and use the implementation version
         // of the function for calculating the internal forces.  With this, the calculation
         // of the Jacobian with finite differences is thread safe (otherwise, there would
@@ -106,73 +104,46 @@ void ChElementCableANCF::ComputeInternalJacobians(double Kfactor, double Rfactor
         ChVector3d pos_dt[2] = {m_nodes[0]->GetPosDt(), m_nodes[1]->GetPosDt()};
         ChVector3d D_dt[2] = {m_nodes[0]->GetSlope1Dt(), m_nodes[1]->GetSlope1Dt()};
 
-        // Add part of the Jacobian stemming from elastic forces
+        // Add part of the Jacobian stemming from elastic forces.
+        // The damping forces are excluded (zero velocities), because their derivatives with respect to the nodal coordinates can be
+        // very large for an almost straight cable, where the direction of the curvature changes rapidly.
+        ComputeInternalForces_Impl(pos[0], D[0], pos[1], D[1], VNULL, VNULL, VNULL, VNULL, F0);
         for (int inode = 0; inode < 2; ++inode) {
             pos[inode].x() += diff;
-            ComputeInternalForces_Impl(pos[0], D[0], pos[1], D[1], pos_dt[0], D_dt[0], pos_dt[1], D_dt[1], F1);
+            ComputeInternalForces_Impl(pos[0], D[0], pos[1], D[1], VNULL, VNULL, VNULL, VNULL, F1);
             m_JacobianMatrix.col(0 + inode * 6) = (F0 - F1) * (1.0 / diff) * Kfactor;
             pos[inode].x() -= diff;
 
             pos[inode].y() += diff;
-            ComputeInternalForces_Impl(pos[0], D[0], pos[1], D[1], pos_dt[0], D_dt[0], pos_dt[1], D_dt[1], F1);
+            ComputeInternalForces_Impl(pos[0], D[0], pos[1], D[1], VNULL, VNULL, VNULL, VNULL, F1);
             m_JacobianMatrix.col(1 + inode * 6) = (F0 - F1) * (1.0 / diff) * Kfactor;
             pos[inode].y() -= diff;
 
             pos[inode].z() += diff;
-            ComputeInternalForces_Impl(pos[0], D[0], pos[1], D[1], pos_dt[0], D_dt[0], pos_dt[1], D_dt[1], F1);
+            ComputeInternalForces_Impl(pos[0], D[0], pos[1], D[1], VNULL, VNULL, VNULL, VNULL, F1);
             m_JacobianMatrix.col(2 + inode * 6) = (F0 - F1) * (1.0 / diff) * Kfactor;
             pos[inode].z() -= diff;
 
             D[inode].x() += diff;
-            ComputeInternalForces_Impl(pos[0], D[0], pos[1], D[1], pos_dt[0], D_dt[0], pos_dt[1], D_dt[1], F1);
+            ComputeInternalForces_Impl(pos[0], D[0], pos[1], D[1], VNULL, VNULL, VNULL, VNULL, F1);
             m_JacobianMatrix.col(3 + inode * 6) = (F0 - F1) * (1.0 / diff) * Kfactor;
             D[inode].x() -= diff;
 
             D[inode].y() += diff;
-            ComputeInternalForces_Impl(pos[0], D[0], pos[1], D[1], pos_dt[0], D_dt[0], pos_dt[1], D_dt[1], F1);
+            ComputeInternalForces_Impl(pos[0], D[0], pos[1], D[1], VNULL, VNULL, VNULL, VNULL, F1);
             m_JacobianMatrix.col(4 + inode * 6) = (F0 - F1) * (1.0 / diff) * Kfactor;
             D[inode].y() -= diff;
 
             D[inode].z() += diff;
-            ComputeInternalForces_Impl(pos[0], D[0], pos[1], D[1], pos_dt[0], D_dt[0], pos_dt[1], D_dt[1], F1);
+            ComputeInternalForces_Impl(pos[0], D[0], pos[1], D[1], VNULL, VNULL, VNULL, VNULL, F1);
             m_JacobianMatrix.col(5 + inode * 6) = (F0 - F1) * (1.0 / diff) * Kfactor;
             D[inode].z() -= diff;
         }
 
-        // Add part of the Jacobian stemming from internal damping forces, if selected by user.
-        if (m_use_damping) {
-            for (int inode = 0; inode < 2; ++inode) {
-                pos_dt[inode].x() += diff;
-                ComputeInternalForces_Impl(pos[0], D[0], pos[1], D[1], pos_dt[0], D_dt[0], pos_dt[1], D_dt[1], F1);
-                m_JacobianMatrix.col(0 + inode * 6) += (F0 - F1) * (1.0 / diff) * Rfactor;
-                pos_dt[inode].x() -= diff;
-
-                pos_dt[inode].y() += diff;
-                ComputeInternalForces_Impl(pos[0], D[0], pos[1], D[1], pos_dt[0], D_dt[0], pos_dt[1], D_dt[1], F1);
-                m_JacobianMatrix.col(1 + inode * 6) += (F0 - F1) * (1.0 / diff) * Rfactor;
-                pos_dt[inode].y() -= diff;
-
-                pos_dt[inode].z() += diff;
-                ComputeInternalForces_Impl(pos[0], D[0], pos[1], D[1], pos_dt[0], D_dt[0], pos_dt[1], D_dt[1], F1);
-                m_JacobianMatrix.col(2 + inode * 6) += (F0 - F1) * (1.0 / diff) * Rfactor;
-                pos_dt[inode].z() -= diff;
-
-                D_dt[inode].x() += diff;
-                ComputeInternalForces_Impl(pos[0], D[0], pos[1], D[1], pos_dt[0], D_dt[0], pos_dt[1], D_dt[1], F1);
-                m_JacobianMatrix.col(3 + inode * 6) += (F0 - F1) * (1.0 / diff) * Rfactor;
-                D_dt[inode].x() -= diff;
-
-                D_dt[inode].y() += diff;
-                ComputeInternalForces_Impl(pos[0], D[0], pos[1], D[1], pos_dt[0], D_dt[0], pos_dt[1], D_dt[1], F1);
-                m_JacobianMatrix.col(4 + inode * 6) += (F0 - F1) * (1.0 / diff) * Rfactor;
-                D_dt[inode].y() -= diff;
-
-                D_dt[inode].z() += diff;
-                ComputeInternalForces_Impl(pos[0], D[0], pos[1], D[1], pos_dt[0], D_dt[0], pos_dt[1], D_dt[1], F1);
-                m_JacobianMatrix.col(5 + inode * 6) += (F0 - F1) * (1.0 / diff) * Rfactor;
-                D_dt[inode].z() -= diff;
-            }
-        }
+        // Add part of the Jacobian stemming from internal damping forces, if any.
+        double alpha = GetAlphaDamp();
+        if (alpha != 0)
+            AddDampingMatrix(alpha * Rfactor);
     } else {
         // Option B: use the code in D.Melanz thesis. These formulas, however,
         // produce a rank deficient matrix for straight beams.
@@ -334,6 +305,74 @@ void ChElementCableANCF::ComputeInternalJacobians(double Kfactor, double Rfactor
     }
 }
 
+// Add the damping matrix, scaled by the given factor, to the element Jacobian matrix.
+// The damping forces are linear in the nodal velocities. This matrix is their exact derivative (see ComputeInternalForces_Impl).
+void ChElementCableANCF::AddDampingMatrix(double factor) {
+    class CableANCF_Damping : public ChIntegrand1D<ChMatrixNM<double, 12, 12>> {
+      public:
+        ChElementCableANCF* element;
+        ChMatrixNM<double, 4, 3> d;
+        double EA;
+        double EI;
+
+        virtual void Evaluate(ChMatrixNM<double, 12, 12>& result, const double x) override {
+            ChElementCableANCF::ShapeVector Nd;
+            ChElementCableANCF::ShapeVector Ndd;
+            element->ShapeFunctionsDerivatives(Nd, x);
+            element->ShapeFunctionsDerivatives2(Ndd, x);
+
+            ChVector3d r_x(d.transpose() * Nd.transpose());
+            ChVector3d r_xx(d.transpose() * Ndd.transpose());
+            double g1 = r_x.Length();
+            double g = g1 * g1 * g1;
+            ChVector3d kappa = Vcross(r_x, r_xx) / g;  // curvature vector
+            double k = kappa.Length();
+
+            // Derivatives of the axial strain and of the curvature vector
+            ChMatrixNM<double, 1, 12> strainD;
+            ChMatrixNM<double, 3, 12> kappaD;
+            for (int i = 0; i < 4; i++) {
+                for (int j = 0; j < 3; j++) {
+                    ChVector3d e(j == 0, j == 1, j == 2);
+                    int col = 3 * i + j;
+                    strainD(col) = Nd(i) * r_x[j];
+                    kappaD.col(col) = ((Vcross(e, r_xx) * Nd(i) + Vcross(r_x, e) * Ndd(i)) / g - kappa * (3 * Nd(i) * r_x[j] / (g1 * g1))).eigen();
+                }
+            }
+
+            double w = element->StraightCableWeight(k);
+
+            result = EA * strainD.transpose() * strainD + (EI * w) * kappaD.transpose() * kappaD;
+            if (k > 0) {
+                ChMatrixNM<double, 1, 12> kD = kappa.eigen().transpose() * kappaD / k;
+                result += (EI * (1 - w)) * kD.transpose() * kD;
+            }
+        }
+    };
+
+    CableANCF_Damping integrand;
+    integrand.element = this;
+    integrand.d.row(0) = m_nodes[0]->GetPos().eigen();
+    integrand.d.row(1) = m_nodes[0]->GetSlope1().eigen();
+    integrand.d.row(2) = m_nodes[1]->GetPos().eigen();
+    integrand.d.row(3) = m_nodes[1]->GetSlope1().eigen();
+
+    // Use the same integration orders as for the internal forces
+    ChMatrixNM<double, 12, 12> R;
+
+    integrand.EA = m_section->E * m_section->Area;
+    integrand.EI = 0;
+    R.setZero();
+    ChQuadrature::Integrate1D<ChMatrixNM<double, 12, 12>>(R, integrand, 0, 1, 5);
+    m_JacobianMatrix += (factor * length) * R;
+
+    integrand.EA = 0;
+    integrand.EI = m_section->E * m_section->I;
+    R.setZero();
+    ChQuadrature::Integrate1D<ChMatrixNM<double, 12, 12>>(R, integrand, 0, 1, 3);
+    m_JacobianMatrix += (factor * length) * R;
+}
+
 // Computes the mass matrix of the element.
 // Note: in this 'basic' implementation, constant section and constant material are assumed.
 void ChElementCableANCF::ComputeMassMatrix() {
@@ -393,10 +432,11 @@ void ChElementCableANCF::SetupInitial(ChSystem* system) {
 
     // Here we calculate the internal forces in the initial configuration
     // Contribution of initial configuration in elastic forces is automatically subtracted
+    // (evaluated at zero velocity, so that it does not include damping forces due to initial velocities)
     ChVectorDynamic<> FVector0(12);
     FVector0.setZero();
     m_GenForceVec0.setZero();  // Note: this is important here (m_GenForceVec0 used in ComputeInternalForces)
-    ComputeInternalForces(FVector0);
+    ComputeInternalForces_Impl(m_nodes[0]->GetPos(), m_nodes[0]->GetSlope1(), m_nodes[1]->GetPos(), m_nodes[1]->GetSlope1(), VNULL, VNULL, VNULL, VNULL, FVector0);
     m_GenForceVec0 = FVector0;
 
     // Compute mass matrix
@@ -430,6 +470,16 @@ void ChElementCableANCF::ComputeInternalForces(ChVectorDynamic<>& Fi) {
                                m_nodes[1]->GetPosDt(), m_nodes[1]->GetSlope1Dt(), Fi);
 }
 
+// Weight of the curvature vector in the bending damping (1 for a straight cable, 0 for large curvatures).
+// The bending damping opposes the change of the magnitude of the curvature, so that a rigid body motion is not damped. For an
+// almost straight cable, however, the direction of the curvature is undefined or changes rapidly, and damping only the change
+// along this direction gives a discontinuous force. In that case, the damping opposes the change of the curvature vector, i.e.
+// bending in any direction. The transition is at a bending angle of 0.01 rad over the length of the element.
+double ChElementCableANCF::StraightCableWeight(double curvature) const {
+    double angle = curvature * length / 0.01;
+    return 1 / (1 + angle * angle);
+}
+
 // Worker function for computing the internal forces.
 // This function takes the nodal coordinates as arguments and is therefore thread-safe.
 // (Typically invoked by ComputeInternalForces. Used explicitly in the FD Jacobian approximation).
@@ -448,6 +498,7 @@ void ChElementCableANCF::ComputeInternalForces_Impl(const ChVector3d& pA,
     double Area = m_section->Area;
     double E = m_section->E;
     double I = m_section->I;
+    double alpha = GetAlphaDamp();
 
     // this matrix will be used in both CableANCF_ForceAxial and CableANCF_ForceCurv integrators
     ChMatrixNM<double, 4, 3> d;
@@ -487,6 +538,7 @@ void ChElementCableANCF::ComputeInternalForces_Impl(const ChVector3d& pA,
         ChElementCableANCF* element;
         ChMatrixNM<double, 4, 3>* d;  // this is an external matrix, use pointer
         ChVectorN<double, 12>* d_dt;  // this is an external matrix, use pointer
+        double alpha;                 // structural damping coefficient
         ChMatrixNM<double, 3, 12> Sd;
         ChElementCableANCF::ShapeVector Nd;
         ChMatrixNM<double, 1, 12> strainD;
@@ -510,9 +562,8 @@ void ChElementCableANCF::ComputeInternalForces_Impl(const ChVector3d& pA,
             // strain = (Nd*(d*d')*Nd'-1)*0.5;
             double strain = 0.5 * (Nd_d.dot(Nd_d) - 1);
 
-            // Add damping forces if selected
-            if (element->m_use_damping)
-                strain += (element->m_alpha) * (strainD * (*d_dt))(0, 0);
+            // Add damping: axial strain rate
+            strain += alpha * (strainD * (*d_dt))(0, 0);
 
             result = strainD.transpose() * strain;
         }
@@ -521,6 +572,7 @@ void ChElementCableANCF::ComputeInternalForces_Impl(const ChVector3d& pA,
     CableANCF_ForceAxial myformulaAx;
     myformulaAx.d = &d;
     myformulaAx.d_dt = &vel_vector;
+    myformulaAx.alpha = alpha;
     myformulaAx.element = this;
 
     ChVectorN<double, 12> Faxial;
@@ -541,6 +593,7 @@ void ChElementCableANCF::ComputeInternalForces_Impl(const ChVector3d& pA,
         ChElementCableANCF* element;
         ChMatrixNM<double, 4, 3>* d;  // this is an external matrix, use pointer
         ChVectorN<double, 12>* d_dt;  // this is an external matrix, use pointer
+        double alpha;                 // structural damping coefficient
         ChMatrixNM<double, 3, 12> Sd;
         ChMatrixNM<double, 3, 12> Sdd;
         ChElementCableANCF::ShapeVector Nd;
@@ -598,17 +651,23 @@ void ChElementCableANCF::ComputeInternalForces_Impl(const ChVector3d& pA,
 
             k_e = (f_e * g - g_e * f) * (1 / (std::pow(g, 2)));
 
-            // Add damping if selected by user: curvature rate
-            if (element->m_use_damping)
-                k += (element->m_alpha) * (k_e * (*d_dt))(0, 0);
-
             result = k * k_e.transpose();
+
+            // Add damping: rate of the curvature magnitude and, for an almost straight cable, rate of the curvature vector
+            if (alpha != 0) {
+                double w = element->StraightCableWeight(k);
+                ChMatrixNM<double, 3, 12> kappaD = (fe1 - f1 * g_e / g) / g;
+                ChVectorN<double, 3> kappa_dt = kappaD * (*d_dt);
+                double k_dt = (k_e * (*d_dt))(0, 0);
+                result += (alpha * w) * kappaD.transpose() * kappa_dt + (alpha * (1 - w) * k_dt) * k_e.transpose();
+            }
         }
     };
 
     CableANCF_ForceCurv myformulaCurv;
     myformulaCurv.d = &d;
     myformulaCurv.d_dt = &vel_vector;
+    myformulaCurv.alpha = alpha;
     myformulaCurv.element = this;
 
     ChVectorN<double, 12> Fcurv;
@@ -755,11 +814,10 @@ void ChElementCableANCF::EvaluateSectionStrain(const double eta, ChVector3d& Str
     StrainV.y() = f / g;  // Bending strain measure (Gertmayer and Shabana, 2006)
 }
 
-// Set structural damping.
+// Set the structural damping coefficient of this element.
 void ChElementCableANCF::SetAlphaDamp(double a) {
+    m_section_damping = false;
     m_alpha = a;
-    if (std::abs(m_alpha) > 1e-10)
-        m_use_damping = true;
 }
 
 void ChElementCableANCF::LoadableGetStateBlockPosLevel(int block_offset, ChState& mD) {
