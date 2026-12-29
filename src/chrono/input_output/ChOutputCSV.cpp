@@ -19,6 +19,7 @@
 #include <iomanip>
 
 #include "chrono/input_output/ChOutputCSV.h"
+#include "chrono/utils/ChUtils.h"
 
 namespace chrono {
 
