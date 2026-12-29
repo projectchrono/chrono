@@ -56,13 +56,13 @@ Combinations and limitations
   start of the wave reflected from the right wall; compare the two fluid participants over these first 2 s.
 - **The two fluid participants do not agree quantitatively.** With the stiff cable, both predict the same
   response in shape and timing (peak deflection at about 0.4 s, then a decay), but the Chrono::FSI-SPH
-  participant predicts a larger deflection: a peak tip displacement of 0.16, against 0.084 with OpenFOAM. On a
+  participant predicts a larger deflection: a peak tip displacement of 0.15, against 0.078 with OpenFOAM. On a
   fixed cable, the water force is 2 to 3.5 times larger in SPH. This is largely a resolution effect: at the
-  particle spacing used here (0.02), the cable is only three spacings wide. Halving the spacing (with 6 BCE
-  layers, which keeps the cable width) brings the force at impact and the onset of the deflection close to the
-  OpenFOAM results, and lowers the peak deflection to 0.12, still about 1.5 times larger. The two
-  participants also model the water differently: SPH uses an artificial (numerical) viscosity, much larger than
-  that of water, and has no air phase.
+  particle spacing used here (0.02), the cable is only three spacings wide. Halving the spacing and the time
+  step (with 6 BCE layers, which keeps the cable width) brings the force at impact and the onset of the
+  deflection close to the OpenFOAM results, and lowers the peak deflection to 0.12, still about 1.5 times
+  larger. The two participants also model the water differently: SPH uses an artificial (numerical) viscosity,
+  much larger than that of water, and has no air phase.
 
 preCICE configurations
 ----------------------
