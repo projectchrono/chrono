@@ -1,0 +1,15 @@
+chrono-version: 11.0
+
+contact_method: SMC
+
+# Multibody integration step. The adapter takes steps no larger than the preCICE time window.
+integrator:
+  type: Euler_implicit_linearized
+  time_step: 2.5e-4
+
+# The beam elements require a solver that supports stiffness and damping matrices. The stiffness terms and the constraints of
+# the clamp have very different magnitudes, so a direct solver is used.
+solver:
+  type: SPARSE_LU
+  lock_sparsity_pattern: true
+  use_sparsity_pattern_learner: true

@@ -220,7 +220,7 @@ Change Log
 
 The preCICE adapter for Chrono multibody systems (`ChPreciceAdapterMbs`) can now exchange rotational data on a `FEA_MESH_NODES` coupling mesh: it receives `TORQUES` and sends `ROTATIONS`, `ANGULAR_VELOCITIES` and `ANGULAR_ACCELERATIONS`, in addition to the forces and the linear quantities. This requires that all nodes of the coupling FEA meshes have rotational degrees of freedom, as the nodes of Euler, Timoshenko and IGA beams do. All quantities are expressed in the absolute frame, as for rigid bodies.
 
-The preCICE adapter for Chrono::FSI-SPH fluid systems (`ChPreciceAdapterSph`) can use the rotations of beam nodes as exact node directions (`node_directions: EXACT`), to place the BCE markers of a beam along its deformed shape.
+The preCICE adapter for Chrono::FSI-SPH fluid systems (`ChPreciceAdapterSph`) can use the rotations of beam nodes as exact node directions (`node_directions: EXACT`), to place the BCE markers of a beam along its deformed shape. The new example `flexible_beam` (`data/precice/flexible_beam`, `demo_PRECICE_flexible_beam`) uses this option.
 
 ## [Fixed] Structural damping of ANCF cables
 

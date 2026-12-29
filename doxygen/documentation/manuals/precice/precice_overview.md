@@ -117,7 +117,7 @@ indefinitely rather than exit, so a failed run should be cleaned up before the n
 
 ## Examples
 
-The module ships four examples under `data/precice`, with drivers in `src/demos/precice`:
+The module ships seven examples under `data/precice`, with drivers in `src/demos/precice`:
 
 - **`sphere_drop`** — a sphere released into water, with one Chrono multibody participant and a choice of
   fluid participant: Chrono::FSI-SPH, Chrono::FSI-TDPF, or a mock-up solver that applies only buoyancy and
@@ -138,3 +138,12 @@ The module ships four examples under `data/precice`, with drivers in `src/demos/
   the example to read for coupling to a non-Chrono solver and for a distributed surface load exchanged on a
   `RIGID_BODY_POINTS` mesh. It comes in two versions, selected with the `-2D` or `-3D` argument: a 2D flap with
   a revolute joint (data in `flap_openfoam_2D`) and a 3D flap with a spherical joint (data in `flap_openfoam_3D`).
+- **`flexible_cable`** — a flexible cable (ANCF cable elements), anchored at the bottom of a container and impacted by a
+  collapsing granular or water column, with a Chrono::FSI-SPH or OpenFOAM fluid participant. This is the example to read for
+  coupling an FEA mesh on a `FEA_MESH_NODES` mesh.
+- **`flexible_beam`** — the same problem for a clamped, tapered beam (Timoshenko beam elements), with a Chrono::FSI-SPH fluid participant.
+  The solid participant also sends the rotations of the beam nodes, from which the fluid participant obtains the exact
+  directions of the deformed beam at its nodes.
+- **`flexible_cable_shaking_tank`** — a flexible cable in a fluid-filled box that oscillates horizontally, with a
+  Chrono::FSI-SPH or OpenFOAM fluid participant. The participants are simulated in the frame of the box, with a prescribed frame
+  acceleration.
