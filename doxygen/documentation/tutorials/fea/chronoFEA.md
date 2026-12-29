@@ -9,6 +9,8 @@ The following demos, included with the Chrono distribution, illustrate the use o
   Learn how to visualize FEA in the realtime view, also learn to use tetrahedrons and hexahedrons for nonlinear dynamics.
 - [demo_FEA_cables](https://github.com/projectchrono/chrono/blob/main/src/demos/fea/demo_FEA_cables.cpp)  
   Learn how to create cables using ChElementCableANCF, and connect some bodies 
+- [demo_FEA_cables_curved](https://github.com/projectchrono/chrono/blob/main/src/demos/fea/demo_FEA_cables_curved.cpp)  
+  Learn how to create a cable with initial curvature, and give it an initial rotation
 - [demo_FEA_beamsEuler](https://github.com/projectchrono/chrono/blob/main/src/demos/fea/demo_FEA_beamsEuler.cpp)  
   Learn how to create beams using ChElementBeamEuler 
 - [demo_FEA_loads_dynamic](https://github.com/projectchrono/chrono/blob/main/src/demos/fea/demo_FEA_loads_dynamic.cpp) and [demo_FEA_loads_static](https://github.com/projectchrono/chrono/blob/main/src/demos/fea/demo_FEA_loads_static.cpp)  
