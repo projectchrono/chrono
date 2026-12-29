@@ -65,6 +65,11 @@ else()
 endif()
 
 set(CH_USE_PYTHON "${CH_USE_PYTHON}" PARENT_SCOPE)
+if(CH_USE_PYTHON)
+    # Used in the Chrono project configuration script
+    set(CH_PYTHON_EXECUTABLE "${Python3_EXECUTABLE}" PARENT_SCOPE)
+    set(CH_PYTHON_VERSION "${Python3_VERSION_MAJOR}.${Python3_VERSION_MINOR}" PARENT_SCOPE)
+endif()
 
 # ---- ROS
 
