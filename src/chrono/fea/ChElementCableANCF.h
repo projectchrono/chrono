@@ -264,7 +264,6 @@ class ChApi ChElementCableANCF : public ChElementANCF, public ChElementBeam, pub
     bool m_section_damping;                                ///< use the Rayleigh damping of the section (otherwise m_alpha)
     double m_alpha;                                        ///< structural damping coefficient set for this element
     ChMatrixNM<double, 4, 3> m_initial_coords;             ///< nodal coordinates at initial configuration
-    ChVectorN<double, 12> m_GenForceVec0;                  ///< internal forces at initial configuration
     ChMatrixNM<double, 12, 12> m_JacobianMatrix;           ///< Jacobian matrix (Kfactor*[K] + Rfactor*[R])
     ChMatrixNM<double, 12, 12> m_MassMatrix;               ///< mass matrix
     ChVectorN<double, 4> m_GravForceScale;                 ///< scaling matrix used to get the generalized force due to gravity

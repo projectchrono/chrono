@@ -430,20 +430,11 @@ void ChElementCableANCF::SetupInitial(ChSystem* system) {
     length = (m_nodes[1]->GetX0() - m_nodes[0]->GetX0()).Length();
     mass = length * m_section->Area * m_section->density;
 
-    // Save the nodal coordinates in the initial configuration
+    // Save the nodal coordinates in the initial configuration, which is free of elastic forces
     m_initial_coords.row(0) = m_nodes[0]->GetPos().eigen();
     m_initial_coords.row(1) = m_nodes[0]->GetSlope1().eigen();
     m_initial_coords.row(2) = m_nodes[1]->GetPos().eigen();
     m_initial_coords.row(3) = m_nodes[1]->GetSlope1().eigen();
-
-    // Here we calculate the internal forces in the initial configuration
-    // Contribution of initial configuration in elastic forces is automatically subtracted
-    // (evaluated at zero velocity, so that it does not include damping forces due to initial velocities)
-    ChVectorDynamic<> FVector0(12);
-    FVector0.setZero();
-    m_GenForceVec0.setZero();  // Note: this is important here (m_GenForceVec0 used in ComputeInternalForces)
-    ComputeInternalForces_Impl(m_nodes[0]->GetPos(), m_nodes[0]->GetSlope1(), m_nodes[1]->GetPos(), m_nodes[1]->GetSlope1(), VNULL, VNULL, VNULL, VNULL, FVector0);
-    m_GenForceVec0 = FVector0;
 
     // Compute mass matrix
     ComputeMassMatrix();
@@ -565,8 +556,9 @@ void ChElementCableANCF::ComputeInternalForces_Impl(const ChVector3d& pA,
             Nd_d = Nd * (*d);
             strainD = Nd_d * Sd;
 
-            // strain = (Nd*(d*d')*Nd'-1)*0.5;
-            double strain = 0.5 * (Nd_d.dot(Nd_d) - 1);
+            // strain = (Nd*(d*d')*Nd'-1)*0.5, minus the same strain in the initial configuration
+            ChMatrixNM<double, 1, 3> Nd_d0 = Nd * element->m_initial_coords;
+            double strain = 0.5 * (Nd_d.dot(Nd_d) - Nd_d0.dot(Nd_d0));
 
             // Add damping: axial strain rate
             strain += alpha * (strainD * (*d_dt))(0, 0);
@@ -657,7 +649,12 @@ void ChElementCableANCF::ComputeInternalForces_Impl(const ChVector3d& pA,
 
             k_e = (f_e * g - g_e * f) * (1 / (std::pow(g, 2)));
 
-            result = k * k_e.transpose();
+            // Curvature in the initial configuration
+            ChVector3d vr0_x(element->m_initial_coords.transpose() * Nd.transpose());
+            ChVector3d vr0_xx(element->m_initial_coords.transpose() * Ndd.transpose());
+            double k0 = Vcross(vr0_x, vr0_xx).Length() / std::pow(vr0_x.Length(), 3);
+
+            result = (k - k0) * k_e.transpose();
 
             // Add damping: rate of the curvature magnitude and, for an almost straight cable, rate of the curvature vector
             if (alpha != 0) {
@@ -685,8 +682,8 @@ void ChElementCableANCF::ComputeInternalForces_Impl(const ChVector3d& pA,
                                                      3               // order of integration
     );
 
-    // Calculate total internal forces (also subtract contribution of initial configuration)
-    Fi = Faxial - (E * I * length) * Fcurv - m_GenForceVec0;
+    // Calculate total internal forces
+    Fi = Faxial - (E * I * length) * Fcurv;
 }
 
 // Compute the generalized force vector due to gravity using the efficient ANCF specific method

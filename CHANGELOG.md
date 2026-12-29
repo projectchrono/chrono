@@ -6,6 +6,7 @@ Change Log
 
 - [Unreleased (development branch)](#unreleased-development-branch)
   - [\[Added\] Rotations and torques of FEA nodes in preCICE simulations](#added-rotations-and-torques-of-fea-nodes-in-precice-simulations)
+  - [\[Fixed\] ANCF cables with initial curvature](#fixed-ancf-cables-with-initial-curvature)
   - [\[Added\] Section forces and moments of ANCF cables](#added-section-forces-and-moments-of-ancf-cables)
   - [\[Fixed\] Structural damping of ANCF cables](#fixed-structural-damping-of-ancf-cables)
   - [\[Fixed\] Contacts of shapes with zero collision envelope and margin](#fixed-contacts-of-shapes-with-zero-collision-envelope-and-margin)
@@ -222,6 +223,10 @@ Change Log
 The preCICE adapter for Chrono multibody systems (`ChPreciceAdapterMbs`) can now exchange rotational data on a `FEA_MESH_NODES` coupling mesh: it receives `TORQUES` and sends `ROTATIONS`, `ANGULAR_VELOCITIES` and `ANGULAR_ACCELERATIONS`, in addition to the forces and the linear quantities. This requires that all nodes of the coupling FEA meshes have rotational degrees of freedom, as the nodes of Euler, Timoshenko and IGA beams do. All quantities are expressed in the absolute frame, as for rigid bodies.
 
 The preCICE adapter for Chrono::FSI-SPH fluid systems (`ChPreciceAdapterSph`) can use the rotations of beam nodes as exact node directions (`node_directions: EXACT`), to place the BCE markers of a beam along its deformed shape. The new example `flexible_beam` (`data/precice/flexible_beam`, `demo_PRECICE_flexible_beam`) uses this option.
+
+## [Fixed] ANCF cables with initial curvature
+
+`ChElementCableANCF` elements that are curved in their initial configuration had wrong internal forces as soon as they moved. The internal forces of the initial configuration were subtracted as a vector with a fixed direction, so that a rotation of the element, even without any deformation, produced large forces that opposed it, and the cable was much too stiff. The axial strain and the curvature are now measured from those of the initial configuration. Results change for models with cable elements that are initially curved; elements that are initially straight, with slope vectors of unit length, are not affected. As before, the initial configuration is free of elastic forces.
 
 ## [Added] Section forces and moments of ANCF cables
 
