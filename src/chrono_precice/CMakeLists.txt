@@ -63,6 +63,33 @@ endif()
 #endif()
 source_group("" FILES ${Chrono_PRECICE_FILES})
 
+# ------------------------------------------------------------------------------
+# Set dependencies on other Chrono modules
+# ------------------------------------------------------------------------------
+
+set(DEPENDENCIES_PRECICE "")
+
+if(CH_ENABLE_MODULE_PARSERS)
+  list(APPEND DEPENDENCIES_PRECICE "PARSERS")
+endif()
+if(CH_ENABLE_MODULE_VSG)
+  list(APPEND DEPENDENCIES_PRECICE "VSG")
+endif()
+if(CH_ENABLE_MODULE_FSI)
+  list(APPEND DEPENDENCIES_PRECICE "FSI")
+endif()
+if(CH_ENABLE_MODULE_FSI_SPH)
+  list(APPEND DEPENDENCIES_PRECICE "FSI_SPH")
+endif()
+if(CH_ENABLE_MODULE_FSI_TDPF)
+  list(APPEND DEPENDENCIES_PRECICE "FSI_TDPF")
+endif()
+if(CH_ENABLE_MODULE_VEHICLE)
+  list(APPEND DEPENDENCIES_PRECICE "VEHICLE")
+endif()
+
+set(DEPENDENCIES_PRECICE ${DEPENDENCIES_PRECICE} PARENT_SCOPE)
+
 #-----------------------------------------------------------------------------
 # Create the Chrono_precice library
 #-------------------------------------------------------------------------------

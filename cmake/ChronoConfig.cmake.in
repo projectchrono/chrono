@@ -9,7 +9,7 @@
 # In the call to find_package(), the following Chrono components can be
 # requested (case insensitive):
 #   Cascade, CSharp, DEM, FMI, FSI, FSI_SPH, FSI_TDPF, Irrlicht,
-#   Modal, Multicore, PardisoMKL, Parsers, Postprocess,
+#   Modal, Multicore, PardisoMKL, Parsers, Postprocess, Precice,
 #   Sensor, Synchrono, Vehicle, VehicleCosim, VSG.
 # A component can be requested either as required or optional
 # (see the CMake documentation for find_package).
@@ -181,6 +181,7 @@ set(Chrono_VSG_AVAILABLE            @CH_ENABLE_MODULE_VSG@)
 set(Chrono_CSHARP_AVAILABLE         @CH_ENABLE_MODULE_CSHARP@)
 set(Chrono_FMI_AVAILABLE            @CH_ENABLE_MODULE_FMI@)
 set(Chrono_ROS_AVAILABLE            @CH_ENABLE_MODULE_ROS@)
+set(Chrono_PRECICE_AVAILABLE        @CH_ENABLE_MODULE_PRECICE@)
 
 if(CHRONO_MPI_CXX_AVAILABLE)
    set(Chrono_VEHICLECOSIM_AVAILABLE TRUE)
@@ -217,6 +218,7 @@ set(Chrono_SYNCHRONO_DEPENDENCIES      "@DEPENDENCIES_SYNCHRONO@")
 set(Chrono_MODAL_DEPENDENCIES          "@DEPENDENCIES_MODAL@")
 set(Chrono_VSG_DEPENDENCIES            "@DEPENDENCIES_VSG@")
 set(Chrono_ROS_DEPENDENCIES            "@DEPENDENCIES_ROS@")
+set(Chrono_PRECICE_DEPENDENCIES        "@DEPENDENCIES_PRECICE@")
 set(Chrono_VEHICLECOSIM_DEPENDENCIES   "@DEPENDENCIES_VEHICLECOSIM@")
 
 #-------------------------------------------------------------------------------
@@ -1070,6 +1072,26 @@ foreach(COMPONENT_UPPER ${Chrono_COMPONENTS})
       list(PREPEND CHRONO_LIB_NAMES "Chrono_ros")
       if (NOT CHRONO_STATIC)
         list(APPEND CHRONO_DLL_NAMES "Chrono_ros.dll")
+      endif()
+    endif()
+
+  elseif(${COMPONENT_UPPER} STREQUAL "PRECICE")
+
+    _chrono_default_path(precice_DIR "@precice_DIR@" PATH "The directory containing a CMake configuration for preCICE")
+    find_package(precice 3.0 CONFIG QUIET)
+
+    if(NOT precice_FOUND)
+      message("WARNING: Chrono::Precice requires preCICE, but preCICE was not found; set precice_DIR")
+      set(CHRONO_${COMPONENT_UPPER}_FOUND OFF)
+      mark_as_advanced(CLEAR precice_DIR)
+    else()
+      mark_as_advanced(FORCE precice_DIR)
+    endif()
+
+    if (CHRONO_${COMPONENT_UPPER}_FOUND)
+      list(PREPEND CHRONO_LIB_NAMES "Chrono_precice")
+      if (NOT CHRONO_STATIC)
+        list(APPEND CHRONO_DLL_NAMES "Chrono_precice.dll")
       endif()
     endif()
 
