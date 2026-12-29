@@ -130,9 +130,14 @@ file and an optional `segments` list of 1-based node index pairs; without `segme
 chain). The adapter builds a proxy FEA mesh from these, only to generate the BCE markers; its nodes follow the
 positions, velocities, and accelerations received on a `FEA_MESH_NODES` mesh, and the forces on the BCE markers
 are returned as nodal forces. The node positions must match the initial node positions of the solid
-participant, and the BCE marker pattern (`bce_pattern_1D`, `remove_center`) and `node_directions` (`NONE` or
-`AVERAGE`; node directions are not exchanged) can be set as for a Chrono::FSI YAML specification. 2-D FEA meshes
-are not yet supported.
+participant, and the BCE marker pattern (`bce_pattern_1D`, `remove_center`) can be set as for a Chrono::FSI YAML
+specification. 2-D FEA meshes are not yet supported.
+
+The entry `node_directions` selects how the BCE markers are placed between the nodes: along straight segments (`NONE`), or along
+smooth curves tangent to the node directions. These are either averages of the directions of the adjacent segments (`AVERAGE`), or
+obtained from the node rotations of the solid participant (`EXACT`). With `EXACT`, the adapter must receive `ROTATIONS` on the
+`FEA_MESH_NODES` mesh, from beams whose nodes have their X axis along the beam (such as the Euler and Timoshenko beams of an MBS
+participant), and the preCICE configuration must initialize these data. The adapter checks this with the first rotations received.
 
 **Exchange granularity.** For rigid bodies, only `RIGID_BODY_REFS` is implemented: the solid states arrive as
 one pose, velocity, and (optionally) acceleration per body, and the forces are returned as one resultant force

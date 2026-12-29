@@ -149,6 +149,9 @@ std::shared_ptr<FsiBody> ChFsiSystem::AddRigidBody(std::shared_ptr<ChBody> body,
 #ifdef CHRONO_FEA
 
 void ChFsiSystem::UseNodeDirections(NodeDirectionsMode mode) {
+    // The FSI interface does not obtain exact node directions from the FEA meshes -> fall back on average directions
+    if (mode == NodeDirectionsMode::EXACT)
+        mode = NodeDirectionsMode::AVERAGE;
     ChAssertAlways(m_fsi_interface);
     ChDebugLog("uses direction data? " << (mode != NodeDirectionsMode::NONE));
     m_fsi_interface->UseNodeDirections(mode);

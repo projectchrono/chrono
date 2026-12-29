@@ -128,10 +128,10 @@ class CH_FSI_API ChFsiSystem {
 
     /// Enable use and set method of obtaining FEA node directions.
     /// If provided, node direction vectors can be used to provide a more accurate interpolation of positions between
-    /// nodes (piece-wise cubic as opposed to only piece-wise linear). Node directions can be provided by the FEA
-    /// elements and communicated to the fluid solver (NodeDirectionsMode::EXACT), or else approximated by averaging
-    /// direction over all elements incident to the node. The default is set by a concrete ChFsiSystem and the
-    /// associated FSI interface.
+    /// nodes (piece-wise cubic as opposed to only piece-wise linear). Node directions are approximated by averaging
+    /// direction over all elements incident to the node (NodeDirectionsMode::AVERAGE). Exact directions are not obtained
+    /// from the FEA meshes: NodeDirectionsMode::EXACT is treated as NodeDirectionsMode::AVERAGE. The default is set by a
+    /// concrete ChFsiSystem and the associated FSI interface.
     void UseNodeDirections(NodeDirectionsMode mode);
 #endif
 

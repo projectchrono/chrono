@@ -87,8 +87,9 @@ ignored. As for `fsi_bodies`, the lookup matches all instances of that mesh name
 module and are supported only with an SPH fluid system (a TDPF fluid system does not support flexible solids).
 
 `node_directions` selects how BCE markers are placed between the nodes of FSI meshes: `NONE` uses piece-wise linear
-interpolation between nodes, `AVERAGE` approximates node directions by averaging over the incident elements, and
-`EXACT` uses the node directions provided by the FEA mesh.
+interpolation between nodes, and `AVERAGE` approximates node directions by averaging over the incident elements. `EXACT` is
+the same as `AVERAGE` in these simulations, because node directions are not obtained from the FEA mesh; it differs only for the
+fluid participant of a preCICE simulation (see [preCICE adapters](@ref precice_adapters)).
 
 #### Co-simulation options
 

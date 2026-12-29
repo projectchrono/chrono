@@ -119,6 +119,7 @@ class ChApiPrecice ChPreciceAdapterSph : public ChPreciceAdapter {
         std::vector<std::shared_ptr<fea::ChNodeFEAxyzD>> nodes;  ///< proxy mesh nodes (in specified order)
         std::shared_ptr<fsi::FsiMesh1D> fsi_mesh;                ///< associated FSI 1-D mesh
         std::vector<int> fsi_node_index;                         ///< index of each node in the FSI mesh
+        std::vector<double> dir_sign;                            ///< sense of the X axis of each node along the mesh (0 if not yet known)
     };
 #endif
 
@@ -133,6 +134,7 @@ class ChApiPrecice ChPreciceAdapterSph : public ChPreciceAdapter {
 #ifdef CHRONO_FEA
     // Data exchange at the FEA node level
     void ReadFeaNodeData(const std::string& mesh_name, const CouplingMeshInfo& mesh_info);
+    void SetNodeDirection(CouplingFEAMesh& c_mesh, size_t i_node, const ChVector3d& rotation);
     void WriteFeaNodeData(const std::string& mesh_name, CouplingMeshInfo& mesh_info);
 #endif
 
@@ -147,6 +149,7 @@ class ChApiPrecice ChPreciceAdapterSph : public ChPreciceAdapter {
     std::vector<std::shared_ptr<CouplingBody>> m_coupling_bodies;  ///< coupling rigid bodies
 #ifdef CHRONO_FEA
     std::vector<std::shared_ptr<CouplingFEAMesh>> m_coupling_fea;  ///< coupling FEA meshes
+    bool m_exact_node_directions = false;                          ///< obtain FEA node directions from the received rotations
 #endif
 
     // Solid states and forces exchanged with the SPH solver (states persist across reads, so that data not

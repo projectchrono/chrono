@@ -151,7 +151,7 @@ fsi:
         Method for obtaining FEA node directions, used to place BCE markers on FSI FEA meshes.
         NONE: node directions are not used (piece-wise linear interpolation between nodes);
         AVERAGE: directions are approximated by averaging over the elements incident to a node;
-        EXACT: directions are obtained from the FEA mesh.
+        EXACT: same as AVERAGE (directions are not obtained from the FEA mesh).
         Used only with an SPH fluid system.
       type: string
       enum: [NONE, AVERAGE, EXACT]

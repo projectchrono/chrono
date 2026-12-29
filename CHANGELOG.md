@@ -220,6 +220,8 @@ Change Log
 
 The preCICE adapter for Chrono multibody systems (`ChPreciceAdapterMbs`) can now exchange rotational data on a `FEA_MESH_NODES` coupling mesh: it receives `TORQUES` and sends `ROTATIONS`, `ANGULAR_VELOCITIES` and `ANGULAR_ACCELERATIONS`, in addition to the forces and the linear quantities. This requires that all nodes of the coupling FEA meshes have rotational degrees of freedom, as the nodes of Euler, Timoshenko and IGA beams do. All quantities are expressed in the absolute frame, as for rigid bodies.
 
+The preCICE adapter for Chrono::FSI-SPH fluid systems (`ChPreciceAdapterSph`) can use the rotations of beam nodes as exact node directions (`node_directions: EXACT`), to place the BCE markers of a beam along its deformed shape.
+
 ## [Fixed] Structural damping of ANCF cables
 
 `ChElementCableANCF` ignored the Rayleigh damping of its section (`ChBeamSectionCableANCF::SetRayleighDamping`), and the `Rayleigh_damping` of `ANCF_CABLE` sections in YAML models: a cable was damped only if `SetAlphaDamp` was called for each element. The damping of the section is now used by all its elements. A value set with `SetAlphaDamp` replaces it for that element, and a value of 0 disables the damping of the element. Results change for models that set a nonzero section damping. The default section damping is now 0 (it was 0.01, without effect), so that models that do not set it are still undamped.

@@ -93,8 +93,11 @@ ChPreciceAdapterSph::ChPreciceAdapterSph(const std::string& precice_config_filen
         } else if (val == "AVERAGE") {
             m_fsi_problem->UseNodeDirections(fsi::NodeDirectionsMode::AVERAGE);
         } else if (val == "EXACT") {
-            cerr << "FEA node directions mode EXACT is not supported (node directions are not exchanged)" << endl;
-            throw std::runtime_error("FEA node directions mode EXACT not supported");
+            // Only the fluid solver uses the exact directions, obtained from the received node rotations. The initial directions
+            // are the average ones.
+            m_fsi_problem->UseNodeDirections(fsi::NodeDirectionsMode::AVERAGE);
+            m_sysSPH->UseNodeDirections(fsi::NodeDirectionsMode::EXACT);
+            m_exact_node_directions = true;
         } else {
             cerr << "Unknown FEA node directions mode '" << val << "'" << endl;
             throw std::runtime_error("Unknown FEA node directions mode");
@@ -273,6 +276,10 @@ void ChPreciceAdapterSph::InitializeParticipant() {
     if (m_verbose)
         cout << m_prefix2 << "Check and register coupling meshes" << endl;
 
+#ifdef CHRONO_FEA
+    bool has_node_rotations = false;
+#endif
+
     for (const auto& mesh_name : GetCouplingMeshNames()) {
         auto mesh_dim = GetCouplingMeshDimensions(mesh_name);
         ChAssertAlways(mesh_dim == 3);
@@ -298,13 +305,25 @@ void ChPreciceAdapterSph::InitializeParticipant() {
                     ChAssertAlways(data_dim == mesh_dim);
                     break;
                 case CouplingDataType::ROTATIONS:
+#ifdef CHRONO_FEA
+                    // Rotations of FEA nodes are used only to obtain exact node directions
+                    if (m_coupling_meshes[mesh_name].type == CouplingMeshType::FEA_MESH_NODES && m_exact_node_directions) {
+                        ChAssertAlways(data_dim == mesh_dim);
+                        has_node_rotations = true;
+                        break;
+                    }
+                    [[fallthrough]];
+#endif
                 case CouplingDataType::ANGULAR_VELOCITIES:
                 case CouplingDataType::ANGULAR_ACCELERATIONS:
-                    // Rotational quantities are only defined for rigid bodies
+                    // Other rotational quantities are only defined for rigid bodies
                     if (m_coupling_meshes[mesh_name].type == CouplingMeshType::FEA_MESH_NODES || m_coupling_meshes[mesh_name].type == CouplingMeshType::FEA_MESH_POINTS) {
                         if (m_verbose)
                             cout << "FAIL" << endl;
-                        cerr << "\nERROR: Invalid Chrono SPH read data type (" << GetCouplingDataTypeAsString(data_type) << ") on FEA mesh" << endl;
+                        cerr << "\nERROR: Invalid Chrono SPH read data type (" << GetCouplingDataTypeAsString(data_type) << ") on FEA mesh";
+                        if (data_type == CouplingDataType::ROTATIONS)
+                            cerr << " (requires 'node_directions: EXACT')";
+                        cerr << endl;
                         throw std::runtime_error("Invalid Chrono SPH read data type");
                     }
                     ChAssertAlways(data_dim == mesh_dim);
@@ -406,6 +425,13 @@ void ChPreciceAdapterSph::InitializeParticipant() {
         RegisterMesh(mesh_name, vertices);
     }
 
+#ifdef CHRONO_FEA
+    if (m_exact_node_directions && !has_node_rotations) {
+        cerr << "\nERROR: 'node_directions: EXACT' requires that the rotations of the FEA nodes be received on a FEA_MESH_NODES mesh." << endl;
+        throw std::runtime_error("Exact node directions without node rotations");
+    }
+#endif
+
     // Allocate and initialize the solid states and forces exchanged with the SPH solver
     m_body_states.resize(m_coupling_bodies.size());
     m_body_forces.resize(m_coupling_bodies.size());
@@ -426,9 +452,12 @@ void ChPreciceAdapterSph::InitializeParticipant() {
         states.vel.assign(num_nodes, VNULL);
         states.acc.assign(num_nodes, VNULL);
         states.dir.assign(num_nodes, VNULL);
-        states.has_node_directions = false;
+        states.has_node_directions = m_exact_node_directions;
         for (const auto& [index, node] : c_mesh->fsi_mesh->ind2ptr_map)
             states.pos[index] = node->GetPos();
+        for (size_t i = 0; i < c_mesh->nodes.size(); i++)
+            states.dir[c_mesh->fsi_node_index[i]] = c_mesh->nodes[i]->GetSlope1();
+        c_mesh->dir_sign.assign(num_nodes, 0);
         m_mesh1D_forces[c_mesh->index].force.assign(num_nodes, VNULL);
     }
     ChAssertAlways(fsi_interface.GetNumMeshes2D() == 0);
@@ -740,6 +769,9 @@ void ChPreciceAdapterSph::ReadFeaNodeData(const std::string& mesh_name, const Co
                     case CouplingDataType::LINEAR_ACCELERATIONS:
                         states.acc[index] = value;
                         break;
+                    case CouplingDataType::ROTATIONS:
+                        SetNodeDirection(*c_mesh, i, value);
+                        break;
                     default:
                         cerr << "\nERROR: Invalid Chrono SPH read data type (" << GetCouplingDataTypeAsString(data_type) << ")" << endl;
                         throw std::runtime_error("Invalid Chrono SPH read data type");
@@ -747,6 +779,25 @@ void ChPreciceAdapterSph::ReadFeaNodeData(const std::string& mesh_name, const Co
             }
         }
     }
+}
+
+// Set the direction of the specified mesh node (tangent to the mesh center line) from the received node rotation.
+// The X axis of the node is assumed to be along the mesh, in either sense. The sense is determined from the first
+// rotation received, which corresponds to the initial configuration.
+void ChPreciceAdapterSph::SetNodeDirection(CouplingFEAMesh& c_mesh, size_t i_node, const ChVector3d& rotation) {
+    auto dir = QuatFromRotVec(rotation).GetAxisX();
+    auto& sign = c_mesh.dir_sign[i_node];
+    if (sign == 0) {
+        double cos_angle = dir.Dot(c_mesh.nodes[i_node]->GetSlope1());
+        if (std::abs(cos_angle) < 0.5) {
+            cerr << "\nERROR: The initial X axis of node " << i_node + 1 << " of FEA mesh '" << c_mesh.name << "' is not along the mesh. ";
+            cerr << "Exact node directions require beam nodes with the X axis along the beam and initialized rotation data (attribute 'initialize' in the preCICE configuration)."
+                 << endl;
+            throw std::runtime_error("Invalid rotations of FEA nodes");
+        }
+        sign = cos_angle > 0 ? 1 : -1;
+    }
+    m_mesh1D_states[c_mesh.index].dir[c_mesh.fsi_node_index[i_node]] = sign * dir;
 }
 
 void ChPreciceAdapterSph::WriteFeaNodeData(const std::string& mesh_name, CouplingMeshInfo& mesh_info) {

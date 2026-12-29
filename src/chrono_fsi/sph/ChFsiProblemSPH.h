@@ -106,8 +106,8 @@ class CH_FSI_API ChFsiProblemSPH {
 
     /// Enable use and set method of obtaining FEA node directions for generating FEA BCE marker location.
     /// By default, node directions are not used, resulting in linear interpolation between nodes.
-    /// If enabled, exact node direction vectors are received from the FEA solver (NodeDirectionsMode::EXACT), or else
-    /// approximated as averages of directions from elements incident to the node.
+    /// If enabled, node directions are approximated as averages of directions from elements incident to the node. Exact node
+    /// directions are not obtained from the FEA meshes (see ChFsiSystem::UseNodeDirections).
     void UseNodeDirections(NodeDirectionsMode mode);
 
     /// Set the BCE marker pattern for 1D flexible solids for subsequent calls to AddFeaMesh.

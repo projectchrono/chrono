@@ -1318,12 +1318,8 @@ void ChFsiFluidSystemSPH::CreateFeaMesh1DBce(std::shared_ptr<FsiMesh1D> fsi_mesh
     bool use_node_directions = (m_node_directions_mode != NodeDirectionsMode::NONE);
     std::vector<ChVector3d> dir;
 
-    if (m_node_directions_mode == NodeDirectionsMode::EXACT) {
-        //// TODO - exact node directions
-        //// use from FSI mesh or fall back on average
-    }
-
-    if (m_node_directions_mode == NodeDirectionsMode::AVERAGE) {
+    // Note: exact node directions are not known yet when the BCE markers are created -> use average directions
+    if (use_node_directions) {
         dir.resize(fsi_mesh->GetNumNodes());
         std::fill(dir.begin(), dir.end(), VNULL);
         for (const auto& seg : surface->GetSegmentsXYZ()) {
@@ -1433,12 +1429,8 @@ void ChFsiFluidSystemSPH::CreateFeaMesh2DBce(std::shared_ptr<FsiMesh2D> fsi_mesh
     bool use_node_directions = (m_node_directions_mode != NodeDirectionsMode::NONE);
     std::vector<ChVector3d> dir;
 
-    if (m_node_directions_mode == NodeDirectionsMode::EXACT) {
-        //// TODO - exact node directions
-        //// use from FSI mesh or fall back on average
-    }
-
-    if (m_node_directions_mode == NodeDirectionsMode::AVERAGE) {
+    // Note: exact node directions are not known yet when the BCE markers are created -> use average directions
+    if (use_node_directions) {
         dir.resize(fsi_mesh->GetNumNodes());
         std::fill(dir.begin(), dir.end(), VNULL);
         for (const auto& tri : surface->GetTrianglesXYZ()) {

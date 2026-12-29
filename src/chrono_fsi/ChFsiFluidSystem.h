@@ -103,6 +103,12 @@ class CH_FSI_API ChFsiFluidSystem {
     /// same data structures; in that case, the custom FSI interface need not use the mechanism provided by
     /// LoadSolidStates and StoreSolidForces (which incur the cost of additional data copies).
     virtual void StoreSolidForces(std::vector<FsiBodyForce>& body_forces, std::vector<FsiMeshForce>& mesh1D_forces, std::vector<FsiMeshForce>& mesh2D_forces) = 0;
+
+    /// Set the method of obtaining FEA node directions.
+    /// This function must be called before the fluid system is initialized. A ChFsiSystem calls it for its fluid system (see
+    /// ChFsiSystem::UseNodeDirections). With NodeDirectionsMode::EXACT, the node directions must be provided in the mesh
+    /// states passed to LoadSolidStates.
+    void UseNodeDirections(NodeDirectionsMode mode) { m_node_directions_mode = mode; }
 #endif
 
     /// Get the current step size.
@@ -121,8 +127,6 @@ class CH_FSI_API ChFsiFluidSystem {
     virtual void Initialize(const std::vector<FsiBodyState>& body_states) = 0;
 
 #ifdef CHRONO_FEA
-    void UseNodeDirections(NodeDirectionsMode mode) { m_node_directions_mode = mode; }
-
     /// Solver-specific actions taken when a 1D deformable solid is added as an FSI object.
     virtual void OnAddFeaMesh1D(std::shared_ptr<FsiMesh1D> mesh, bool check_embedded) {}
 
