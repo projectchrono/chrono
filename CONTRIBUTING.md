@@ -6,7 +6,7 @@ Thank you for your interest in Chrono. This page explains how to report bugs and
 
 If you find a bug in Chrono, please report it as a [GitHub issue](https://github.com/projectchrono/chrono/issues/new/choose), using the *Bug report* template.
 
-We do not merge pull requests that fix a single bug or make a small, isolated change to existing Chrono code, and we close such pull requests. The Chrono development team reviews every reported problem; where a change is needed, we make it ourselves and credit the reporter in the commit.
+We do not merge pull requests that fix a single bug or make a small, isolated change to existing Chrono code or documentation, and we close such pull requests. The Chrono development team reviews every reported problem; where a change is needed, we make it ourselves and credit the reporter in the commit.
 
 We handle such changes ourselves for several reasons:
 
@@ -26,7 +26,7 @@ Please report one bug per issue (or one group of clearly related defects), and s
 
 ## Pull requests
 
-Pull requests are welcome for new features, models, demos, and documentation. For anything substantial, please open an issue first to discuss its scope and design, so that the work fits ongoing development.
+Pull requests are welcome for new features, models, and demos. Documentation changes are welcome when they are substantial (for example, a new manual page or tutorial) or part of a substantial code pull request of a kind we accept. Please report smaller documentation problems, such as typos or broken links, as issues. For anything substantial, please open an issue first to discuss its scope and design, so that the work fits ongoing development.
 
 When you submit a pull request:
 

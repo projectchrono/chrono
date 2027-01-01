@@ -7,7 +7,7 @@ assignees: ''
 
 ---
 
-<!--Pull requests that fix a bug or make a small, isolated change to existing code are not accepted; report the problem as an issue instead. See CONTRIBUTING.md.-->
+<!--Pull requests that fix a bug or make a small, isolated change to existing code or documentation are not accepted; report the problem as an issue instead. See CONTRIBUTING.md.-->
 
 **Summary**
 
