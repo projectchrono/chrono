@@ -51,7 +51,7 @@ Time steppers, also known as _time integrators_, are used to advance the simulat
 
 Technical and theoretical details on time integration are explained in several PDF documents 
 available on the [white papers page](http://projectchrono.org/whitepapers/). For example the
-[Integrator Whitepaper](http://projectchrono.org/assets/white_papers/integrator.pdf) explains how 
+[Integrator Whitepaper](http://projectchrono.org/assets/white_papers/ChronoCore/integrator.pdf) explains how 
 implicit integrators are implemented in Chrono.
 
 Time steppers can be changed in two ways:

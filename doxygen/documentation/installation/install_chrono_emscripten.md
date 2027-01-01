@@ -59,7 +59,7 @@ Create a new _empty_ directory inside of the Chrono SDK source directory. This w
 -  Specify the location of the Eigen installation.
    If this is not detected automatically, you may need to manually set the CMake variable `EIGEN3_INCLUDE_DIR`.<br>
 
-<img src="http://www.projectchrono.org/assets/Images/install_ccmake_1.png" class="img-responsive" width="400">
+<img src="http://www.projectchrono.org/assets/manual/install_ccmake_3.png" class="img-responsive" width="400">
 
 <div class="ce-warning">
 If the Eigen library was installed through a package manager, its location may be detected automatically. If so, verify the path to the library is correct before continuing.
@@ -82,7 +82,7 @@ Similar to the Eigen directory field set earlier, the GLM include directory may 
  
 - Enter `c` to **Configure** and continue until you reach the final screen. The `g` option to **Generate** will appear on this screen. Press `g` and allow the configuration to complete; ccmake will close on completion.
 
-<img src="http://www.projectchrono.org/assets/Images/install_ccmake_3.png" class="img-responsive" width="400">
+<img src="http://www.projectchrono.org/assets/manual/install_ccmake_4.png" class="img-responsive" width="400">
 
 #### 7) Compile the project
 

@@ -21,7 +21,7 @@ This module requires the [Intel MKL Library](https://software.intel.com/en-us/mk
 Note that Intel MKL can be installed stand-alone or as part of the Intel oneAPI [Base Toolkit](https://www.intel.com/content/www/us/en/developer/tools/oneapi/base-toolkit.html).
 
 - On Linux, the MKL Library can be installed using the distribution's package manager by following Intel's [installation instructions](https://www.intel.com/content/www/us/en/developer/tools/oneapi/onemkl-download.html?operatingsystem=linux&distributions=aptpackagemanager). 
-- On Windows, follow the Intel MKL Library [installation instructions](https://software.intel.com/content/www/us/en/develop/documentation/get-started-with-mkl-for-dpcpp/top.html). 
+- On Windows, follow the Intel MKL Library [installation instructions](https://www.intel.com/content/www/us/en/docs/onemkl/get-started-guide/2025-0/overview.html). 
 - On Windows with MSVC, use Intel's MKL rather than conda-forge's `mkl`, whose `libiomp5md.lib` refers to LLVM's OpenMP runtime; mixed with MSVC's `/openmp`, Eigen's parallel products can return wrong results or hang. With conda-forge MKL, set `MKL_THREADING=sequential`.
 
 
@@ -69,7 +69,7 @@ The following unofficial method needs that you set the environmental variable of
 1. Add these system environment variables (both Windows and Linux)<br>
 	`MKL_INTERFACE_LAYER` = `LP64`<br>
 	`MKL_THREADING_LAYER` = `INTEL`<br>
-	or, more in general, you can have [different options](https://software.intel.com/en-us/mkl-linux-developer-guide-dynamically-selecting-the-interface-and-threading-layer), depending on your Architecture and the desired Threading Layer.
+	or, more in general, you can have [different options](https://www.intel.com/content/www/us/en/docs/onemkl/developer-guide-linux/2025-0/dynamic-select-the-interface-and-threading-layer.html), depending on your Architecture and the desired Threading Layer.
 
 2. reboot your IDE, close any open CMake
 

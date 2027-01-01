@@ -29,7 +29,7 @@ The dependencies for the Python parser are satisfied by a Python 3 installation.
 The URDF parser relies on features of `urdfdom` that are not yet available in the main branch of its official repository. As such, we currently rely on a fork of `urdfdom` which implements features that will eventually be incorporated in the upstream repository.  
 
 The simplest way to build and install all requirements for the Chrono URDF parser is to use the utility scripts provided with the Chrono distribution. 
-These scripts (`buildURDF.bat` and `buildURDF.sh`, for Windows and Linux, respectively) are available in the `contrib/build-scripts/urdf` directory of the [Chrono repository](https://github.com/projectchrono/chrono/tree/main/contrib/build-scripts/urdf). 
+These scripts (`buildURDF.bat` and `buildURDF.sh`, for Windows and Linux, respectively) are available in the corresponding subdirectories of the Chrono [contrib/build-scripts](https://github.com/projectchrono/chrono/tree/main/contrib/build-scripts). 
 
 1. Copy the appropriate script and place in an arbitrary temporary directory.
 2. Edit the script copy to:

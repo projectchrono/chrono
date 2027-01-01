@@ -470,8 +470,8 @@ ChMarker are used most often in the @ref chrono::ChLinkLock "ChLinkLock" link fa
 # Theory
 
 Additional details on the theoretical aspects of coordinate transformations in Chrono:
-- [PDF whitepaper on rotations](http://projectchrono.org/assets/white_papers/rotations.pdf)
-- [PDF whitepaper on coordinates](http://projectchrono.org/assets/white_papers/frame_kinematics.pdf)
+- [PDF whitepaper on rotations](http://projectchrono.org/assets/white_papers/ChronoCore/rotations.pdf)
+- [PDF whitepaper on coordinates](http://projectchrono.org/assets/white_papers/ChronoCore/frame_kinematics.pdf)
 
 
 

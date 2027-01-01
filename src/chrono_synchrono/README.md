@@ -3,11 +3,10 @@ SynChrono
 
 ## Table of Contents
 
-- [Project Overview](#Project-Overview)
-- [General SynChrono Process](#General-SynChrono-Process)
-- [Building and Running](#Building-and-Running)
-- [Implementation Specific Details](#Implementation-Specific-Details)
-- [Other](#Other)
+- [Project Overview](#project-overview)
+- [General SynChrono Process](#general-synchrono-process)
+- [Implementation Specific Details](#implementation-specific-details)
+- [Build Instructions](#build-instructions)
 
 ## Project Overview
 
@@ -62,7 +61,7 @@ The physics for SynChrono is based on the physics of Chrono; for vehicles, this 
 
 ### Sensing
 
-Sensing support in SynChrono comes through the [Chrono::Sensor module](../chrono_sensor/README.md). Chrono::Sensor is based around OptiX ray-tracing and currently includes support for camera, lidar, GPS and IMU.
+Sensing support in SynChrono comes through the [Chrono::Sensor module](http://api.projectchrono.org/manual_sensor.html). Chrono::Sensor is based around OptiX ray-tracing and currently includes support for camera, lidar, GPS and IMU.
 
 ### V2X Communication
 

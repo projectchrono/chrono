@@ -13,7 +13,7 @@ The following demos, included with the Chrono distribution, illustrate the use o
   Learn how to create a cable with initial curvature, and give it an initial rotation
 - [demo_FEA_beamsEuler](https://github.com/projectchrono/chrono/blob/main/src/demos/fea/demo_FEA_beamsEuler.cpp)  
   Learn how to create beams using ChElementBeamEuler 
-- [demo_FEA_loads_dynamic](https://github.com/projectchrono/chrono/blob/main/src/demos/fea/demo_FEA_loads_dynamic.cpp) and [demo_FEA_loads_static](https://github.com/projectchrono/chrono/blob/main/src/demos/fea/demo_FEA_loads_static.cpp)  
+- [demo_FEA_loads_dynamics](https://github.com/projectchrono/chrono/blob/main/src/demos/fea/demo_FEA_loads_dynamics.cpp) and [demo_FEA_loads_statics](https://github.com/projectchrono/chrono/blob/main/src/demos/fea/demo_FEA_loads_statics.cpp)  
   Here you can learn how to apply loads to elements, or how to create your custom loads.
 - [demo_FEA_shellsANCF_3423_3443](https://github.com/projectchrono/chrono/blob/main/src/demos/fea/demo_FEA_shellsANCF_3423_3443.cpp)  
   Learn to use ANCF shell elements

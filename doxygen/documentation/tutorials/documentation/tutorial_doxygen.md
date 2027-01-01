@@ -3,7 +3,7 @@ Documenting code with Doxygen {#tutorial_doxygen}
 
 ##Reference Links
 
-[Doxygen Manual](https://www.stack.nl/~dimitri/doxygen/manual/)
+[Doxygen Manual](https://www.doxygen.nl/manual/)
 
 
 ##Installing doxygen
@@ -62,7 +62,7 @@ Images must be in the documentation/images/ folder to be picked up by doxygen, i
 Images can be added as follows:
 
 ~~~
-![](http://projectchrono.org/assets/manual/SWaddin.jpg)
+![](SWaddin.jpg)
 ~~~
 
 

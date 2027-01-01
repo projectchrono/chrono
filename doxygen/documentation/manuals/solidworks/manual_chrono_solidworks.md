@@ -66,7 +66,7 @@ Chrono motors can be added directly to the SolidWorks model by placing a *Coordi
 To add a Chrono motor:
 1. expand the Chrono::SolidWorks add-in by clicking on it;
 2. click on **Motors**;
-3. the panel will offer various choices: pick the appropriate motor together with its governing function (see the [relative manual](motors.html#how_to_control_motors) on how to use them in Chrono);
+3. the panel will offer various choices: pick the appropriate motor together with its governing function (see the [relative manual](@ref motors) on how to use them in Chrono);
 4. select a *Coordinate System* from the tree view and click on **Add marker**; the *Coordinate System* must be at the **top-level**
 5. select a *Part* from the tree view and click on **Add slave body**; do the same for the master body;
 6. click on **Create motor**.

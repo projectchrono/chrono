@@ -36,7 +36,7 @@
     large deformations and fractures, using the peridynamics framework.
 
     For additional information, see:
-    - the [installation guide](@ref module_peridynamics_installation)
+    - the [installation guide](@ref tutorial_install_chrono)
     - the [tutorials](@ref tutorial_root)
 */
 

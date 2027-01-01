@@ -23,7 +23,7 @@ For run-time visualization, it is recommended to enable and install the [Chrono:
 Chrono::Vehicle includes the option of specifying a terrain using an OpenCRG specification. Support for this optional capability requires the OpenCRG library.
 
 The simplest way to build and install the OpenCRG library is to use the utility scripts provided with the Chrono distribution. 
-These scripts (`buildOpenCRG.bat` and `buildOpenCRG.sh`, for Windows and Linux, respectively) are available in the `contrib/build-scripts/opencrg` directory of the [Chrono repository](https://github.com/projectchrono/chrono/tree/main/contrib/build-scripts/opencrg). 
+These scripts (`buildOpenCRG.bat` and `buildOpenCRG.sh`, for Windows and Linux, respectively) are available in the corresponding subdirectories of the Chrono [contrib/build-scripts](https://github.com/projectchrono/chrono/tree/main/contrib/build-scripts). 
 
 1. Copy the appropriate script and place in an arbitrary temporary directory.
 2. Edit the script following the instructions in the top comments within the script.

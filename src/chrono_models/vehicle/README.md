@@ -39,7 +39,7 @@ The tire files are from the publicly available sources.
 
 The Chrono::Vehicle Gator model is a modified John Deere E-Gator Utility Vehicle, model TE 4x2:
 
-https://www.deere.com/en/gator-utility-vehicles/traditional-gators/te-4x2-electric-utility-vehicle/
+https://web.archive.org/web/20260203041349/https://www.deere.com/en/gator-utility-vehicles/traditional-gators/te-4x2-electric-utility-vehicle/
 
 Data for this model were obtained from manufacturer brochures, adjusted for the payload modifications.
 
@@ -67,7 +67,7 @@ This Chrono::Vehicle longhaul model implements a Krone semi-trailer towed by a K
 
 Model data was extracted from manufacturer brochures:
 
-https://autokraz.com.ua/www/downloads/catalogue.pdf
+https://web.archive.org/web/20220406042821/http://www.autokraz.com.ua/www/downloads/catalogue.pdf
 
 https://www.krone-trailer.com/fileadmin/media/downloads/DE/Trockenfracht-Sattelauflieger/Datenblaetter/Dry_Liner/Dry_Liner41-STG_DE.pdf
 
@@ -81,7 +81,7 @@ www.dtic.mil/cgi-bin/GetTRDoc?AD=ADA566761 ,
 www.dtic.mil/dtic/tr/fulltext/u2/a566266.pdf
 - Manuel F.R. Afonso, "Ride Dynamic Analysis of Tracked Vehicles," Master Thesis, Concordia University, Montreal, Quebec, Canada, 1989.
 - R.H. Keays, "Analysis of Armoured-Vehicle Track Loads and Stresses, with Considerations on Alternative Track Materials," MRL General Document, MRL-GD-0022, 1988.
-http://www.dtic.mil/dtic/tr/fulltext/u2/a219397.pdf
+https://web.archive.org/web/20170224044542/http://www.dtic.mil/dtic/tr/fulltext/u2/a219397.pdf
 - Peter Blume and Clemens Niesner, "M113 in der Bundeswehr - Teil 1 (M113 in the Modern German Army - Part 1)," Publication No. 5032, Verlag Jochen Vollert - Tankograd Publishing, Erlangen, Germany, 2011.
 https://www.tankograd.com/cms/website.php?id=/en/M-113-in-der-Bundeswehr-Teil-1.htm
 
@@ -113,7 +113,7 @@ The data for the Chrono::Vehicle LMTV models was obtained from the following pub
 
 OPERATOR’S INSTRUCTIONS MANUAL M1078 SERIES, 2-1/2 TON, 4x4, LIGHT MEDIUM TACTICAL VEHICLES (LMTV)
 
-https://tfsweb.tamu.edu/uploadedFiles/TFSMain/Preparing_for_Wildfires/Fire_Department_Programs/Career_Fire_Department_Programs/Firefighter_Property_Program/TM-9-2320-365-10%20Operators%20Manual%20M1078%20series%202,5%20ton%204x4.pdf
+https://web.archive.org/web/20250207104424/https://tfsweb.tamu.edu/uploadedFiles/TFSMain/Preparing_for_Wildfires/Fire_Department_Programs/Career_Fire_Department_Programs/Firefighter_Property_Program/TM-9-2320-365-10%20Operators%20Manual%20M1078%20series%202,5%20ton%204x4.pdf
 
 #### [`polaris`] Polaris ATV
 
@@ -127,7 +127,7 @@ SEA, Ltd. Vehicle Dynamics Division, "Dynamic Handling and Stability Test Result
 
 The UAZ (Ulyanovsky Avtomobilny Zavod) bus came to life in 1965 (Type 452). Many data is avalable by the manifacturer.
 
-https://uazdeutschland.de/wp-content/uploads/2021/02/UAZ-Buchanka-2021.pdf
+https://web.archive.org/web/20221001110322/https://uazdeutschland.de/wp-content/uploads/2021/02/UAZ-Buchanka-2021.pdf
 https://passport-diary.com/wp-content/uploads/2019/05/uaz-buchanka-452-camper-umbau-van-conversion-1024x840.jpg
 
 The UAZ 469 is a 'jeep' version of the 452. The Chrono::Vehicle model represents an older design. The actually sold vehicle is called 'Hunter' and has a independent suspension in the front, while the old 469 has two solid axles like the 452.

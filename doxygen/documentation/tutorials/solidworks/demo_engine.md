@@ -242,7 +242,7 @@ Optionally, you can repeat this exercise by adding more cylinders, to create a c
 
 + Add three other ```piston_rod.sldasm``` subassemblies and create the proper constraints (avoiding creating redundant constraints); you should get this: 
 
-  ![](http://www.projectchrono.org/assets/manual/SWaddin.jpg)
+  ![](SWaddin.jpg)
 
 + Save the entire assembly as ```Engine4c.sldasm``` 
 

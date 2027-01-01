@@ -167,7 +167,7 @@ Note that in this case you defined the collision shape with a group of different
 
   ![](http://www.projectchrono.org/assets/manual/Tutorial_collshapes_19.jpg)
 
-+ If you want, you can create an array of columns by selecting lower capital, column, higher capital and use the circular array tool ![](http://www.projectchrono.org/assets/manual/Tutorial_collshapes_21.jpg). This will produce the following result:
++ If you want, you can create an array of columns by selecting lower capital, column, higher capital and use the circular array tool. This will produce the following result:
 
   ![](http://www.projectchrono.org/assets/manual/Tutorial_collshapes_20.jpg)
 

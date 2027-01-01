@@ -122,7 +122,7 @@ To make the vehicle follow a given path it is necessary to measure the lateral p
 
 The next chart (Wikipedia) shows how Chrono implements the PID controllers:
 
-<img src="https://upload.wikimedia.org/wikipedia/commons/thumb/4/43/PID_en.svg/2880px-PID_en.svg.png" width="500"/>
+<img src="https://upload.wikimedia.org/wikipedia/commons/4/43/PID_en.svg" width="500"/>
 
 - r(t) = demanded path signal
 - e(t) = lateral path deviation

@@ -17,7 +17,7 @@ This is an advanced tutorial that shows how to load complex 3D models that have 
 Most high-end 3D CAD software can save assemblies and parts in STEP format. 
 Among the most used CAD software, we cite 
 [CATIA](http://www.3ds.com/products/catia/welcome/), 
-[SolidEdge](http://www.solidedge.com), 
+[SolidEdge](https://solidedge.siemens.com/en/), 
 [SolidWorks](http://www.solidworks.com/), 
 [PTC Pro/E](http://www.ptc.com), etc.
 The following tutorial is based on **SolidEdge**, but it can be adapted to other CADs with minor modifications.
@@ -27,7 +27,7 @@ The following tutorial is based on **SolidEdge**, but it can be adapted to other
 The CASCADE module is able to directly parse sub-assemblies and sub-parts that have been saved into a single STEP file. However, it is better to prepare the assembly with certain guidelines, before saving it: noticeably, we will put some 'auxiliary' objects in the assembly (the markers) that we will use from the C++ programming side in order to retrieve useful coordinates for building the constraints between the parts. This process is explained in the following example.
 
 <div class="ce-info">
-Creating a demo mechanism (a car, a robot, etc.) might take hours. To make things simpler, we load a ready-to-use model that can be downloaded from the website of a manufacturer of industrial robots, see [download page](http://www.abb.com/product/seitp327/5356453900282c5cc1256efc0028d55d.aspx?productLanguage=us&country=00&tabKey=7 ) from the [ABB](www.abb.com) website. We downloaded the 3D model for the IRB 7600 robot: by the way it is already in STEP format, so it could be loaded directly by the CASCADE unit, but we prefer to modify it in SolidEdge and save it again.
+Creating a demo mechanism (a car, a robot, etc.) might take hours. To make things simpler, we load a ready-to-use model that can be downloaded from the website of a manufacturer of industrial robots, see [download page](https://web.archive.org/web/20130601032735/http://www.abb.com/product/seitp327/5356453900282c5cc1256efc0028d55d.aspx) from the [ABB](https://www.abb.com) website. We downloaded the 3D model for the IRB 7600 robot: by the way it is already in STEP format, so it could be loaded directly by the CASCADE unit, but we prefer to modify it in SolidEdge and save it again.
 </div>
 
 - Start SolidEdge (we use the v18 version in this example)
@@ -68,7 +68,6 @@ Creating a demo mechanism (a car, a robot, etc.) might take hours. To make thing
 - Now we add an auxiliary part in all subassemblies, to represent the coordinates where you want the constraints (links, motors, ..) to be created using C++ functions. These are like 'placeholders'. To do so, we create a 'marker.par' part, such as the one in the following figure:
 
   ![](http://projectchrono.org/assets/manual/Tutorial_robot_03.jpg)
-  [marker.par](http://projectchrono.org/assets/manual/marker.par)
 
 - We insert this marker part in all subassemblies, properly aligned to all the joints:
 

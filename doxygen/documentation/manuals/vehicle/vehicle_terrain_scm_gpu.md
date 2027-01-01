@@ -1,6 +1,6 @@
 ## SCM GPU backends {#vehicle_terrain_scm_gpu}
 
-Two optional GPU paths move the per-node-independent stages of an SCM step onto the GPU: ray casting (one ray per active grid node against vehicle collision geometry) and the dense Bekker / Mohr-Coulomb / Janosi contact-force loop in [SCMLoader::ComputeInternalForces()](@ref chrono::vehicle::SCMLoader::ComputeInternalForces). Contact-patch clustering and bulldozing remain on the CPU.
+Two optional GPU paths move the per-node-independent stages of an SCM step onto the GPU: ray casting (one ray per active grid node against vehicle collision geometry) and the dense Bekker / Mohr-Coulomb / Janosi contact-force loop in `SCMLoader::ComputeInternalForces()`. Contact-patch clustering and bulldozing remain on the CPU.
 
 The shared device kernels are compiled as CUDA or HIP and built **into** `Chrono_vehicle` whenever a toolchain is found. No external library or extra install step is required, and whether SCM uses the GPU is decided at run time.
 

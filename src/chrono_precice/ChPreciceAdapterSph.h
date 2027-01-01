@@ -43,6 +43,7 @@ namespace ch_precice {
 /// @addtogroup precice_module
 /// @{
 
+/// preCICE adapter for Chrono FSI-SPH simulation.
 class ChApiPrecice ChPreciceAdapterSph : public ChPreciceAdapter {
   public:
     /// Construct a Chrono SPH preCICE participant for the specified Chrono::FSI-SPH system.

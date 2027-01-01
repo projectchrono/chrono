@@ -24,7 +24,7 @@ Active domains restrict per-step SPH work to particles near interacting bodies.
 
 In practice, only active and extended-active particles are sorted, included in neighbor search, and integrated.
 
-<img src="http://www.projectchrono.org/assets/manual/vehicle/terrain/FSI-active_domain.png" width="700" />
+<img src="http://www.projectchrono.org/assets/manual/FSI-active_domain.png" width="700" />
 
 What The Active Box Means
 -------------------------

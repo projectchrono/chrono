@@ -36,6 +36,7 @@ namespace ch_precice {
 /// @addtogroup precice_module
 /// @{
 
+/// preCICE adapter for Chrono FSI-TDPF simulation.
 class ChApiPrecice ChPreciceAdapterTdpf : public ChPreciceAdapter {
   public:
     /// Construct a Chrono TDPF preCICE participant for the specified Chrono::FSI-TDPF system.
